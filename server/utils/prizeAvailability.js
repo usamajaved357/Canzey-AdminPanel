@@ -1,22 +1,37 @@
 /**
- * Shared rules for prize product visibility and purchase eligibility.
- * Regular products (no campaign) are purchasable when status === 'active'.
+ * Campaign rules from the client:
+ *  - One campaign = one T-shirt = one prize = one draw.
+ *  - tickets_required / tickets_sold = T-shirts allocated / T-shirts sold.
+ *  - Donation bonus tickets do not consume that allocation.
+ *  - Sales stop only when the allocation is sold out. No sales end date.
+ *  - Draw date is set after sell-out. Ended only after a winner is picked.
  */
 
 function toBool(value) {
   return value === 1 || value === true || value === '1' || value === 'true';
 }
 
-function isPast(dateValue) {
-  if (!dateValue) return false;
-  const d = new Date(dateValue);
-  return !Number.isNaN(d.getTime()) && d < new Date();
-}
-
 function isFuture(dateValue) {
   if (!dateValue) return false;
   const d = new Date(dateValue);
   return !Number.isNaN(d.getTime()) && d > new Date();
+}
+
+export function campaignLifecycle(row = {}) {
+  if (toBool(row.has_winner) || row.campaign_status === 'closed') {
+    return 'ended';
+  }
+  const remaining = row.tickets_remaining ?? row.shirts_remaining;
+  if (remaining != null && Number(remaining) <= 0) {
+    return 'ready_to_draw';
+  }
+  return 'active';
+}
+
+export function salesProgressPercent(sold, allocated) {
+  const total = Number(allocated) || 0;
+  if (total <= 0) return 0;
+  return Math.min(100, Math.round((Number(sold) || 0) / total * 100));
 }
 
 /**
@@ -31,14 +46,16 @@ export function evaluatePrizeAvailability(row) {
 
   const campaignId = row.campaign_id ?? row.campaignId;
   if (!campaignId) {
+    const ok = row.product_status === 'active';
     return {
-      purchasable: row.product_status === 'active',
-      visible: row.product_status === 'active',
+      purchasable: ok,
+      visible: ok,
+      lifecycle: 'none',
       reasons,
     };
   }
 
-  if (row.campaign_status && row.campaign_status !== 'active') {
+  if (row.campaign_status === 'inactive') {
     reasons.push('campaign_inactive');
   }
 
@@ -46,36 +63,29 @@ export function evaluatePrizeAvailability(row) {
     reasons.push('campaign_not_started');
   }
 
-  const useEndDate = toBool(row.campaign_use_end_date ?? row.use_end_date);
-  if (useEndDate && isPast(row.campaign_end_at ?? row.end_at)) {
-    reasons.push('campaign_ended');
-  }
-
   if (row.pp_is_active === 0 || row.pp_is_active === false) {
     reasons.push('prize_inactive');
   }
 
-  const remaining = row.tickets_remaining;
-  if (remaining != null && Number(remaining) <= 0) {
+  const lifecycle = campaignLifecycle(row);
+  if (lifecycle === 'ended') {
+    reasons.push('winner_selected');
+  } else if (lifecycle === 'ready_to_draw') {
     reasons.push('sold_out');
   }
 
-  if (isPast(row.prize_end_date ?? row.end_date)) {
-    reasons.push('prize_end_date_passed');
-  }
+  const blockedFromSale = reasons.length > 0;
+  const visible =
+    row.product_status === 'active' &&
+    row.campaign_status !== 'inactive' &&
+    lifecycle !== 'ended' &&
+    row.pp_is_active !== 0 &&
+    row.pp_is_active !== false;
 
-  if (isPast(row.draw_date)) {
-    reasons.push('draw_date_passed');
-  }
-
-  if (toBool(row.has_winner)) {
-    reasons.push('winner_selected');
-  }
-
-  const blocked = reasons.length > 0;
   return {
-    purchasable: !blocked,
-    visible: !blocked,
+    purchasable: !blockedFromSale,
+    visible,
+    lifecycle,
     reasons,
   };
 }
@@ -85,27 +95,23 @@ export function availabilityMessage(reasons) {
     product_inactive: 'This product is not active.',
     campaign_inactive: 'This prize campaign is not active.',
     campaign_not_started: 'This prize campaign has not started yet.',
-    campaign_ended: 'This prize campaign has ended.',
     prize_inactive: 'This prize is not active.',
-    sold_out: 'All tickets for this prize have been sold.',
-    prize_end_date_passed: 'The prize entry period has ended.',
-    draw_date_passed: 'The draw date has passed — entries are closed.',
+    sold_out: 'This campaign is sold out and waiting for the draw.',
     winner_selected: 'A winner has already been selected for this prize.',
-    insufficient_tickets: 'Not enough tickets remaining for this quantity.',
+    insufficient_stock: 'Not enough T-shirts remaining for this quantity.',
     ticket_limit_reached: 'You have reached the maximum tickets allowed for this campaign.',
   };
   return map[reasons[0]] || 'This prize is not available for purchase.';
 }
 
 /**
- * Load product + prize + campaign context and validate a purchase.
- * stockQuantity = units taken from stock (donated units are excluded).
- * ticketCount   = raffle tickets the purchase will issue.
- * Both default to quantity.
+ * stockQuantity = units taken from warehouse (donated units excluded).
+ * shirtCount    = T-shirts that count toward the campaign allocation.
+ * ticketCount   = raffle tickets the purchase will issue (includes donation bonus).
  */
 export async function validateProductPurchase(
   connection,
-  { productId, quantity, stockQuantity = quantity, ticketCount = quantity, customerId }
+  { productId, quantity, stockQuantity = quantity, shirtCount = quantity, ticketCount = quantity, customerId }
 ) {
   const [rows] = await connection.query(
     `SELECT
@@ -119,11 +125,8 @@ export async function validateProductPurchase(
        pp.is_active AS pp_is_active,
        pp.tickets_remaining,
        pp.draw_date,
-       pp.end_date AS prize_end_date,
        c.status AS campaign_status,
        c.start_at AS campaign_start_at,
-       c.end_at AS campaign_end_at,
-       c.use_end_date AS campaign_use_end_date,
        c.max_tickets_per_user,
        CASE WHEN ct_win.id IS NOT NULL THEN 1 ELSE 0 END AS has_winner
      FROM products p
@@ -131,8 +134,7 @@ export async function validateProductPurchase(
        ON pp.product_id = p.id AND pp.is_active = 1
      LEFT JOIN campaigns c ON c.id = pp.campaign_id
      LEFT JOIN campaign_tickets ct_win
-       ON ct_win.product_id = p.id
-      AND ct_win.campaign_id = p.campaign_id
+       ON ct_win.campaign_id = pp.campaign_id
       AND ct_win.is_winner = 1
      WHERE p.id = ?`,
     [productId]
@@ -167,11 +169,11 @@ export async function validateProductPurchase(
     };
   }
 
-  if (row.tickets_remaining != null && Number(row.tickets_remaining) < ticketCount) {
+  if (row.tickets_remaining != null && Number(row.tickets_remaining) < shirtCount) {
     return {
       ok: false,
-      message: `Only ${row.tickets_remaining} ticket(s) remaining for this prize.`,
-      reasons: ['insufficient_tickets'],
+      message: `Only ${row.tickets_remaining} T-shirt(s) remaining in this campaign.`,
+      reasons: ['insufficient_stock'],
     };
   }
 
@@ -195,20 +197,15 @@ export async function validateProductPurchase(
   return { ok: true, row };
 }
 
-/** SQL fragment: purchasable prize products for public listings */
 export const PURCHASABLE_PRODUCT_SQL = `
   p.status = 'active'
   AND pp.is_active = 1
   AND pp.tickets_remaining > 0
-  AND (pp.end_date IS NULL OR pp.end_date > NOW())
-  AND (pp.draw_date IS NULL OR pp.draw_date > NOW())
   AND NOT EXISTS (
     SELECT 1 FROM campaign_tickets ct
-    WHERE ct.product_id = p.id
-      AND ct.campaign_id = p.campaign_id
+    WHERE ct.campaign_id = pp.campaign_id
       AND ct.is_winner = 1
   )
   AND c.status = 'active'
   AND (c.start_at IS NULL OR c.start_at <= NOW())
-  AND (c.use_end_date = 0 OR c.end_at IS NULL OR c.end_at >= NOW())
 `;

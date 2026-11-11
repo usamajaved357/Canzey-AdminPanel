@@ -1,5 +1,5 @@
 import pool from '../database/connection.js';
-import { evaluatePrizeAvailability } from '../utils/prizeAvailability.js';
+import { evaluatePrizeAvailability, salesProgressPercent } from '../utils/prizeAvailability.js';
 
 /**
  * Attach prize to product with ticket count
@@ -43,30 +43,43 @@ export async function attachPrizeToProduct(prizeData) {
       connection.release();
       return { success: false, error: 'Campaign not found' };
     }
+
+    const [campaignTaken] = await connection.execute(
+      `SELECT product_id FROM product_prizes
+       WHERE campaign_id = ? AND is_active = 1 AND product_id != ?`,
+      [campaign_id, product_id]
+    );
+    if (campaignTaken.length > 0) {
+      connection.release();
+      return { success: false, error: 'This prize already has a T-shirt. Each campaign can have only one T-shirt.' };
+    }
     
     // Check if prize already attached to this product
     const [existing] = await connection.execute(
-      'SELECT id FROM product_prizes WHERE product_id = ?',
+      'SELECT id, tickets_remaining FROM product_prizes WHERE product_id = ?',
       [product_id]
     );
+
+    const remaining = existing.length > 0 ? Number(existing[0].tickets_remaining) : Number(tickets_required);
+    const allowedDrawDate = remaining <= 0 ? (draw_date || null) : null;
     
     let result;
     if (existing.length > 0) {
       // Update existing mapping
       const [updateResult] = await connection.execute(
         `UPDATE product_prizes 
-         SET campaign_id = ?, tickets_required = ?, countdown_start_tickets = ?, draw_date = ?, is_active = 1
+         SET campaign_id = ?, tickets_required = ?, countdown_start_tickets = ?, draw_date = ?, end_date = NULL, is_active = 1
          WHERE id = ?`,
-        [campaign_id, tickets_required, countdown_start_tickets, draw_date, existing[0].id]
+        [campaign_id, tickets_required, countdown_start_tickets, allowedDrawDate, existing[0].id]
       );
       result = { insertId: existing[0].id, affectedRows: updateResult.affectedRows };
       console.log('✅ [ATTACH PRIZE] Prize mapping updated for product', product_id);
     } else {
       // Create new product-prize mapping
       const [insertResult] = await connection.execute(
-        `INSERT INTO product_prizes (product_id, campaign_id, tickets_required, countdown_start_tickets, draw_date) 
-         VALUES (?, ?, ?, ?, ?)`,
-        [product_id, campaign_id, tickets_required, countdown_start_tickets, draw_date]
+        `INSERT INTO product_prizes (product_id, campaign_id, tickets_required, countdown_start_tickets, draw_date, end_date) 
+         VALUES (?, ?, ?, ?, ?, NULL)`,
+        [product_id, campaign_id, tickets_required, countdown_start_tickets, allowedDrawDate]
       );
       result = insertResult;
       console.log('✅ [ATTACH PRIZE] New prize mapping created for product', product_id);
@@ -89,7 +102,7 @@ export async function attachPrizeToProduct(prizeData) {
         tickets_sold: 0,
         tickets_remaining: tickets_required,
         countdown_start_tickets,
-        draw_date
+        draw_date: allowedDrawDate
       }
     };
   } catch (error) {
@@ -152,15 +165,33 @@ export async function updateProductPrize(id, updateData) {
     } = updateData;
 
     const connection = await pool.getConnection();
+
+    const [current] = await connection.execute(
+      'SELECT tickets_remaining, draw_date FROM product_prizes WHERE id = ?',
+      [id]
+    );
+    if (current.length === 0) {
+      connection.release();
+      return { success: false, error: 'Product prize not found' };
+    }
+
+    let drawDate = current[0].draw_date;
+    if (draw_date) {
+      if (Number(current[0].tickets_remaining) > 0) {
+        connection.release();
+        return { success: false, error: 'The draw date can be set only after this campaign has sold out.' };
+      }
+      drawDate = draw_date;
+    }
     
     const [result] = await connection.execute(
       `UPDATE product_prizes 
-       SET tickets_required = ?, countdown_start_tickets = ?, draw_date = ?, is_active = ?, updated_at = NOW()
+       SET tickets_required = ?, countdown_start_tickets = ?, draw_date = ?, end_date = NULL, is_active = ?, updated_at = NOW()
        WHERE id = ?`,
       [
         tickets_required, 
         countdown_start_tickets, 
-        draw_date,
+        drawDate,
         is_active ? 1 : 0,
         id
       ]
@@ -301,8 +332,7 @@ export async function getProductPrizeInfo(productId) {
       JOIN products p ON p.id = pp.product_id
       JOIN campaigns c ON pp.campaign_id = c.id
       LEFT JOIN campaign_tickets ct_win
-        ON ct_win.product_id = pp.product_id
-       AND ct_win.campaign_id = pp.campaign_id
+        ON ct_win.campaign_id = pp.campaign_id
        AND ct_win.is_winner = 1
       WHERE pp.product_id = ? AND pp.is_active = 1
     `, [productId]);
@@ -319,12 +349,8 @@ export async function getProductPrizeInfo(productId) {
       campaign_id: prize.campaign_id,
       campaign_status: prize.campaign_status,
       campaign_start_at: prize.campaign_start_at,
-      campaign_end_at: prize.campaign_end_at,
-      campaign_use_end_date: prize.campaign_use_end_date,
       pp_is_active: prize.is_active,
       tickets_remaining: prize.tickets_remaining,
-      prize_end_date: prize.end_date,
-      draw_date: prize.draw_date,
       has_winner: prize.has_winner,
     });
     
@@ -338,9 +364,11 @@ export async function getProductPrizeInfo(productId) {
       prize_info: {
         ...prize,
         is_purchasable: availability.purchasable,
+        is_visible: availability.visible,
+        lifecycle: availability.lifecycle,
         unavailability_reasons: availability.reasons,
         should_show_countdown: shouldShowCountdown,
-        progress_percentage: Math.round((prize.tickets_sold / prize.tickets_required) * 100)
+        progress_percentage: salesProgressPercent(prize.tickets_sold, prize.tickets_required)
       }
     };
   } catch (error) {

@@ -51,9 +51,9 @@ const DrawCard = ({ draw, activeTab, onViewParticipants, getImageUrl, formatDate
             <div className="draw-ticket-progress">
               <div className="draw-ticket-labels">
                 <span className="draw-ticket-sold">
-                  <Ticket size={14} /> {ticketsSold} sold
+                  <Ticket size={14} /> {ticketsSold} T-shirts sold
                 </span>
-                <span className="draw-ticket-total">{draw.tickets_required} total</span>
+                <span className="draw-ticket-total">{draw.tickets_required} allocated</span>
               </div>
               <div className="draw-progress-bar">
                 <div
@@ -64,7 +64,6 @@ const DrawCard = ({ draw, activeTab, onViewParticipants, getImageUrl, formatDate
               <span className="draw-progress-pct">{progressPct}%</span>
             </div>
 
-            {/* Draw Date */}
             {draw.draw_date ? (
               <div className="draw-info-row draw-draw-date-row">
                 <Clock size={16} />
@@ -73,15 +72,7 @@ const DrawCard = ({ draw, activeTab, onViewParticipants, getImageUrl, formatDate
             ) : (
               <div className="draw-info-row draw-missing-date-row">
                 <Clock size={16} />
-                <span>⚠️ Draw Date Not Set</span>
-              </div>
-            )}
-
-            {/* Prize End Date */}
-            {draw.end_date && (
-              <div className="draw-info-row draw-end-date-row">
-                <Calendar size={16} />
-                <span>🔴 Prize Ends: {formatDate(draw.end_date)}</span>
+                <span>{isSoldOut ? 'Set the draw date after sell-out' : 'Draw date after sell-out'}</span>
               </div>
             )}
 
@@ -130,7 +121,7 @@ const DrawCard = ({ draw, activeTab, onViewParticipants, getImageUrl, formatDate
               )}
               <div className="past-draw-meta-row">
                 <Ticket size={14} />
-                <span>{draw.tickets_required} total tickets sold</span>
+                <span>{draw.tickets_required} T-shirts allocated</span>
               </div>
             </div>
           </div>

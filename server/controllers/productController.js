@@ -1,5 +1,18 @@
 import pool from '../database/connection.js';
-import { evaluatePrizeAvailability } from '../utils/prizeAvailability.js';
+import { evaluatePrizeAvailability, salesProgressPercent } from '../utils/prizeAvailability.js';
+
+async function assertCampaignHasOneShirt(connection, campaignId, productId = 0) {
+  const [rows] = await connection.execute(
+    `SELECT product_id FROM product_prizes
+     WHERE campaign_id = ? AND is_active = 1 AND product_id != ?`,
+    [campaignId, productId || 0]
+  );
+  if (rows.length > 0) {
+    const err = new Error('This prize already has a T-shirt. Each campaign can have only one T-shirt.');
+    err.code = 'CAMPAIGN_TAKEN';
+    throw err;
+  }
+}
 
 /**
  * List all products with basic info, main image and stock
@@ -18,6 +31,7 @@ export async function listProducts() {
         pp.campaign_id AS pp_campaign_id,
         pp.is_active AS pp_is_active,
         pp.tickets_required,
+        pp.tickets_sold,
         pp.tickets_remaining,
         pp.countdown_start_tickets,
         pp.draw_date,
@@ -36,8 +50,7 @@ export async function listProducts() {
         ON p.id = pp.product_id AND pp.is_active = 1
       LEFT JOIN campaigns c ON c.id = pp.campaign_id
       LEFT JOIN campaign_tickets ct_win
-        ON ct_win.product_id  = pp.product_id
-       AND ct_win.campaign_id = pp.campaign_id
+        ON ct_win.campaign_id = pp.campaign_id
        AND ct_win.is_winner   = 1
       LEFT JOIN customers cust_win
         ON cust_win.id = ct_win.customer_id
@@ -187,9 +200,11 @@ export async function listProducts() {
       return {
         ...p,
         campaign_id: linkedCampaignId,
+        lifecycle: availability.lifecycle,
         is_purchasable: availability.purchasable,
         is_visible: availability.visible,
         unavailability_reasons: availability.reasons,
+        sales_progress_percent: salesProgressPercent(p.tickets_sold, p.tickets_required),
         categories: categoriesByProduct[p.id] || [],
         images: imagesByProduct[p.id] || [],
         colors: colorsByProduct[p.id] || [],
@@ -389,17 +404,11 @@ export async function createProduct(productData) {
     console.log('🏆 [CREATE PRODUCT] Prize Check - parsedCampaignId:', parsedCampaignId, 'parsedTickets:', parsedTickets);
     
     if (parsedCampaignId && parsedTickets) {
-      console.log('🏆 [CREATE PRODUCT] Saving prize info for product:', productId, 'with values:', {
-        campaign: parsedCampaignId,
-        tickets: parsedTickets,
-        countdown: safeInt(productData.countdown_start_tickets) || 0,
-        draw_date: productData.draw_date || null
-      });
-      
+      await assertCampaignHasOneShirt(connection, parsedCampaignId, productId);
       await connection.execute(
         `INSERT INTO product_prizes (product_id, campaign_id, tickets_required, countdown_start_tickets, draw_date, end_date)
          VALUES (?, ?, ?, ?, ?, ?)`,
-        [productId, parsedCampaignId, parsedTickets, safeInt(productData.countdown_start_tickets) || 0, toMysqlDatetime(productData.draw_date), toMysqlDatetime(productData.prize_end_date)]
+        [productId, parsedCampaignId, parsedTickets, safeInt(productData.countdown_start_tickets) || 0, null, null]
       );
     } else {
       console.log('⚠️ [CREATE PRODUCT] NOT saving prize data. Reason:');
@@ -416,6 +425,10 @@ export async function createProduct(productData) {
     await connection.rollback();
     connection.release();
     console.error('❌ [CREATE PRODUCT] Error:', error);
+
+    if (error.code === 'CAMPAIGN_TAKEN') {
+      return { success: false, error: error.message };
+    }
 
     // Handle duplicate entry error
     if (error.code === 'ER_DUP_ENTRY') {
@@ -606,40 +619,40 @@ export async function updateProduct(productId, productData) {
     console.log('🏆 [UPDATE PRODUCT] Prize Check - parsedCampaignId:', parsedCampaignId, 'parsedTickets:', parsedTickets);
     
     if (parsedCampaignId && parsedTickets) {
-      // Check if exists
+      await assertCampaignHasOneShirt(connection, parsedCampaignId, productId);
+
       const [existing] = await connection.execute(
-        'SELECT id FROM product_prizes WHERE product_id = ?',
+        'SELECT id, tickets_remaining, draw_date FROM product_prizes WHERE product_id = ?',
         [productId]
       );
 
-      console.log('   Found existing prize records:', existing.length);
+      const requestedDrawDate = toMysqlDatetime(productData.draw_date);
+      const remaining = existing.length > 0 ? Number(existing[0].tickets_remaining) : parsedTickets;
+      let drawDate = existing.length > 0 ? existing[0].draw_date : null;
+      if (requestedDrawDate) {
+        if (remaining > 0) {
+          await connection.rollback();
+          connection.release();
+          return {
+            success: false,
+            error: 'The draw date can be set only after this campaign has sold out.',
+          };
+        }
+        drawDate = requestedDrawDate;
+      }
 
       if (existing.length > 0) {
-        console.log('🏆 [UPDATE PRODUCT] Updating prize ID:', existing[0].id, 'with values:', {
-          campaign: parsedCampaignId,
-          tickets: parsedTickets,
-          countdown: safeInt(productData.countdown_start_tickets) || 0,
-          draw_date: productData.draw_date || null
-        });
-        
         await connection.execute(
           `UPDATE product_prizes 
-           SET campaign_id = ?, tickets_required = ?, countdown_start_tickets = ?, draw_date = ?, end_date = ?, is_active = 1
+           SET campaign_id = ?, tickets_required = ?, countdown_start_tickets = ?, draw_date = ?, end_date = NULL, is_active = 1
            WHERE id = ?`,
-          [parsedCampaignId, parsedTickets, safeInt(productData.countdown_start_tickets) || 0, toMysqlDatetime(productData.draw_date), toMysqlDatetime(productData.prize_end_date), existing[0].id]
+          [parsedCampaignId, parsedTickets, safeInt(productData.countdown_start_tickets) || 0, drawDate, existing[0].id]
         );
       } else {
-        console.log('🏆 [UPDATE PRODUCT] Inserting new prize for product:', productId, 'with values:', {
-          campaign: parsedCampaignId,
-          tickets: parsedTickets,
-          countdown: safeInt(productData.countdown_start_tickets) || 0,
-          draw_date: productData.draw_date || null
-        });
-        
         await connection.execute(
           `INSERT INTO product_prizes (product_id, campaign_id, tickets_required, countdown_start_tickets, draw_date, end_date)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [productId, parsedCampaignId, parsedTickets, safeInt(productData.countdown_start_tickets) || 0, toMysqlDatetime(productData.draw_date), toMysqlDatetime(productData.prize_end_date)]
+           VALUES (?, ?, ?, ?, ?, NULL)`,
+          [productId, parsedCampaignId, parsedTickets, safeInt(productData.countdown_start_tickets) || 0, remaining > 0 ? null : requestedDrawDate]
         );
       }
     } else {
@@ -658,6 +671,10 @@ export async function updateProduct(productId, productData) {
     await connection.rollback();
     connection.release();
     console.error('❌ [UPDATE PRODUCT] Error:', error);
+
+    if (error.code === 'CAMPAIGN_TAKEN') {
+      return { success: false, error: error.message };
+    }
 
     // Handle duplicate entry error
     if (error.code === 'ER_DUP_ENTRY') {

@@ -52,6 +52,13 @@ const CampaignDetailModal = ({ campaign, isOpen, onClose, onEdit, onDelete }) =>
   };
 
   const getStatusBadge = (status) => {
+    const life = campaign.lifecycle;
+    if (life === 'ready_to_draw') {
+      return <span className="status-badge status-inactive">Ready to Draw</span>;
+    }
+    if (life === 'ended' || status === 'closed') {
+      return <span className="status-badge status-closed">Ended</span>;
+    }
     const statusClasses = {
       active: 'status-active',
       inactive: 'status-inactive',
@@ -139,13 +146,25 @@ const CampaignDetailModal = ({ campaign, isOpen, onClose, onEdit, onDelete }) =>
                 <div className="detail-info-value">{formatDate(campaign.start_at)}</div>
               </div>
 
-              {/* End Date */}
+              <div className="detail-info-item">
+                <div className="detail-info-label">
+                  <Ticket size={16} />
+                  T-shirts sold
+                </div>
+                <div className="detail-info-value">
+                  {campaign.shirts_allocated != null
+                    ? `${campaign.shirts_sold || 0} / ${campaign.shirts_allocated}`
+                    : '—'}
+                </div>
+              </div>
               <div className="detail-info-item">
                 <div className="detail-info-label">
                   <Calendar size={16} />
-                  End Date
+                  Draw Date
                 </div>
-                <div className="detail-info-value">{formatDate(campaign.end_at)}</div>
+                <div className="detail-info-value">
+                  {campaign.draw_date ? formatDate(campaign.draw_date) : 'After sell-out'}
+                </div>
               </div>
             </div>
 
@@ -173,13 +192,12 @@ const CampaignDetailModal = ({ campaign, isOpen, onClose, onEdit, onDelete }) =>
                 </div>
               ) : (
                 <div className="detail-products-categories">
-                  {/* Active Products */}
-                  {productPrizes.filter(pp => pp.tickets_remaining > 0 && (!pp.end_date || new Date(pp.end_date) > new Date())).length > 0 && (
+                  {productPrizes.filter(pp => Number(pp.tickets_remaining) > 0).length > 0 && (
                     <div className="product-category-group">
-                      <h4 className="product-category-title active-category">Active Products</h4>
+                      <h4 className="product-category-title active-category">Active T-shirt</h4>
                       <div className="detail-products-grid">
                         {productPrizes
-                          .filter(pp => pp.tickets_remaining > 0 && (!pp.end_date || new Date(pp.end_date) > new Date()))
+                          .filter(pp => Number(pp.tickets_remaining) > 0)
                           .map((productPrize) => (
                           <div key={productPrize.id} className="detail-product-card">
                             <div className="detail-product-header">
@@ -206,7 +224,7 @@ const CampaignDetailModal = ({ campaign, isOpen, onClose, onEdit, onDelete }) =>
                               <div className="detail-ticket-info">
                                 <div className="detail-ticket-label">
                                   <Ticket size={14} />
-                                  Ticket Progress
+                                  T-shirts sold
                                 </div>
                                 <div className="detail-ticket-stats">
                                   <span className="ticket-sold">{productPrize.tickets_sold}</span>
@@ -225,35 +243,26 @@ const CampaignDetailModal = ({ campaign, isOpen, onClose, onEdit, onDelete }) =>
                                   />
                                 </div>
                                 <div className="ticket-progress-text">
-                                  {productPrize.tickets_remaining} tickets remaining
+                                  {productPrize.tickets_remaining} T-shirts remaining
                                 </div>
                               </div>
                               
                               {productPrize.countdown_start_tickets > 0 && (
                                 <div className="detail-countdown-info">
                                   <small>
-                                    Countdown starts after {productPrize.countdown_start_tickets} tickets sold
+                                    Countdown starts after {productPrize.countdown_start_tickets} T-shirts sold
                                   </small>
                                 </div>
                               )}
                               
-                              {productPrize.draw_date && (
-                                <div className="detail-draw-date-info">
-                                  <div className="detail-info-label">
-                                    <Calendar size={12} />
-                                    Draw Date: {formatDate(productPrize.draw_date)}
-                                  </div>
+                              <div className="detail-draw-date-info">
+                                <div className="detail-info-label">
+                                  <Calendar size={12} />
+                                  {productPrize.draw_date
+                                    ? `Draw Date: ${formatDate(productPrize.draw_date)}`
+                                    : 'Draw date after sell-out'}
                                 </div>
-                              )}
-
-                              {productPrize.end_date && (
-                                <div className="detail-draw-date-info detail-end-date-info">
-                                  <div className="detail-info-label">
-                                    <Calendar size={12} />
-                                    🔴 Prize Ends: {formatDate(productPrize.end_date)}
-                                  </div>
-                                </div>
-                              )}
+                              </div>
                             </div>
                           </div>
                         ))}
@@ -261,13 +270,12 @@ const CampaignDetailModal = ({ campaign, isOpen, onClose, onEdit, onDelete }) =>
                     </div>
                   )}
 
-                  {/* Sold Out / Expired Products */}
-                  {productPrizes.filter(pp => pp.tickets_remaining <= 0 || (pp.end_date && new Date(pp.end_date) <= new Date())).length > 0 && (
+                  {productPrizes.filter(pp => Number(pp.tickets_remaining) <= 0).length > 0 && (
                     <div className="product-category-group completed-group">
-                      <h4 className="product-category-title completed-category">Sold Out / Ended</h4>
+                      <h4 className="product-category-title completed-category">Ready to Draw</h4>
                       <div className="detail-products-grid">
                         {productPrizes
-                          .filter(pp => pp.tickets_remaining <= 0 || (pp.end_date && new Date(pp.end_date) <= new Date()))
+                          .filter(pp => Number(pp.tickets_remaining) <= 0)
                           .map((productPrize) => (
                           <div key={productPrize.id} className="detail-product-card completed-card">
                             <div className="detail-product-header">
@@ -285,7 +293,7 @@ const CampaignDetailModal = ({ campaign, isOpen, onClose, onEdit, onDelete }) =>
                               <div className="detail-product-info">
                                 <h4>{productPrize.product_name}</h4>
                                 <span className="detail-product-status completed">
-                                  {productPrize.tickets_remaining <= 0 ? 'Sold Out' : 'Ended'}
+                                  Sold Out — Ready to Draw
                                 </span>
                               </div>
                             </div>
@@ -294,7 +302,7 @@ const CampaignDetailModal = ({ campaign, isOpen, onClose, onEdit, onDelete }) =>
                               <div className="detail-ticket-info">
                                 <div className="detail-ticket-label">
                                   <Ticket size={14} />
-                                  Ticket Progress
+                                  T-shirts sold
                                 </div>
                                 <div className="detail-ticket-stats">
                                   <span className="ticket-sold">{productPrize.tickets_sold}</span>
@@ -313,27 +321,18 @@ const CampaignDetailModal = ({ campaign, isOpen, onClose, onEdit, onDelete }) =>
                                   />
                                 </div>
                                 <div className="ticket-progress-text">
-                                  {productPrize.tickets_remaining <= 0 ? 'Selection Pending / Done' : 'Prize Period Ended'}
+                                  Waiting for winner
                                 </div>
                               </div>
                               
-                              {productPrize.draw_date && (
-                                <div className="detail-draw-date-info">
-                                  <div className="detail-info-label">
-                                    <Calendar size={12} />
-                                    Draw Date: {formatDate(productPrize.draw_date)}
-                                  </div>
+                              <div className="detail-draw-date-info">
+                                <div className="detail-info-label">
+                                  <Calendar size={12} />
+                                  {productPrize.draw_date
+                                    ? `Draw Date: ${formatDate(productPrize.draw_date)}`
+                                    : 'Set the draw date now'}
                                 </div>
-                              )}
-
-                              {productPrize.end_date && (
-                                <div className="detail-draw-date-info detail-end-date-info">
-                                  <div className="detail-info-label">
-                                    <Calendar size={12} />
-                                    🔴 Prize Ended: {formatDate(productPrize.end_date)}
-                                  </div>
-                                </div>
-                              )}
+                              </div>
                             </div>
                           </div>
                         ))}

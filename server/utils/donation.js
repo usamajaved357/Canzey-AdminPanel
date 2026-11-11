@@ -1,7 +1,10 @@
 /**
  * Donate-a-T-shirt rules.
- *  - Normal (delivered) item: 1 raffle ticket, reduces stock, shipped.
- *  - Donated item: 2 raffle tickets, does NOT reduce stock, never shipped.
+ *  - Normal (delivered) item: 1 raffle ticket, reduces warehouse stock, shipped.
+ *  - Donated item: 1 standard ticket + 1 bonus ticket. Does NOT reduce warehouse
+ *    stock and is never shipped. Both tickets enter the same campaign draw.
+ *  - Campaign allocation (product_prizes.tickets_sold) counts T-shirts sold,
+ *    not raffle tickets. The bonus ticket does not consume the allocation.
  */
 
 export const TICKETS_PER_NORMAL_ITEM = 1;

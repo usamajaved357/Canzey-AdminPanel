@@ -37,6 +37,7 @@ const Products = () => {
     campaign_id: '',
     tickets_required: '',
     countdown_start_tickets: '',
+    tickets_remaining: '',
     draw_date: '',
     prize_end_date: '',
     colors: [],
@@ -367,6 +368,7 @@ const Products = () => {
       campaign_id: product.campaign_id || '',
       tickets_required: tickets || '',
       countdown_start_tickets: countdown || '',
+      tickets_remaining: product.tickets_remaining ?? '',
       draw_date: drawDate || '',
       prize_end_date: prizeEndDate || '',
       colors: product.colors || [],
@@ -402,6 +404,7 @@ const Products = () => {
       campaign_id: '',
       tickets_required: '',
       countdown_start_tickets: '',
+      tickets_remaining: '',
       draw_date: '',
       prize_end_date: '',
       colors: [],
@@ -425,28 +428,17 @@ const Products = () => {
   };
 
 
-  // ── Draw tab classification ──────────────────────────────────────────────
-  const now = new Date();
+  const productLifecycle = (p) => p.lifecycle || (
+    p.has_winner === 1 || p.has_winner === true
+      ? 'ended'
+      : (p.tickets_remaining !== null && p.tickets_remaining !== undefined && Number(p.tickets_remaining) <= 0)
+        ? 'ready_to_draw'
+        : 'active'
+  );
 
-  const isPastDraw = (p) =>
-    p.campaign_id && p.has_winner === 1;
-
-
-  const isReadyForDraw = (p) =>
-    p.campaign_id &&
-    !isPastDraw(p) &&
-    (
-      (p.tickets_remaining !== null && p.tickets_remaining !== undefined && p.tickets_remaining <= 0) ||
-      (p.prize_end_date && new Date(p.prize_end_date) <= now) ||
-      (p.draw_date      && new Date(p.draw_date)      <= now)   // ← draw date has passed
-    );
-
-  const isActiveDraw = (p) =>
-    p.campaign_id &&
-    !isPastDraw(p) &&
-    !isReadyForDraw(p) &&
-    p.tickets_remaining > 0 &&
-    (!p.draw_date || new Date(p.draw_date) > now);   // ← future draw date only
+  const isPastDraw = (p) => p.campaign_id && productLifecycle(p) === 'ended';
+  const isReadyForDraw = (p) => p.campaign_id && productLifecycle(p) === 'ready_to_draw';
+  const isActiveDraw = (p) => p.campaign_id && productLifecycle(p) === 'active';
 
 
   const tabCounts = {
@@ -587,22 +579,15 @@ const Products = () => {
                         {product.name}
                         {product.campaign_id && drawTab !== 'past' && (
                           <div className="product-status-alerts">
-                            {product.tickets_remaining !== null && product.tickets_remaining !== undefined && product.tickets_remaining <= 0 && (
-                              <span className="tag-badge tag-sold-out">SOLD OUT</span>
-                            )}
-                            {product.prize_end_date ? (
-                              <span className={`tag-badge ${new Date(product.prize_end_date) <= new Date() ? 'tag-ended' : 'tag-ending'}`}>
-                                🗓 {new Date(product.prize_end_date) <= new Date() ? 'Ended' : 'Ends'} {new Date(product.prize_end_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                              </span>
-                            ) : (
-                              <span className="tag-badge tag-no-date">No End Date</span>
+                            {productLifecycle(product) === 'ready_to_draw' && (
+                              <span className="tag-badge tag-sold-out">SOLD OUT — Ready to Draw</span>
                             )}
                             {product.draw_date ? (
                               <span className="tag-badge tag-draw-set">
                                 🎯 Draw: {new Date(product.draw_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                               </span>
                             ) : (
-                              <span className="tag-badge tag-no-draw">No Draw Date</span>
+                              <span className="tag-badge tag-no-draw">Draw date after sell-out</span>
                             )}
                           </div>
                         )}

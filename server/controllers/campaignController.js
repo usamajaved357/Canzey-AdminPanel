@@ -1,4 +1,5 @@
 import pool from '../database/connection.js';
+import { campaignLifecycle, salesProgressPercent } from '../utils/prizeAvailability.js';
 
 /**
  * Create a new campaign (admin only)
@@ -20,7 +21,7 @@ export async function createCampaign(campaignData) {
       status = 'active',
       start_at,
       end_at,
-      use_end_date = true
+      use_end_date = false
     } = campaignData;
 
     if (!title) {
@@ -43,7 +44,7 @@ export async function createCampaign(campaignData) {
         status || 'active', 
         start_at || null, 
         end_at || null,
-        use_end_date === 'false' ? 0 : 1
+        use_end_date === true || use_end_date === 'true' || use_end_date === 1 || use_end_date === '1' ? 1 : 0
       ]
     );
     
@@ -95,19 +96,29 @@ export async function listAllCampaignsAdmin() {
     
     const connection = await pool.getConnection();
     const [campaigns] = await connection.execute(
-      `SELECT c.*, 
-        (SELECT COUNT(*) FROM product_prizes pp WHERE pp.campaign_id = c.id AND pp.tickets_remaining > 0 AND pp.is_active = 1) as active_prizes_count
+      `SELECT c.*,
+        pp.product_id,
+        pp.tickets_required AS shirts_allocated,
+        pp.tickets_sold AS shirts_sold,
+        pp.tickets_remaining AS shirts_remaining,
+        pp.draw_date,
+        (SELECT COUNT(*) FROM campaign_tickets ct WHERE ct.campaign_id = c.id AND ct.is_winner = 1) AS winner_count
        FROM campaigns c
+       LEFT JOIN product_prizes pp
+         ON pp.id = (
+           SELECT id FROM product_prizes
+           WHERE campaign_id = c.id AND is_active = 1
+           ORDER BY id DESC LIMIT 1
+         )
        ORDER BY c.created_at DESC`
     );
 
     // Fetch linked products for each campaign
     const [products] = await connection.execute(
-      `SELECT p.id, p.name, p.main_image_url, p.price, p.campaign_id, pp.tickets_remaining, pp.draw_date
+      `SELECT p.id, p.name, p.main_image_url, p.price, p.campaign_id, pp.tickets_remaining, pp.tickets_required, pp.tickets_sold, pp.draw_date
        FROM products p
        LEFT JOIN product_prizes pp ON p.id = pp.product_id
-       WHERE p.campaign_id IS NOT NULL AND p.status = 'active' 
-       AND (pp.tickets_remaining IS NULL OR pp.tickets_remaining > 0)`
+       WHERE p.campaign_id IS NOT NULL AND p.status != 'deleted'`
     );
 
     // Fetch campaign images
@@ -129,7 +140,10 @@ export async function listAllCampaignsAdmin() {
         name: product.name,
         main_image_url: product.main_image_url,
         price: product.price,
-        draw_date: product.draw_date
+        draw_date: product.draw_date,
+        tickets_remaining: product.tickets_remaining,
+        tickets_required: product.tickets_required,
+        tickets_sold: product.tickets_sold
       });
     }
 
@@ -148,11 +162,20 @@ export async function listAllCampaignsAdmin() {
     }
 
     // Attach products and images to each campaign
-    const campaignsWithProducts = campaigns.map(campaign => ({
-      ...campaign,
-      products: productsByCampaign[campaign.id] || [],
-      images: imagesByCampaign[campaign.id] || []
-    }));
+    const campaignsWithProducts = campaigns.map(campaign => {
+      const lifecycle = campaignLifecycle({
+        has_winner: Number(campaign.winner_count) > 0,
+        campaign_status: campaign.status,
+        tickets_remaining: campaign.shirts_remaining,
+      });
+      return {
+        ...campaign,
+        lifecycle,
+        sales_progress_percent: salesProgressPercent(campaign.shirts_sold, campaign.shirts_allocated),
+        products: productsByCampaign[campaign.id] || [],
+        images: imagesByCampaign[campaign.id] || []
+      };
+    });
     
     console.log('✅ [LIST CAMPAIGNS] Found', campaigns.length, 'campaigns');
     return { success: true, campaigns: campaignsWithProducts };
@@ -178,28 +201,25 @@ export async function listActiveCampaigns() {
     
     const connection = await pool.getConnection();
     const [campaigns] = await connection.execute(
-      `SELECT c.*, 
-        (SELECT COUNT(*) FROM product_prizes pp 
-         JOIN products p ON p.id = pp.product_id
-         JOIN campaigns c2 ON c2.id = pp.campaign_id
-         WHERE pp.campaign_id = c.id
-         AND pp.is_active = 1 AND pp.tickets_remaining > 0
-         AND (pp.end_date IS NULL OR pp.end_date > NOW())
-         AND (pp.draw_date IS NULL OR pp.draw_date > NOW())
-         AND p.status = 'active'
+      `SELECT c.*,
+        pp.tickets_required AS shirts_allocated,
+        pp.tickets_sold AS shirts_sold,
+        pp.tickets_remaining AS shirts_remaining,
+        pp.draw_date,
+        (SELECT COUNT(*) FROM campaign_tickets ct WHERE ct.campaign_id = c.id AND ct.is_winner = 1) AS winner_count
+       FROM campaigns c
+       INNER JOIN product_prizes pp
+         ON pp.id = (
+           SELECT id FROM product_prizes
+           WHERE campaign_id = c.id AND is_active = 1
+           ORDER BY id DESC LIMIT 1
+         )
+       WHERE c.status = 'active'
+         AND (c.start_at IS NULL OR c.start_at <= NOW())
          AND NOT EXISTS (
            SELECT 1 FROM campaign_tickets ct
-           WHERE ct.product_id = p.id AND ct.campaign_id = p.campaign_id AND ct.is_winner = 1
+           WHERE ct.campaign_id = c.id AND ct.is_winner = 1
          )
-         AND c2.status = 'active'
-         AND (c2.start_at IS NULL OR c2.start_at <= NOW())
-         AND (c2.use_end_date = 0 OR c2.end_at IS NULL OR c2.end_at >= NOW())
-        ) as active_prizes_count
-       FROM campaigns c
-       WHERE c.status = 'active' 
-       AND (c.start_at IS NULL OR c.start_at <= NOW()) 
-       AND (c.use_end_date = 0 OR c.end_at IS NULL OR c.end_at >= NOW())
-       HAVING active_prizes_count > 0
        ORDER BY c.created_at DESC`
     );
 
@@ -208,20 +228,11 @@ export async function listActiveCampaigns() {
     
     if (campaignIds.length > 0) {
       const [products] = await connection.execute(
-        `SELECT p.id, p.name, p.main_image_url, p.price, p.campaign_id, pp.tickets_remaining, pp.draw_date, pp.end_date
+        `SELECT p.id, p.name, p.main_image_url, p.price, p.campaign_id, pp.tickets_remaining, pp.tickets_required, pp.tickets_sold, pp.draw_date
          FROM products p
          INNER JOIN product_prizes pp ON p.id = pp.product_id AND pp.is_active = 1
-         INNER JOIN campaigns c ON c.id = p.campaign_id
          WHERE p.campaign_id IN (${campaignIds.join(',')})
-         AND p.status = 'active'
-         AND pp.tickets_remaining > 0
-         AND (pp.end_date IS NULL OR pp.end_date > NOW())
-         AND (pp.draw_date IS NULL OR pp.draw_date > NOW())
-         AND (c.use_end_date = 0 OR c.end_at IS NULL OR c.end_at >= NOW())
-         AND NOT EXISTS (
-           SELECT 1 FROM campaign_tickets ct
-           WHERE ct.product_id = p.id AND ct.campaign_id = p.campaign_id AND ct.is_winner = 1
-         )`
+         AND p.status = 'active'`
       );
       
       for (const product of products) {
@@ -233,17 +244,29 @@ export async function listActiveCampaigns() {
           name: product.name,
           main_image_url: product.main_image_url,
           price: product.price,
-          draw_date: product.draw_date
+          draw_date: product.draw_date,
+        tickets_remaining: product.tickets_remaining,
+        tickets_required: product.tickets_required,
+        tickets_sold: product.tickets_sold
         });
       }
     }
     connection.release();
 
     const campaignsWithProducts = campaigns
-      .map(campaign => ({
-        ...campaign,
-        products: productsByCampaign[campaign.id] || []
-      }))
+      .map(campaign => {
+        const lifecycle = campaignLifecycle({
+          has_winner: Number(campaign.winner_count) > 0,
+          campaign_status: campaign.status,
+          tickets_remaining: campaign.shirts_remaining,
+        });
+        return {
+          ...campaign,
+          lifecycle,
+          sales_progress_percent: salesProgressPercent(campaign.shirts_sold, campaign.shirts_allocated),
+          products: productsByCampaign[campaign.id] || []
+        };
+      })
       .filter(campaign => campaign.products.length > 0);
     
     console.log('✅ [LIST ACTIVE CAMPAIGNS] Found', campaignsWithProducts.length, 'active campaigns');
@@ -300,7 +323,7 @@ export async function updateCampaign(campaignId, updateData) {
           status || null, 
           start_at || null, 
           end_at || null, 
-          use_end_date === 'false' || use_end_date === false ? 0 : 1,
+          use_end_date === true || use_end_date === 'true' || use_end_date === 1 || use_end_date === '1' ? 1 : 0,
           campaignId
         ]
       );
@@ -321,7 +344,7 @@ export async function updateCampaign(campaignId, updateData) {
           status || null, 
           start_at || null, 
           end_at || null, 
-          use_end_date === 'false' || use_end_date === false ? 0 : 1,
+          use_end_date === true || use_end_date === 'true' || use_end_date === 1 || use_end_date === '1' ? 1 : 0,
           campaignId
         ]
       );

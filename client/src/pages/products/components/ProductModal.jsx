@@ -491,25 +491,24 @@ const ProductModal = ({
             <p className="form-hint">Link this product to a prize. One product can only be linked to one prize.</p>
           </div>
 
-          {/* Ticket Configuration Section */}
           {formData.campaign_id && (
             <div className="form-group">
-              <label>Ticket Configuration</label>
+              <label>Campaign allocation</label>
               <div className="ticket-config-grid">
                 <div className="ticket-input-group">
-                  <label htmlFor="tickets_required">Total Tickets Required</label>
+                  <label htmlFor="tickets_required">T-shirts allocated</label>
                   <input
                     type="number"
                     id="tickets_required"
                     name="tickets_required"
                     value={formData.tickets_required || ''}
                     onChange={onInputChange}
-                    placeholder="e.g., 1000"
+                    placeholder="e.g., 100"
                     min="1"
                     className="ticket-input"
                     disabled={isLocked}
                   />
-                  <small>Total tickets needed to win this prize</small>
+                  <small>One campaign = one T-shirt. Sales stop when this number is sold.</small>
                 </div>
                 <div className="ticket-input-group">
                   <label htmlFor="countdown_start_tickets">Countdown Starts After</label>
@@ -519,15 +518,15 @@ const ProductModal = ({
                     name="countdown_start_tickets"
                     value={formData.countdown_start_tickets || ''}
                     onChange={onInputChange}
-                    placeholder="e.g., 100"
+                    placeholder="e.g., 80"
                     min="0"
                     className="ticket-input"
                     disabled={isLocked}
                   />
-                  <small>Show countdown after this many tickets sold</small>
+                  <small>Show countdown after this many T-shirts sold</small>
                 </div>
                 <div className="ticket-input-group">
-                  <label htmlFor="draw_date">Draw Date & Time (Fixed)</label>
+                  <label htmlFor="draw_date">Draw Date & Time</label>
                   <input
                     type="datetime-local"
                     id="draw_date"
@@ -535,34 +534,22 @@ const ProductModal = ({
                     value={formData.draw_date ? formData.draw_date.slice(0, 16) : ''}
                     onChange={onInputChange}
                     className="ticket-input"
-                    disabled={isLocked}
+                    disabled={isLocked || Number(formData.tickets_remaining ?? formData.tickets_required) > 0}
                   />
-                  <small>Empty = "Announced Shortly"</small>
-                </div>
-                <div className="ticket-input-group">
-                  <label htmlFor="prize_end_date">🔴 Prize Ends On (Optional)</label>
-                  <input
-                    type="datetime-local"
-                    id="prize_end_date"
-                    name="prize_end_date"
-                    value={formData.prize_end_date ? formData.prize_end_date.slice(0, 16) : ''}
-                    onChange={onInputChange}
-                    className="ticket-input"
-                    disabled={isLocked}
-                  />
-                  <small>If set, this prize moves to "Ready for Draw" when this date passes — even if not sold out</small>
+                  <small>
+                    {Number(formData.tickets_remaining ?? formData.tickets_required) > 0
+                      ? 'Available after this campaign sells out.'
+                      : 'Set the draw date now that the allocation is sold out.'}
+                  </small>
                 </div>
               </div>
               <div className="ticket-preview">
                 <div className="ticket-preview-info">
                   <span className="ticket-preview-label">Preview:</span>
                   <span className="ticket-preview-text">
-                    {formData.tickets_required ? 
-                      `${formData.tickets_required} tickets required` : 
-                      'Set ticket count above'
-                    }
-                    {formData.countdown_start_tickets && formData.tickets_required && 
-                      ` • Countdown starts after ${formData.countdown_start_tickets} tickets`
+                    {formData.tickets_required ?
+                      `${formData.tickets_required} T-shirts allocated` :
+                      'Set the T-shirt allocation above'
                     }
                   </span>
                 </div>

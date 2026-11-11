@@ -175,6 +175,7 @@ export async function createOrder(req, res) {
         productId: product.id,
         quantity: line.quantity,
         stockQuantity: line.deliverable,
+        shirtCount: product.prize_campaign_id ? line.quantity : 0,
         ticketCount: product.prize_campaign_id ? line.tickets : 0,
         customerId: customer_id,
       });
@@ -285,13 +286,15 @@ export async function createOrder(req, res) {
       if (itemData.campaign_id) {
         const ticketCount = itemData.ticket_count;
 
-        // 1. Update the product_prizes progress count
+        // Count T-shirts sold against the campaign allocation.
+        // Donation bonus tickets are extra and do not consume this cap.
+        const shirtsSold = itemData.quantity;
         const [prizeUpdate] = await connection.query(
           `UPDATE product_prizes
            SET tickets_sold = tickets_sold + ?
            WHERE product_id = ? AND campaign_id = ? AND is_active = 1
            AND tickets_remaining >= ?`,
-          [ticketCount, itemData.product_id, itemData.campaign_id, ticketCount]
+          [shirtsSold, itemData.product_id, itemData.campaign_id, shirtsSold]
         );
 
         if (prizeUpdate.affectedRows === 0) {

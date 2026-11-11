@@ -17,7 +17,7 @@ const Campaigns = () => {
     status: 'active',
     start_at: '',
     end_at: '',
-    use_end_date: true
+    use_end_date: false
   });
   const [selectedImages, setSelectedImages] = useState([]);
   const [imagePreviews, setImagePreviews] = useState([]);
@@ -53,19 +53,27 @@ const Campaigns = () => {
     }
   };
 
-  const isCampaignActive = (c) => c.status === 'active' && c.active_prizes_count > 0;
-  const isCampaignCompleted = (c) => c.status === 'closed' || (c.status === 'active' && c.active_prizes_count === 0);
+  const campaignLifecycleOf = (c) => {
+    if (c.lifecycle) return c.lifecycle;
+    if (c.status === 'closed' || Number(c.winner_count) > 0) return 'ended';
+    if (c.status === 'inactive') return 'inactive';
+    if (c.shirts_remaining != null && Number(c.shirts_remaining) <= 0) return 'ready_to_draw';
+    return 'active';
+  };
 
   const filteredCampaigns = campaigns.filter(c => {
-    if (activeTab === 'active') return isCampaignActive(c);
-    if (activeTab === 'completed') return isCampaignCompleted(c);
-    return true; // 'all'
+    const life = campaignLifecycleOf(c);
+    if (activeTab === 'active') return life === 'active';
+    if (activeTab === 'ready') return life === 'ready_to_draw';
+    if (activeTab === 'ended') return life === 'ended';
+    return true;
   });
 
   const counts = {
     all: campaigns.length,
-    active: campaigns.filter(isCampaignActive).length,
-    completed: campaigns.filter(isCampaignCompleted).length
+    active: campaigns.filter(c => campaignLifecycleOf(c) === 'active').length,
+    ready: campaigns.filter(c => campaignLifecycleOf(c) === 'ready_to_draw').length,
+    ended: campaigns.filter(c => campaignLifecycleOf(c) === 'ended').length,
   };
 
   const handleInputChange = (e) => {
@@ -120,8 +128,8 @@ const Campaigns = () => {
       formDataToSend.append('category', formData.category);
       formDataToSend.append('status', formData.status);
       formDataToSend.append('start_at', formData.start_at || '');
-      formDataToSend.append('end_at', formData.end_at || '');
-      formDataToSend.append('use_end_date', formData.use_end_date);
+      formDataToSend.append('end_at', '');
+      formDataToSend.append('use_end_date', false);
       
       // Add existing images if editing
       if (editingCampaign && existingImages.length > 0) {
@@ -151,7 +159,7 @@ const Campaigns = () => {
           status: 'active',
           start_at: '',
           end_at: '',
-          use_end_date: true
+          use_end_date: false
         });
         setSelectedImages([]);
         setImagePreviews([]);
@@ -220,7 +228,7 @@ const Campaigns = () => {
       status: 'active',
       start_at: '',
       end_at: '',
-      use_end_date: true
+      use_end_date: false
     });
     setSelectedImages([]);
     setImagePreviews([]);
@@ -229,16 +237,11 @@ const Campaigns = () => {
   };
 
   const prizeStatus = (campaign) => {
+    const life = campaignLifecycleOf(campaign);
     if (campaign.status === 'inactive') return { label: 'Inactive', className: 'status-inactive' };
-    if (campaign.status === 'closed') return { label: 'Closed', className: 'status-closed' };
-    if (Number(campaign.active_prizes_count) === 0) return { label: 'Sold out', className: 'status-closed' };
+    if (life === 'ended') return { label: 'Ended', className: 'status-closed' };
+    if (life === 'ready_to_draw') return { label: 'Ready to Draw — Sold Out', className: 'status-inactive' };
     return { label: 'Active', className: 'status-active' };
-  };
-
-  const endDateLabel = (campaign) => {
-    const usesEndDate = campaign.use_end_date && campaign.end_at;
-    if (!usesEndDate) return 'No end date';
-    return new Date(campaign.end_at).toLocaleDateString();
   };
 
   const handleViewDetails = (campaign) => {
@@ -294,10 +297,16 @@ const Campaigns = () => {
           Active <span className="tab-count">{counts.active}</span>
         </button>
         <button 
-          className={`campaigns-tab ${activeTab === 'completed' ? 'active' : ''}`}
-          onClick={() => setActiveTab('completed')}
+          className={`campaigns-tab ${activeTab === 'ready' ? 'active' : ''}`}
+          onClick={() => setActiveTab('ready')}
         >
-          Sold Out / Ended <span className="tab-count">{counts.completed}</span>
+          Ready to Draw <span className="tab-count">{counts.ready}</span>
+        </button>
+        <button 
+          className={`campaigns-tab ${activeTab === 'ended' ? 'active' : ''}`}
+          onClick={() => setActiveTab('ended')}
+        >
+          Ended <span className="tab-count">{counts.ended}</span>
         </button>
       </div>
 
@@ -308,8 +317,8 @@ const Campaigns = () => {
               <th>Image</th>
               <th>Title</th>
               <th>Category</th>
-              <th>Start Date</th>
-              <th>End Date</th>
+              <th>T-shirts sold</th>
+              <th>Draw date</th>
               <th>Status</th>
               <th>Actions</th>
             </tr>
@@ -341,8 +350,18 @@ const Campaigns = () => {
                     {campaign.category || 'featured'}
                   </span>
                 </td>
-                <td>{campaign.start_at ? new Date(campaign.start_at).toLocaleDateString() : 'No limit'}</td>
-                <td>{endDateLabel(campaign)}</td>
+                <td>
+                  {campaign.shirts_allocated != null
+                    ? `${campaign.shirts_sold || 0} / ${campaign.shirts_allocated}`
+                    : '—'}
+                </td>
+                <td>
+                  {campaign.draw_date
+                    ? new Date(campaign.draw_date).toLocaleDateString()
+                    : campaignLifecycleOf(campaign) === 'ready_to_draw'
+                      ? 'Set after sell-out'
+                      : 'After sell-out'}
+                </td>
                 <td>
                   <span className={`status-badge ${prizeStatus(campaign).className}`}>
                     {prizeStatus(campaign).label}
@@ -519,44 +538,9 @@ const Campaigns = () => {
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="end_at">End Date</label>
-                  <input
-                    type="datetime-local"
-                    id="end_at"
-                    name="end_at"
-                    value={formData.end_at}
-                    onChange={handleInputChange}
-                    disabled={!formData.use_end_date}
-                    style={{
-                      opacity: formData.use_end_date ? 1 : 0.6,
-                      background: formData.use_end_date ? 'white' : '#f1f5f9'
-                    }}
-                  />
-                  <div style={{ marginTop: '12px' }}>
-                    <label 
-                      className={`switch-container ${formData.use_end_date ? 'active' : ''}`}
-                      htmlFor="use_end_date"
-                    >
-                      <div className="switch">
-                        <input
-                          type="checkbox"
-                          id="use_end_date"
-                          name="use_end_date"
-                          checked={formData.use_end_date}
-                          onChange={handleInputChange}
-                        />
-                        <span className="slider"></span>
-                      </div>
-                      <div className="switch-label-group">
-                        <span className="switch-label-main">Close on this date</span>
-                        <span className="switch-label-sub">
-                          {formData.use_end_date
-                            ? 'The prize stops when this date passes.'
-                            : 'Off. The prize stays open until the tickets run out.'}
-                        </span>
-                      </div>
-                    </label>
-                  </div>
+                  <p className="form-hint" style={{ marginTop: 28 }}>
+                    Sales stay open until the linked T-shirt sells out. There is no sales end date. Set the draw date on the product after sell-out.
+                  </p>
                 </div>
               </div>
 

@@ -78,17 +78,17 @@ export async function markTicketAsWinner(req, res) {
 
       const ticket = tickets[0];
 
-      if (ticket.product_id && ticket.campaign_id) {
+      if (ticket.campaign_id) {
         const [existingWinners] = await pool.execute(
           `SELECT id FROM campaign_tickets
-           WHERE product_id = ? AND campaign_id = ? AND is_winner = 1 AND id != ?`,
-          [ticket.product_id, ticket.campaign_id, id]
+           WHERE campaign_id = ? AND is_winner = 1 AND id != ?`,
+          [ticket.campaign_id, id]
         );
 
         if (existingWinners.length > 0) {
           return res.status(400).json({
             success: false,
-            message: 'A winner has already been selected for this product prize.',
+            message: 'A winner has already been selected for this campaign.',
           });
         }
       }

@@ -22,7 +22,7 @@ export async function getDraws(req, res) {
       FROM product_prizes pp
       JOIN products p ON pp.product_id = p.id
       JOIN campaigns c ON pp.campaign_id = c.id
-      JOIN campaign_tickets ct ON ct.product_id = pp.product_id AND ct.campaign_id = pp.campaign_id
+      JOIN campaign_tickets ct ON ct.campaign_id = pp.campaign_id AND ct.is_winner = 1
       JOIN customers cust ON ct.customer_id = cust.id
       WHERE ct.is_winner = 1
       ORDER BY ct.won_at DESC
@@ -42,18 +42,10 @@ export async function getDraws(req, res) {
       JOIN products p ON pp.product_id = p.id
       JOIN campaigns c ON pp.campaign_id = c.id
       WHERE 
-        -- Sold out OR any deadline passed (campaign end, prize end, or draw date)
-        (
-          pp.tickets_remaining <= 0
-          OR (c.use_end_date = 1 AND c.end_at IS NOT NULL AND c.end_at <= NOW())
-          OR (pp.end_date IS NOT NULL AND pp.end_date <= NOW())
-          OR (pp.draw_date IS NOT NULL AND pp.draw_date <= NOW())
-        )
-        -- And no winner picked yet for this specific prize
+        pp.tickets_remaining <= 0
         AND NOT EXISTS (
           SELECT 1 FROM campaign_tickets ct 
-          WHERE ct.product_id = pp.product_id 
-          AND ct.campaign_id = pp.campaign_id 
+          WHERE ct.campaign_id = pp.campaign_id 
           AND ct.is_winner = 1
         )
       ORDER BY pp.tickets_remaining ASC, pp.draw_date ASC
@@ -74,13 +66,9 @@ export async function getDraws(req, res) {
       WHERE 
         c.status = 'active'
         AND pp.tickets_remaining > 0
-        AND (c.use_end_date = 0 OR c.end_at IS NULL OR c.end_at > NOW())
-        AND (pp.end_date IS NULL OR pp.end_date > NOW())
-        AND (pp.draw_date IS NULL OR pp.draw_date > NOW())  -- exclude past draw dates
         AND NOT EXISTS (
           SELECT 1 FROM campaign_tickets ct 
-          WHERE ct.product_id = pp.product_id 
-          AND ct.campaign_id = pp.campaign_id 
+          WHERE ct.campaign_id = pp.campaign_id 
           AND ct.is_winner = 1
         )
       ORDER BY pp.created_at DESC
@@ -120,12 +108,8 @@ export async function getPrizeTicketPool(req, res) {
       LEFT JOIN customers cust ON ct.customer_id = cust.id
       LEFT JOIN orders o ON ct.order_id = o.id
       WHERE ct.campaign_id = ?
-        AND (
-          ct.product_id = ?           -- regular purchase tickets for this product
-          OR (ct.source = 'donation' AND ct.product_id IS NULL)  -- donation tickets for this campaign
-        )
       ORDER BY ct.created_at ASC
-    `, [campaignId, productId]);
+    `, [campaignId]);
 
     console.log(`✅ [POOL] Found ${tickets.length} tickets`);
 
@@ -173,7 +157,7 @@ export async function getPublicDraws(req, res) {
       FROM product_prizes pp
       JOIN products p ON pp.product_id = p.id
       JOIN campaigns c ON pp.campaign_id = c.id
-      JOIN campaign_tickets ct ON ct.product_id = pp.product_id AND ct.campaign_id = pp.campaign_id AND ct.is_winner = 1
+      JOIN campaign_tickets ct ON ct.campaign_id = pp.campaign_id AND ct.is_winner = 1
       JOIN customers cust ON ct.customer_id = cust.id
       ORDER BY ct.won_at DESC
       LIMIT 20
@@ -200,16 +184,10 @@ export async function getPublicDraws(req, res) {
       JOIN products p ON pp.product_id = p.id
       JOIN campaigns c ON pp.campaign_id = c.id
       WHERE 
-        (
-          pp.tickets_remaining <= 0
-          OR (c.use_end_date = 1 AND c.end_at IS NOT NULL AND c.end_at <= NOW())
-          OR (pp.end_date IS NOT NULL AND pp.end_date <= NOW())
-          OR (pp.draw_date IS NOT NULL AND pp.draw_date <= NOW())
-        )
+        pp.tickets_remaining <= 0
         AND NOT EXISTS (
           SELECT 1 FROM campaign_tickets ct 
-          WHERE ct.product_id = pp.product_id 
-          AND ct.campaign_id = pp.campaign_id 
+          WHERE ct.campaign_id = pp.campaign_id 
           AND ct.is_winner = 1
         )
       ORDER BY pp.draw_date ASC
@@ -243,13 +221,9 @@ export async function getPublicDraws(req, res) {
         c.status = 'active'
         AND pp.is_active = 1
         AND pp.tickets_remaining > 0
-        AND (c.use_end_date = 0 OR c.end_at IS NULL OR c.end_at > NOW())
-        AND (pp.end_date IS NULL OR pp.end_date > NOW())
-        AND (pp.draw_date IS NULL OR pp.draw_date > NOW())
         AND NOT EXISTS (
           SELECT 1 FROM campaign_tickets ct 
-          WHERE ct.product_id = pp.product_id 
-          AND ct.campaign_id = pp.campaign_id 
+          WHERE ct.campaign_id = pp.campaign_id 
           AND ct.is_winner = 1
         )
       ORDER BY pp.created_at DESC
