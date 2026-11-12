@@ -43,7 +43,7 @@ const Dashboard = () => {
         {
             title: 'Total Revenue',
             value: `$${stats.totalRevenue.toLocaleString()}`,
-            icon: <DollarSign size={24} />,
+            icon: <DollarSign size={18} />,
             color: 'bg-rose-100 text-rose-600',
             trend: '+12%',
             trendColor: 'text-green-500'
@@ -51,7 +51,7 @@ const Dashboard = () => {
         {
             title: 'Total Orders',
             value: stats.totalOrders.toString(),
-            icon: <ShoppingCart size={24} />,
+            icon: <ShoppingCart size={18} />,
             color: 'bg-blue-100 text-blue-600',
             trend: '+8%',
             trendColor: 'text-green-500'
@@ -59,7 +59,7 @@ const Dashboard = () => {
         {
             title: 'Customers',
             value: stats.totalCustomers.toString(),
-            icon: <Users size={24} />,
+            icon: <Users size={18} />,
             color: 'bg-pink-100 text-pink-600',
             trend: '+15%',
             trendColor: 'text-green-500'
@@ -67,7 +67,7 @@ const Dashboard = () => {
         {
             title: 'Active Orders',
             value: stats.activeOrders.toString(),
-            icon: <Activity size={24} />,
+            icon: <Activity size={18} />,
             color: 'bg-orange-100 text-orange-600',
             trend: '+5%',
             trendColor: 'text-green-500'
@@ -120,7 +120,7 @@ const Dashboard = () => {
                     <div className="dashboard-section recent-orders">
                         <div className="section-header">
                             <div className="section-title-box">
-                                <Package size={20} className="text-rose-600" />
+                                <Package size={16} className="text-rose-600" />
                                 <h3>Recent Orders</h3>
                             </div>
                             <Link to="/orders" className="view-all-btn">View All</Link>
@@ -163,7 +163,7 @@ const Dashboard = () => {
                     <div className="dashboard-section recent-activity">
                         <div className="section-header">
                             <div className="section-title-box">
-                                <Activity size={20} className="text-rose-600" />
+                                <Activity size={16} className="text-rose-600" />
                                 <h3>Recent Activity</h3>
                             </div>
                         </div>
