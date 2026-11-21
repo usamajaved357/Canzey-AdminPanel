@@ -657,17 +657,20 @@ const Products = () => {
                       )}
 
                       <td className="actions">
-                        {isPastDraw(product) || isReadyForDraw(product) ? (
-                          // Locked: draw completed or draw date passed
+                        {isPastDraw(product) ? (
                           <button
                             className="btn-icon btn-icon-locked"
                             onClick={() => handleView(product)}
-                            title={isPastDraw(product) ? 'Draw completed — view only' : 'Draw date passed — view only'}
+                            title="Draw completed — view only"
                           >
                             <Lock size={16} />
                           </button>
                         ) : (
-                          <button className="btn-icon" onClick={() => { setIsLocked(false); handleEdit(product); }}>
+                          <button
+                            className="btn-icon"
+                            onClick={() => { setIsLocked(false); handleEdit(product); }}
+                            title={isReadyForDraw(product) ? 'Sold out — set the draw date' : 'Edit product'}
+                          >
                             <Edit size={18} />
                           </button>
                         )}
