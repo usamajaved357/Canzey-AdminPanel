@@ -77,6 +77,12 @@ export async function adminSignUp(userData, requesterRole) {
     }
 
     const { first_name, last_name, email, phone_number, password, role } = userData;
+    if (role !== undefined && !ADMIN_ROLES.includes(role)) {
+      return { success: false, error: `Role must be one of: ${ADMIN_ROLES.join(', ')}` };
+    }
+    if (role === 'super_admin' && requesterRole !== 'super_admin') {
+      return { success: false, error: 'Only a super admin can create another super admin' };
+    }
     if (!first_name || !last_name || !email || !password) {
       return { success: false, error: 'First name, last name, email, and password are required' };
     }
@@ -255,4 +261,61 @@ export async function updateCustomerStatus(customerId, status) {
     console.error('Update customer status error:', error);
     return { success: false, error: 'Server error while updating status' };
   }
+}
+
+export const ADMIN_ROLES = ['super_admin', 'admin', 'manager', 'staff'];
+export const ADMIN_STATUSES = ['active', 'inactive', 'suspended'];
+
+/** All admin panel users (no password hashes). */
+export async function listAdminUsers() {
+  const [users] = await pool.execute(
+    `SELECT id, first_name, last_name, email, phone_number, role, status, profile_url, last_login, created_at, updated_at
+     FROM admin_users ORDER BY id ASC`
+  );
+  return { success: true, data: users };
+}
+
+/**
+ * Update another admin user. Name/phone: any admin. Role/status: super admin
+ * only, never on yourself, and only a super admin may touch a super admin.
+ */
+export async function updateAdminUser(targetId, data, requester) {
+  const id = Number.parseInt(targetId, 10);
+  const [rows] = await pool.execute('SELECT id, role FROM admin_users WHERE id = ?', [id]);
+  if (rows.length === 0) return { success: false, status: 404, error: 'Admin user not found' };
+  const target = rows[0];
+  const isSuper = requester.role === 'super_admin';
+  const isSelf = Number(requester.userId) === id;
+
+  if (target.role === 'super_admin' && !isSuper) {
+    return { success: false, status: 403, error: 'Only a super admin can edit a super admin' };
+  }
+
+  const updates = [];
+  const values = [];
+  for (const field of ['first_name', 'last_name', 'phone_number']) {
+    if (data[field] !== undefined) {
+      updates.push(`${field} = ?`);
+      values.push(data[field] === '' ? null : data[field]);
+    }
+  }
+  for (const [field, allowed] of [['role', ADMIN_ROLES], ['status', ADMIN_STATUSES]]) {
+    if (data[field] === undefined) continue;
+    if (!allowed.includes(data[field])) {
+      return { success: false, status: 400, error: `${field} must be one of: ${allowed.join(', ')}` };
+    }
+    if (!isSuper) return { success: false, status: 403, error: 'Only a super admin can change roles or status' };
+    if (isSelf) return { success: false, status: 400, error: 'You cannot change your own role or status' };
+    updates.push(`${field} = ?`);
+    values.push(data[field]);
+  }
+  if (updates.length === 0) return { success: false, status: 400, error: 'Nothing to update' };
+
+  await pool.execute(`UPDATE admin_users SET ${updates.join(', ')} WHERE id = ?`, [...values, id]);
+  const [after] = await pool.execute(
+    `SELECT id, first_name, last_name, email, phone_number, role, status, profile_url, last_login, created_at, updated_at
+     FROM admin_users WHERE id = ?`,
+    [id]
+  );
+  return { success: true, data: after[0] };
 }

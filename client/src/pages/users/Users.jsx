@@ -1,130 +1,139 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Layout from '../../components/layout/Layout';
 import { useUser } from '../../context/UserContext';
-import { API_ENDPOINTS, getAuthHeaders } from '../../config/api';
-import { Search, Filter, Eye, Edit, Trash2, CheckCircle, XCircle } from 'lucide-react';
+import { API_ENDPOINTS, getAuthHeaders, getJsonHeaders } from '../../config/api';
+import { Search, Filter, CheckCircle, XCircle, UserPlus } from 'lucide-react';
 import './Users.css';
 import { IRAQ_TZ } from '../../utils/time';
 
+// Admin panel users (admin_users table). Customers live on the Customers page.
+const ROLES = ['super_admin', 'admin', 'manager', 'staff'];
+const STATUSES = ['active', 'inactive', 'suspended'];
+const ROLE_LABEL = { super_admin: 'Super admin', admin: 'Admin', manager: 'Manager', staff: 'Staff' };
+const EMPTY_NEW_USER = { first_name: '', last_name: '', email: '', phone_number: '', password: '', role: 'staff' };
+
 const Users = () => {
   const { user } = useUser();
+  const isSuperAdmin = user?.role === 'super_admin';
   const [users, setUsers] = useState([]);
-  const [filteredUsers, setFilteredUsers] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterType, setFilterType] = useState('all'); // all, admin, customer
-  const [filterStatus, setFilterStatus] = useState('all'); // all, active, inactive, suspended
+  const [filterRole, setFilterRole] = useState('all');
+  const [filterStatus, setFilterStatus] = useState('all');
   const [selectedUser, setSelectedUser] = useState(null);
-  const [showDetailDialog, setShowDetailDialog] = useState(false);
+  const [edit, setEdit] = useState({ role: '', status: '' });
+  const [saving, setSaving] = useState(false);
+  const [dialogError, setDialogError] = useState('');
+  const [showAdd, setShowAdd] = useState(false);
+  const [newUser, setNewUser] = useState(EMPTY_NEW_USER);
+  const [addError, setAddError] = useState('');
 
-  // Fetch all users
   const fetchUsers = async () => {
     setLoading(true);
+    setLoadError('');
     try {
-      
-      // Fetch admins
-      const adminRes = await fetch(API_ENDPOINTS.AUTH.USER_INFO, {
-        headers: getAuthHeaders()
-      });
-      
-      // Fetch customers
-      const customerRes = await fetch(API_ENDPOINTS.CUSTOMER.INFO, {
-        headers: getAuthHeaders()
-      });
-
-      const allUsers = [];
-      
-      if (adminRes.ok) {
-        const adminData = await adminRes.json();
-        if (adminData.user) {
-          allUsers.push({ ...adminData.user, userType: 'admin' });
-        }
-      }
-      
-      if (customerRes.ok) {
-        const customerData = await customerRes.json();
-        if (customerData.user) {
-          allUsers.push({ ...customerData.user, userType: 'customer' });
-        }
-      }
-
-      setUsers(allUsers);
-      applyFilters(allUsers, searchTerm, filterType, filterStatus);
+      const res = await fetch(API_ENDPOINTS.USERS.LIST, { headers: getAuthHeaders() });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Could not load admin users');
+      setUsers(data.data || []);
     } catch (error) {
-      console.error('Error fetching users:', error);
+      setLoadError(error.message);
+      setUsers([]);
     } finally {
       setLoading(false);
     }
-  };
-
-  // Apply filters
-  const applyFilters = (userList, search, type, status) => {
-    let filtered = userList;
-
-    // Filter by type
-    if (type !== 'all') {
-      filtered = filtered.filter(u => u.userType === type);
-    }
-
-    // Filter by status
-    if (status !== 'all') {
-      filtered = filtered.filter(u => u.status === status);
-    }
-
-    // Filter by search term
-    if (search) {
-      filtered = filtered.filter(u =>
-        u.first_name?.toLowerCase().includes(search.toLowerCase()) ||
-        u.last_name?.toLowerCase().includes(search.toLowerCase()) ||
-        u.email?.toLowerCase().includes(search.toLowerCase()) ||
-        u.id?.toString().includes(search)
-      );
-    }
-
-    setFilteredUsers(filtered);
   };
 
   useEffect(() => {
     fetchUsers();
   }, []);
 
-  useEffect(() => {
-    applyFilters(users, searchTerm, filterType, filterStatus);
-  }, [searchTerm, filterType, filterStatus, users]);
+  const filteredUsers = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return users.filter((u) =>
+      (filterRole === 'all' || u.role === filterRole) &&
+      (filterStatus === 'all' || u.status === filterStatus) &&
+      (!q ||
+        u.first_name?.toLowerCase().includes(q) ||
+        u.last_name?.toLowerCase().includes(q) ||
+        u.email?.toLowerCase().includes(q) ||
+        String(u.id).includes(q))
+    );
+  }, [users, searchTerm, filterRole, filterStatus]);
 
-  const handleDelete = async (userId, userType) => {
-    if (window.confirm('Are you sure you want to delete this user?')) {
-      console.log(`Delete ${userType} user ${userId}`);
-      // TODO: Implement delete functionality
+  const openDetails = (u) => {
+    setSelectedUser(u);
+    setEdit({ role: u.role, status: u.status });
+    setDialogError('');
+  };
+
+  const isSelf = selectedUser && Number(selectedUser.id) === Number(user?.id);
+  const canChangeAccess = isSuperAdmin && !isSelf;
+
+  const saveAccess = async () => {
+    setSaving(true);
+    setDialogError('');
+    try {
+      const res = await fetch(API_ENDPOINTS.USERS.UPDATE(selectedUser.id), {
+        method: 'PUT',
+        headers: getJsonHeaders(),
+        body: JSON.stringify({ role: edit.role, status: edit.status }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Update failed');
+      setUsers((prev) => prev.map((u) => (u.id === data.data.id ? data.data : u)));
+      setSelectedUser(data.data);
+    } catch (error) {
+      setDialogError(error.message);
+    } finally {
+      setSaving(false);
     }
   };
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'active':
-        return 'status-active';
-      case 'inactive':
-        return 'status-inactive';
-      case 'suspended':
-        return 'status-suspended';
-      default:
-        return '';
+  const addUser = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setAddError('');
+    try {
+      const res = await fetch(API_ENDPOINTS.AUTH.SIGNUP, {
+        method: 'POST',
+        headers: getJsonHeaders(),
+        body: JSON.stringify(newUser),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Could not create the user');
+      setShowAdd(false);
+      setNewUser(EMPTY_NEW_USER);
+      fetchUsers();
+    } catch (error) {
+      setAddError(error.message);
+    } finally {
+      setSaving(false);
     }
   };
 
-  const getTypeColor = (type) => {
-    return type === 'admin' ? 'type-admin' : 'type-customer';
-  };
+  const getStatusColor = (status) =>
+    ({ active: 'status-active', inactive: 'status-inactive', suspended: 'status-suspended' }[status] || '');
+
+  const formatDate = (value, withTime = false) =>
+    value
+      ? new Date(value)[withTime ? 'toLocaleString' : 'toLocaleDateString']('en-US', { timeZone: IRAQ_TZ })
+      : 'N/A';
 
   return (
     <Layout>
       <div className="users-container">
-        <div className="users-header">
-          <h1>Users Management</h1>
-          <p>View and manage all admin and customer users</p>
+        <div className="users-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
+          <div>
+            <h1>Admin Users</h1>
+            <p>People who can sign in to this admin panel. Customers are on the Customers page.</p>
+          </div>
+          <button className="detail-btn" onClick={() => { setShowAdd(true); setAddError(''); }} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <UserPlus size={16} /> Add admin user
+          </button>
         </div>
 
-        {/* Filters */}
         <div className="users-filters">
           <div className="search-box">
             <Search size={20} />
@@ -136,41 +145,29 @@ const Users = () => {
               className="search-input"
             />
           </div>
-
           <div className="filter-group">
             <Filter size={20} />
-            <select
-              value={filterType}
-              onChange={(e) => setFilterType(e.target.value)}
-              className="filter-select"
-            >
-              <option value="all">All Types</option>
-              <option value="admin">Admins</option>
-              <option value="customer">Customers</option>
+            <select value={filterRole} onChange={(e) => setFilterRole(e.target.value)} className="filter-select">
+              <option value="all">All roles</option>
+              {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
             </select>
           </div>
-
           <div className="filter-group">
             <Filter size={20} />
-            <select
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              className="filter-select"
-            >
-              <option value="all">All Status</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-              <option value="suspended">Suspended</option>
+            <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="filter-select">
+              <option value="all">All status</option>
+              {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
         </div>
 
-        {/* Users Table */}
         <div className="users-table-container">
           {loading ? (
-            <div className="loading">Loading users...</div>
+            <div className="loading">Loading admin users...</div>
+          ) : loadError ? (
+            <div className="no-users">{loadError}</div>
           ) : filteredUsers.length === 0 ? (
-            <div className="no-users">No users found</div>
+            <div className="no-users">No admin users found</div>
           ) : (
             <table className="users-table">
               <thead>
@@ -178,42 +175,26 @@ const Users = () => {
                   <th>ID</th>
                   <th>Name</th>
                   <th>Email</th>
-                  <th>Type</th>
+                  <th>Role</th>
                   <th>Status</th>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredUsers.map((u) => (
-                  <tr key={`${u.userType}-${u.id}`}>
+                  <tr key={u.id}>
                     <td className="user-id">#{u.id}</td>
-                    <td className="user-name">
-                      {u.first_name} {u.last_name}
-                    </td>
+                    <td className="user-name">{u.first_name} {u.last_name}</td>
                     <td className="user-email">{u.email}</td>
-                    <td>
-                      <span className={`badge ${getTypeColor(u.userType)}`}>
-                        {u.userType === 'admin' ? 'Admin' : 'Customer'}
-                      </span>
-                    </td>
+                    <td><span className="badge type-admin">{ROLE_LABEL[u.role] || u.role}</span></td>
                     <td>
                       <span className={`badge ${getStatusColor(u.status)}`}>
-                        {u.status === 'active' && <CheckCircle size={14} />}
-                        {u.status === 'inactive' && <XCircle size={14} />}
-                        {u.status === 'suspended' && <XCircle size={14} />}
+                        {u.status === 'active' ? <CheckCircle size={14} /> : <XCircle size={14} />}
                         {u.status}
                       </span>
                     </td>
                     <td className="user-action">
-                      <button 
-                        className="detail-btn"
-                        onClick={() => {
-                          setSelectedUser(u);
-                          setShowDetailDialog(true);
-                        }}
-                      >
-                        View Details
-                      </button>
+                      <button className="detail-btn" onClick={() => openDetails(u)}>View Details</button>
                     </td>
                   </tr>
                 ))}
@@ -222,108 +203,127 @@ const Users = () => {
           )}
         </div>
 
-        {/* Stats */}
         <div className="users-stats">
           <div className="stat-card">
-            <h3>Total Users</h3>
+            <h3>Total</h3>
             <p className="stat-number">{users.length}</p>
           </div>
           <div className="stat-card">
-            <h3>Admins</h3>
-            <p className="stat-number">{users.filter(u => u.userType === 'admin').length}</p>
-          </div>
-          <div className="stat-card">
-            <h3>Customers</h3>
-            <p className="stat-number">{users.filter(u => u.userType === 'customer').length}</p>
+            <h3>Super admins / Admins</h3>
+            <p className="stat-number">{users.filter((u) => u.role === 'super_admin' || u.role === 'admin').length}</p>
           </div>
           <div className="stat-card">
             <h3>Active</h3>
-            <p className="stat-number">{users.filter(u => u.status === 'active').length}</p>
+            <p className="stat-number">{users.filter((u) => u.status === 'active').length}</p>
+          </div>
+          <div className="stat-card">
+            <h3>Inactive / Suspended</h3>
+            <p className="stat-number">{users.filter((u) => u.status !== 'active').length}</p>
           </div>
         </div>
 
-        {/* Detail Dialog */}
-        {showDetailDialog && selectedUser && (
-          <div className="detail-dialog-overlay" onClick={() => setShowDetailDialog(false)}>
+        {selectedUser && (
+          <div className="detail-dialog-overlay" onClick={() => setSelectedUser(null)}>
             <div className="detail-dialog" onClick={(e) => e.stopPropagation()}>
               <div className="detail-dialog-header">
-                <h2>User Details</h2>
-                <button 
-                  className="close-btn"
-                  onClick={() => setShowDetailDialog(false)}
-                >
-                  ✕
-                </button>
+                <h2>Admin user</h2>
+                <button className="close-btn" onClick={() => setSelectedUser(null)}>✕</button>
               </div>
-              
               <div className="detail-dialog-content">
+                <div className="detail-row"><span className="detail-label">ID:</span><span className="detail-value">#{selectedUser.id}</span></div>
+                <div className="detail-row"><span className="detail-label">Name:</span><span className="detail-value">{selectedUser.first_name} {selectedUser.last_name}</span></div>
+                <div className="detail-row"><span className="detail-label">Email:</span><span className="detail-value">{selectedUser.email}</span></div>
+                <div className="detail-row"><span className="detail-label">Phone:</span><span className="detail-value">{selectedUser.phone_number || 'N/A'}</span></div>
+                <div className="detail-row"><span className="detail-label">Joined:</span><span className="detail-value">{formatDate(selectedUser.created_at)}</span></div>
+                <div className="detail-row"><span className="detail-label">Last login:</span><span className="detail-value">{selectedUser.last_login ? formatDate(selectedUser.last_login, true) : 'Never'}</span></div>
                 <div className="detail-row">
-                  <span className="detail-label">ID:</span>
-                  <span className="detail-value">#{selectedUser.id}</span>
+                  <span className="detail-label">Role:</span>
+                  {canChangeAccess ? (
+                    <select className="filter-select" value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value })}>
+                      {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+                    </select>
+                  ) : (
+                    <span className="detail-value">{ROLE_LABEL[selectedUser.role] || selectedUser.role}</span>
+                  )}
                 </div>
-                
-                <div className="detail-row">
-                  <span className="detail-label">Name:</span>
-                  <span className="detail-value">{selectedUser.first_name} {selectedUser.last_name}</span>
-                </div>
-                
-                <div className="detail-row">
-                  <span className="detail-label">Email:</span>
-                  <span className="detail-value">{selectedUser.email}</span>
-                </div>
-                
-                <div className="detail-row">
-                  <span className="detail-label">Phone:</span>
-                  <span className="detail-value">{selectedUser.phone_number || 'N/A'}</span>
-                </div>
-                
-                <div className="detail-row">
-                  <span className="detail-label">Type:</span>
-                  <span className={`badge ${getTypeColor(selectedUser.userType)}`}>
-                    {selectedUser.userType === 'admin' ? 'Admin' : 'Customer'}
-                  </span>
-                </div>
-                
                 <div className="detail-row">
                   <span className="detail-label">Status:</span>
-                  <span className={`badge ${getStatusColor(selectedUser.status)}`}>
-                    {selectedUser.status}
-                  </span>
+                  {canChangeAccess ? (
+                    <select className="filter-select" value={edit.status} onChange={(e) => setEdit({ ...edit, status: e.target.value })}>
+                      {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  ) : (
+                    <span className={`badge ${getStatusColor(selectedUser.status)}`}>{selectedUser.status}</span>
+                  )}
                 </div>
-                
-                <div className="detail-row">
-                  <span className="detail-label">Joined:</span>
-                  <span className="detail-value">
-                    {selectedUser.created_at ? new Date(selectedUser.created_at).toLocaleDateString('en-US', { timeZone: IRAQ_TZ }) : 'N/A'}
-                  </span>
-                </div>
-                
-                {selectedUser.last_login && (
-                  <div className="detail-row">
-                    <span className="detail-label">Last Login:</span>
-                    <span className="detail-value">
-                      {new Date(selectedUser.last_login).toLocaleString('en-US', { timeZone: IRAQ_TZ })}
-                    </span>
-                  </div>
+                {!canChangeAccess && (
+                  <p style={{ fontSize: 13, color: '#6b7280', marginTop: 8 }}>
+                    {isSelf ? 'You can’t change your own role or status.' : 'Only a super admin can change roles and status.'}
+                  </p>
                 )}
-                
-                {selectedUser.userType === 'admin' && selectedUser.role && (
-                  <div className="detail-row">
-                    <span className="detail-label">Role:</span>
-                    <span className="detail-value">{selectedUser.role}</span>
-                  </div>
-                )}
+                {dialogError && <p style={{ fontSize: 13, color: '#dc2626', marginTop: 8 }}>{dialogError}</p>}
               </div>
-              
               <div className="detail-dialog-footer">
-                <button 
-                  className="close-dialog-btn"
-                  onClick={() => setShowDetailDialog(false)}
-                >
-                  Close
-                </button>
+                {canChangeAccess && (
+                  <button
+                    className="detail-btn"
+                    disabled={saving || (edit.role === selectedUser.role && edit.status === selectedUser.status)}
+                    onClick={saveAccess}
+                  >
+                    {saving ? 'Saving...' : 'Save changes'}
+                  </button>
+                )}
+                <button className="close-dialog-btn" onClick={() => setSelectedUser(null)}>Close</button>
               </div>
             </div>
+          </div>
+        )}
+
+        {showAdd && (
+          <div className="detail-dialog-overlay" onClick={() => setShowAdd(false)}>
+            <form className="detail-dialog" onClick={(e) => e.stopPropagation()} onSubmit={addUser}>
+              <div className="detail-dialog-header">
+                <h2>Add admin user</h2>
+                <button type="button" className="close-btn" onClick={() => setShowAdd(false)}>✕</button>
+              </div>
+              <div className="detail-dialog-content">
+                {[
+                  ['first_name', 'First name', 'text', true],
+                  ['last_name', 'Last name', 'text', true],
+                  ['email', 'Email', 'email', true],
+                  ['phone_number', 'Phone (optional)', 'tel', false],
+                  ['password', 'Password', 'password', true],
+                ].map(([field, label, type, required]) => (
+                  <div className="detail-row" key={field}>
+                    <span className="detail-label">{label}:</span>
+                    <input
+                      className="search-input"
+                      style={{ border: '1px solid #e5e7eb', borderRadius: 8, padding: '6px 10px', flex: 1 }}
+                      type={type}
+                      required={required}
+                      minLength={field === 'password' ? 8 : undefined}
+                      autoComplete={field === 'password' ? 'new-password' : 'off'}
+                      value={newUser[field]}
+                      onChange={(e) => setNewUser({ ...newUser, [field]: e.target.value })}
+                    />
+                  </div>
+                ))}
+                <div className="detail-row">
+                  <span className="detail-label">Role:</span>
+                  <select className="filter-select" value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}>
+                    {ROLES.filter((r) => isSuperAdmin || r !== 'super_admin').map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+                  </select>
+                </div>
+                <p style={{ fontSize: 13, color: '#6b7280', marginTop: 8 }}>
+                  Only admins and super admins can use the panel’s admin pages.
+                </p>
+                {addError && <p style={{ fontSize: 13, color: '#dc2626', marginTop: 8 }}>{addError}</p>}
+              </div>
+              <div className="detail-dialog-footer">
+                <button type="submit" className="detail-btn" disabled={saving}>{saving ? 'Creating...' : 'Create user'}</button>
+                <button type="button" className="close-dialog-btn" onClick={() => setShowAdd(false)}>Cancel</button>
+              </div>
+            </form>
           </div>
         )}
       </div>

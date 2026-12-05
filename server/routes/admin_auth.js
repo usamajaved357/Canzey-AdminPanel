@@ -8,7 +8,9 @@ import {
   listAllCustomers,
   getCustomerById,
   updateCustomer,
-  updateCustomerStatus
+  updateCustomerStatus,
+  listAdminUsers,
+  updateAdminUser
 } from '../controllers/adminController.js';
 import { firebaseCustomerSignUp } from '../controllers/firebaseCustomerController.js';
 import { authenticateToken, requireAdmin } from '../middleware/auth.js';
@@ -269,6 +271,37 @@ router.post('/customers/:id/avatar', authenticateToken, requireAdmin, customerAv
     message: 'Avatar updated successfully',
     customer: result.customer
   });
+});
+
+/**
+ * GET /api/admin/users
+ * List admin panel users (admin only)
+ */
+router.get('/users', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    res.json(await listAdminUsers());
+  } catch (error) {
+    console.error('❌ [ADMIN USERS] list:', error.message);
+    res.status(500).json({ success: false, message: 'Server error while listing admin users' });
+  }
+});
+
+/**
+ * PUT /api/admin/users/:id
+ * Body: { first_name?, last_name?, phone_number?, role?, status? }
+ * Role/status changes need a super admin and can't target yourself.
+ */
+router.put('/users/:id', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const result = await updateAdminUser(req.params.id, req.body || {}, req.user);
+    if (!result.success) {
+      return res.status(result.status || 400).json({ success: false, message: result.error });
+    }
+    res.json({ success: true, message: 'Admin user updated', data: result.data });
+  } catch (error) {
+    console.error('❌ [ADMIN USERS] update:', error.message);
+    res.status(500).json({ success: false, message: 'Server error while updating admin user' });
+  }
 });
 
 export default router;

@@ -5,6 +5,7 @@ import ShippingSection from './ShippingSection';
 import './OrderDetailsModal.css';
 import './ShippingSection.css';
 import { IRAQ_TZ } from '../../../utils/time';
+import { formatIQD } from '../../../utils/money';
 
 const OrderDetailsModal = ({ show, onClose, order, onUpdate }) => {
   if (!show || !order) return null;
@@ -70,7 +71,7 @@ const OrderDetailsModal = ({ show, onClose, order, onUpdate }) => {
               <DollarSign size={20} />
               <div>
                 <span className="label">Total Amount</span>
-                <span className="value">${order.total_amount}</span>
+                <span className="value">{formatIQD(order.total_amount)}</span>
               </div>
             </div>
             <div className="summary-card">
@@ -144,7 +145,7 @@ const OrderDetailsModal = ({ show, onClose, order, onUpdate }) => {
                   <div className="item-details">
                     <h4>{item.product_name}</h4>
                     <p className="item-meta">
-                      Quantity: {item.quantity} × ${item.price}
+                      Quantity: {item.quantity} × {formatIQD(item.price)}
                     </p>
                     {(item.color || item.size) && (
                       <p className="item-variants">
@@ -167,7 +168,7 @@ const OrderDetailsModal = ({ show, onClose, order, onUpdate }) => {
                     )}
                   </div>
                   <div className="item-price">
-                    ${item.subtotal}
+                    {formatIQD(item.subtotal)}
                   </div>
                 </div>
               ))}

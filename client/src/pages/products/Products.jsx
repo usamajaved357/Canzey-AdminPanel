@@ -7,6 +7,7 @@ import { API_ENDPOINTS, getAuthHeaders, getImageUrl, API_BASE_URL } from '../../
 import '../../components/ui/ToggleSwitch.css';
 import './Products.css';
 import { IRAQ_TZ, toIraqInputValue } from '../../utils/time';
+import { formatIQD } from '../../utils/money';
 
 const Products = () => {
   const [products, setProducts] = useState([]);
@@ -599,11 +600,11 @@ const Products = () => {
                       <td>
                         {product.sale_price ? (
                           <div className="price-display">
-                            <span className="sale-price">${product.sale_price}</span>
-                            <span className="original-price">${product.price}</span>
+                            <span className="sale-price">{formatIQD(product.sale_price)}</span>
+                            <span className="original-price">{formatIQD(product.price)}</span>
                           </div>
                         ) : (
-                          <span>${product.price}</span>
+                          <span>{formatIQD(product.price)}</span>
                         )}
                       </td>
 

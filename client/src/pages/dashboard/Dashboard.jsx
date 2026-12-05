@@ -5,6 +5,7 @@ import Layout from '../../components/layout/Layout';
 import { API_BASE_URL } from '../../config/api';
 import './Dashboard.css';
 import { IRAQ_TZ } from '../../utils/time';
+import { formatIQD } from '../../utils/money';
 
 const Dashboard = () => {
     const [stats, setStats] = useState({
@@ -43,7 +44,7 @@ const Dashboard = () => {
     const statsData = [
         {
             title: 'Total Revenue',
-            value: `$${stats.totalRevenue.toLocaleString()}`,
+            value: formatIQD(stats.totalRevenue),
             icon: <DollarSign size={18} />,
             color: 'bg-rose-100 text-rose-600',
             trend: '+12%',
@@ -144,7 +145,7 @@ const Dashboard = () => {
                                             <tr key={order.id}>
                                                 <td className="font-mono text-sm">#{order.order_number.slice(-8)}</td>
                                                 <td>{order.customer_name}</td>
-                                                <td className="font-bold">${order.total_amount}</td>
+                                                <td className="font-bold">{formatIQD(order.total_amount)}</td>
                                                 <td>
                                                     <span className={`status-pill ${order.order_status}`}>
                                                         {order.order_status}

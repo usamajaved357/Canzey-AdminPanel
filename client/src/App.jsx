@@ -3,7 +3,6 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { UserProvider } from './context/UserContext'
 import ErrorBoundary from './components/ErrorBoundary'
 import Login from './pages/auth/Login'
-import Signup from './pages/auth/Signup'
 import Dashboard from './pages/dashboard/Dashboard'
 import Orders from './pages/orders/Orders'
 import OrderView from './pages/orders/OrderView'
@@ -40,7 +39,8 @@ function App() {
             <Route path="/" element={<Login />} />
             <Route path="/login" element={<Login />} />
             <Route path="/signin" element={<Login />} />
-            <Route path="/signup" element={<Signup />} />
+            {/* No public sign-up: admins are added from Admin Users */}
+            <Route path="/signup" element={<Navigate to="/login" replace />} />
             
             {/* Protected Routes */}
             <Route path="/dashboard" element={

@@ -163,11 +163,8 @@ const Profile = () => {
       console.log('Saving profile data:', tempData);
       console.log('User role:', user?.role);
       
-      // Determine endpoint based on user role (admin or super_admin = admin endpoint)
-      const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
-      const endpoint = isAdmin
-        ? API_ENDPOINTS.ADMIN.EDIT
-        : API_ENDPOINTS.CUSTOMER.EDIT;
+      // Everyone signed in to the panel is an admin_users row, whatever the role.
+      const endpoint = API_ENDPOINTS.ADMIN.EDIT;
       
       console.log('Using endpoint:', endpoint);
       
@@ -181,7 +178,7 @@ const Profile = () => {
         body: JSON.stringify({
           first_name: tempData.first_name,
           last_name: tempData.last_name,
-          phone_number: tempData.phone,
+          phone_number: tempData.phone_number,
           profile_url: tempData.profile_url
         })
       });

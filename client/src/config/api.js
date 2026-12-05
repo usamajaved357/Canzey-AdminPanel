@@ -16,7 +16,6 @@ export const API_ENDPOINTS = {
     SIGNIN: `${API_BASE_URL}/api/admin/signin`,
     SIGNUP: `${API_BASE_URL}/api/admin/signup`,
     LOGOUT: `${API_BASE_URL}/api/admin/logout`,
-    REGISTER: `${API_BASE_URL}/api/auth/register`,
     USER_INFO: `${API_BASE_URL}/api/admin/userinfo`,
   },
   
@@ -45,23 +44,14 @@ export const API_ENDPOINTS = {
   },
   
   // Users endpoints
+  // Admin panel users (admin_users)
   USERS: {
-    LIST: `${API_BASE_URL}/api/users`,
-    GET: (id) => `${API_BASE_URL}/api/users/${id}`,
-    UPDATE: (id) => `${API_BASE_URL}/api/users/${id}`,
-    DELETE: (id) => `${API_BASE_URL}/api/users/${id}`,
+    LIST: `${API_BASE_URL}/api/admin/users`,
+    UPDATE: (id) => `${API_BASE_URL}/api/admin/users/${id}`,
   },
   
-  // Customer endpoints
-  CUSTOMER: {
-    INFO: `${API_BASE_URL}/api/customer/info`,
-    EDIT: `${API_BASE_URL}/api/customer/edit`,
-  },
   
   // Profile endpoints
-  PROFILE: {
-    GET: `${API_BASE_URL}/api/auth/profile`,
-  },
 };
 
 /**

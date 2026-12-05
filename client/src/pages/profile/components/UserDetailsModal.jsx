@@ -11,7 +11,7 @@ const UserDetailsModal = ({ user, isOpen, onClose, onUpdateUser }) => {
     first_name: '',
     last_name: '',
     email: '',
-    phone: '',
+    phone_number: '',
     location: '',
     bio: '',
     website: '',
@@ -27,7 +27,7 @@ const UserDetailsModal = ({ user, isOpen, onClose, onUpdateUser }) => {
         first_name: user.first_name || '',
         last_name: user.last_name || '',
         email: user.email || '',
-        phone: user.phone || '',
+        phone_number: user.phone_number || '',
         location: user.location || '',
         bio: user.bio || '',
         website: user.website || '',
@@ -49,49 +49,30 @@ const UserDetailsModal = ({ user, isOpen, onClose, onUpdateUser }) => {
   const handleSave = async () => {
     setLoading(true);
     try {
-      
-      // Update profile data
-      const profileResponse = await fetch(API_ENDPOINTS.PROFILE.GET, {
+      // One call: name/phone for any admin; role/status only when changed
+      // (the server only lets a super admin change those, never on themselves).
+      const body = {
+        first_name: formData.first_name,
+        last_name: formData.last_name,
+        phone_number: formData.phone_number,
+      };
+      if (formData.role !== user.role) body.role = formData.role;
+      if (formData.status !== user.status) body.status = formData.status;
+
+      const response = await fetch(API_ENDPOINTS.USERS.UPDATE(user.id), {
         method: 'PUT',
         headers: getJsonHeaders(),
-        body: JSON.stringify({
-          first_name: formData.first_name,
-          last_name: formData.last_name,
-          phone: formData.phone,
-          location: formData.location,
-          bio: formData.bio,
-          website: formData.website,
-          company: formData.company,
-          job_title: formData.job_title
-        })
+        body: JSON.stringify(body),
       });
-
-      // Update role/status if changed
-      if (formData.role !== user.role || formData.status !== user.status) {
-        const statusResponse = await fetch(API_ENDPOINTS.USERS.UPDATE(user.id), {
-          method: 'PUT',
-          headers: getJsonHeaders(),
-          body: JSON.stringify({
-            role: formData.role,
-            status: formData.status
-          })
-        });
-
-        if (statusResponse.ok) {
-          const result = await statusResponse.json();
-          onUpdateUser(result.data);
-        }
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Update failed');
       }
-
-      if (profileResponse.ok) {
-        const result = await profileResponse.json();
-        onUpdateUser(result.user);
-      }
-
+      onUpdateUser(result.data);
       setEditMode(false);
     } catch (error) {
       console.error('Error updating user:', error);
-      alert('Failed to update user');
+      alert(`Failed to update user: ${error.message}`);
     } finally {
       setLoading(false);
     }
@@ -225,12 +206,12 @@ const UserDetailsModal = ({ user, isOpen, onClose, onUpdateUser }) => {
                 {editMode ? (
                   <input
                     type="tel"
-                    value={formData.phone}
-                    onChange={(e) => handleInputChange('phone', e.target.value)}
+                    value={formData.phone_number}
+                    onChange={(e) => handleInputChange('phone_number', e.target.value)}
                     className="user-modal-input"
                   />
                 ) : (
-                  <span>{user.phone || 'Not provided'}</span>
+                  <span>{user.phone_number || 'Not provided'}</span>
                 )}
               </div>
 
@@ -319,10 +300,10 @@ const UserDetailsModal = ({ user, isOpen, onClose, onUpdateUser }) => {
                     onChange={(e) => handleInputChange('role', e.target.value)}
                     className="user-modal-select"
                   >
-                    <option value="user">User</option>
                     <option value="staff">Staff</option>
                     <option value="manager">Manager</option>
                     <option value="admin">Admin</option>
+                    <option value="super_admin">Super admin</option>
                   </select>
                 ) : (
                   <span className={`role-badge ${user.role}`}>{user.role}</span>
@@ -340,9 +321,9 @@ const UserDetailsModal = ({ user, isOpen, onClose, onUpdateUser }) => {
                     onChange={(e) => handleInputChange('status', e.target.value)}
                     className="user-modal-select"
                   >
-                    <option value="approved">Approved</option>
-                    <option value="pending">Pending</option>
-                    <option value="hold">Hold</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                    <option value="suspended">Suspended</option>
                   </select>
                 ) : (
                   <span className={`status-badge ${user.status}`}>{user.status}</span>

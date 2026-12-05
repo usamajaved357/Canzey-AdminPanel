@@ -11,6 +11,7 @@ import { API_BASE_URL } from '../../config/api';
 import './OrderView.css';
 import './components/ShippingSection.css';
 import { IRAQ_TZ } from '../../utils/time';
+import { formatIQD } from '../../utils/money';
 
 const OrderView = () => {
   const { id } = useParams();
@@ -251,8 +252,8 @@ const OrderView = () => {
                     </div>
                     <div className="item-price-qty">
                       <p className="qty">x{item.quantity}</p>
-                      <p className="unit">${parseFloat(item.unit_price).toFixed(2)} each</p>
-                      <p className="price">${(parseFloat(item.unit_price) * item.quantity).toFixed(2)}</p>
+                      <p className="unit">{formatIQD(item.unit_price)} each</p>
+                      <p className="price">{formatIQD(parseFloat(item.unit_price) * item.quantity)}</p>
                     </div>
                   </div>
                   );
@@ -261,23 +262,23 @@ const OrderView = () => {
               <div className="price-summary">
                 <div className="summary-row">
                   <span>Subtotal</span>
-                  <span>${displaySubtotal.toFixed(2)}</span>
+                  <span>{formatIQD(displaySubtotal)}</span>
                 </div>
                 {parseFloat(order.tax_amount) > 0 && (
                   <div className="summary-row">
                     <span>Tax</span>
-                    <span>${order.tax_amount}</span>
+                    <span>{formatIQD(order.tax_amount)}</span>
                   </div>
                 )}
                 {parseFloat(order.shipping_amount) > 0 && (
                   <div className="summary-row">
                     <span>Shipping</span>
-                    <span>${order.shipping_amount}</span>
+                    <span>{formatIQD(order.shipping_amount)}</span>
                   </div>
                 )}
                 <div className="summary-row total">
                   <span>Total Amount</span>
-                  <span>${parseFloat(order.total_amount).toFixed(2)}</span>
+                  <span>{formatIQD(order.total_amount)}</span>
                 </div>
               </div>
             </div>

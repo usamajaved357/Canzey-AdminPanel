@@ -6,6 +6,7 @@ import Toast from '../../components/ui/Toast';
 import { API_BASE_URL } from '../../config/api';
 import './Orders.css';
 import { IRAQ_TZ } from '../../utils/time';
+import { formatIQD } from '../../utils/money';
 
 const Orders = () => {
   const navigate = useNavigate();
@@ -112,6 +113,29 @@ const Orders = () => {
     }
   };
 
+  const handlePaymentUpdate = async (orderId, newPaymentStatus) => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(`${API_BASE_URL}/api/orders/admin/${orderId}/payment`, {
+        method: 'PATCH',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ payment_status: newPaymentStatus })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data.success !== false) {
+        setToast({ type: 'success', message: `Payment marked ${newPaymentStatus}` });
+        fetchOrders();
+      } else {
+        setToast({ type: 'error', message: data.message || 'Could not update payment status' });
+      }
+    } catch (error) {
+      setToast({ type: 'error', message: 'Error updating payment status' });
+    }
+  };
+
   const handleViewOrder = (orderId) => {
     navigate(`/orders/${orderId}`);
   };
@@ -208,12 +232,13 @@ const Orders = () => {
                     <th className="px-6 py-5 font-bold text-gray-700">Status</th>
                     <th className="px-6 py-5 font-bold text-gray-700">Date</th>
                     <th className="px-6 py-5 font-bold text-gray-700">Amount</th>
+                    <th className="px-6 py-5 font-bold text-gray-700">Payment</th>
                     <th className="px-6 py-5 font-bold text-gray-700 text-center">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {loading ? (
-                    <tr><td colSpan="6" className="py-20 text-center text-gray-500">Loading...</td></tr>
+                    <tr><td colSpan="7" className="py-20 text-center text-gray-500">Loading...</td></tr>
                   ) : filteredOrders.map((order) => (
                     <tr key={order.id} className="hover:bg-gray-50/50 transition-colors">
                       <td className="px-6 py-4">
@@ -241,7 +266,25 @@ const Orders = () => {
                         </span>
                       </td>
                       <td className="px-6 py-4 text-gray-600 font-medium">{formatDate(order.created_at)}</td>
-                      <td className="px-6 py-4 font-black text-gray-900">${order.total_amount}</td>
+                      <td className="px-6 py-4 font-black text-gray-900">{formatIQD(order.total_amount)}</td>
+                      <td className="px-6 py-4">
+                        <select
+                          value={order.payment_status || 'pending'}
+                          onChange={(e) => handlePaymentUpdate(order.id, e.target.value)}
+                          className={`text-sm font-bold border-none rounded-xl px-3 py-2 outline-none ${
+                            order.payment_status === 'paid' ? 'bg-emerald-50 text-emerald-700'
+                              : order.payment_status === 'failed' ? 'bg-red-50 text-red-700'
+                              : order.payment_status === 'refunded' ? 'bg-gray-100 text-gray-600'
+                              : 'bg-amber-50 text-amber-700'
+                          }`}
+                          title="Payment status"
+                        >
+                          <option value="pending">Pending</option>
+                          <option value="paid">Paid</option>
+                          <option value="failed">Failed</option>
+                          <option value="refunded">Refunded</option>
+                        </select>
+                      </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center justify-center gap-2">
                           <button
