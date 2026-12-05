@@ -1,29 +1,129 @@
 name: Deploy to production
 
+# Every push to main deploys to the VPS (admin.canzey.com):
+#   - backend (server/) changed  -> npm install, pm2 restart, health check
+#   - admin panel (client/) changed -> build and copy to the Apache docroot
+# The deploy refuses to run if someone edited tracked files directly on the
+# server, or if the server's git history has diverged from main.
+# Needs repo secrets: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY.
+
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      rebuild_admin:
+        description: "Rebuild and publish the admin panel even if client/ didn't change"
+        type: boolean
+        default: false
+      restart_backend:
+        description: "Restart the backend even if server/ didn't change"
+        type: boolean
+        default: false
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - name: Deploy via SSH
+      - name: Deploy over SSH
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          REBUILD_ADMIN: ${{ inputs.rebuild_admin || 'false' }}
+          RESTART_BACKEND: ${{ inputs.restart_backend || 'false' }}
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          # Server host key, so the runner only ever talks to our VPS.
+          fingerprint: "SHA256:lo4MmHwdBQLeq5L1QyO3Od0OFbaB+o2n219o2CRS0NE"
+          command_timeout: 20m
+          envs: REBUILD_ADMIN,RESTART_BACKEND
           script: |
-            set -e
+            set -euo pipefail
             APP_DIR=/var/www/Canzey-AdminPanel
+            WEB_DIR=/home/canzey/admin.canzey.com
+            PM2_NAME=canzey-backend
+
+            # Non-interactive SSH shells may not load the usual PATH.
+            export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
+            if [ -s "$HOME/.nvm/nvm.sh" ]; then . "$HOME/.nvm/nvm.sh"; fi
+            command -v node >/dev/null && command -v npm >/dev/null && command -v pm2 >/dev/null || {
+              echo "node/npm/pm2 not found on PATH"; exit 1; }
+
             cd "$APP_DIR"
-            git pull origin main
-            cd server
-            npm install --omit=dev
-            if [ -f .env ] && [ ! -f "$APP_DIR/.env" ]; then
-              cp .env "$APP_DIR/.env"
+
+            echo "==> Safety checks"
+            if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+              echo "Tracked files were edited directly on the server. Commit them to git first."
+              git status --short --untracked-files=no
+              exit 1
             fi
-            pm2 restart canzey-backend --update-env || pm2 start server.js --name canzey-backend
-            pm2 save
-            pm2 status
+            OLD=$(git rev-parse HEAD)
+            # Use the full ref name: the server folder has a stray file called FETCH_HEAD.
+            git fetch --quiet origin main
+            if ! git merge --ff-only --quiet refs/remotes/origin/main; then
+              echo "Server history has diverged from main. Align it by hand (fetch + reset) first."
+              exit 1
+            fi
+            NEW=$(git rev-parse HEAD)
+            echo "Deploying ${OLD:0:7} -> ${NEW:0:7}"
+            CHANGED=$(git diff --name-only "$OLD" "$NEW" --)
+            printf '%s\n' "$CHANGED" | sed 's/^/   /'
+
+            if printf '%s\n' "$CHANGED" | grep -q '^server/' || [ "$RESTART_BACKEND" = "true" ]; then
+              echo "==> Backend"
+              cd "$APP_DIR/server"
+              npm install --omit=dev --no-audit --no-fund
+              # pm2 runs from the repo root; keep the root .env copy in step with server/.env
+              [ -f .env ] && cp .env "$APP_DIR/.env"
+              pm2 restart "$PM2_NAME" --update-env || pm2 start server.js --name "$PM2_NAME"
+              pm2 save
+              PORT=$(grep -E '^PORT=' .env 2>/dev/null | tail -1 | cut -d= -f2 | tr -d '"'"'"' \r')
+              PORT=${PORT:-5000}
+              echo "Waiting for http://127.0.0.1:$PORT/api/health"
+              for i in $(seq 1 30); do
+                if curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
+                  echo "Backend is up"; break
+                fi
+                if [ "$i" = 30 ]; then
+                  echo "Backend did not come up"; pm2 logs "$PM2_NAME" --lines 60 --nostream || true; exit 1
+                fi
+                sleep 2
+              done
+            else
+              echo "==> Backend unchanged, not restarted"
+            fi
+
+            if printf '%s\n' "$CHANGED" | grep -q '^client/' || [ "$REBUILD_ADMIN" = "true" ]; then
+              echo "==> Admin panel"
+              cd "$APP_DIR/client"
+              echo "VITE_API_URL=https://admin.canzey.com" > .env
+              npm install --no-audit --no-fund
+              npm run build
+              # cp keeps the docroot's .htaccess (the /api proxy rule); dist/ has no dotfiles
+              cp -r dist/. "$WEB_DIR/"
+              chown -R canzey:canzey "$WEB_DIR"
+              # client/dist/index.html is tracked in git; put it back so the next
+              # deploy's "no local edits" check stays clean.
+              git -C "$APP_DIR" checkout -- client/dist
+              echo "Admin panel published"
+            else
+              echo "==> Admin panel unchanged, not rebuilt"
+            fi
+
+            echo "==> Done at ${NEW:0:7}"
+
+      - name: Check the live API through Apache
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS https://admin.canzey.com/api/health | grep -q '"ok":true'; then
+              echo "https://admin.canzey.com/api/health is OK"; exit 0
+            fi
+            sleep 5
+          done
+          echo "Live /api/health failed (check Apache proxy and pm2)"; exit 1
