@@ -39,8 +39,14 @@ jobs:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
-          # Server host key, so the runner only ever talks to our VPS.
-          fingerprint: "SHA256:lo4MmHwdBQLeq5L1QyO3Od0OFbaB+o2n219o2CRS0NE"
+          # Server host key, so the runner only ever talks to our VPS. Kept in the
+          # repo variable DEPLOY_HOST_FINGERPRINT (Settings → Secrets and variables
+          # → Actions → Variables) so it can be changed without a commit.
+          # The SSH client here negotiates ECDSA. Server keys (2026-12-05):
+          #   ECDSA   SHA256:iRl3f9gSibkHLgQ74Zh+LzzPPIEj7qSzfqN65G8uYdo
+          #   RSA     SHA256:q/DOpyzH+xm4BL7bLHHaL6SwST+1HRwHsx4d9pz9GQk
+          #   ED25519 SHA256:lo4MmHwdBQLeq5L1QyO3Od0OFbaB+o2n219o2CRS0NE
+          fingerprint: ${{ vars.DEPLOY_HOST_FINGERPRINT }}
           command_timeout: 20m
           envs: REBUILD_ADMIN,RESTART_BACKEND
           script: |
