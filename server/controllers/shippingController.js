@@ -179,11 +179,12 @@ export const getShipmentStatus = async (req, res) => {
         );
         const order = orders[0];
         if (order) {
-          await db.execute(
+          const [update] = await db.execute(
             `UPDATE orders SET order_status = 'delivered' WHERE id = ? AND order_status != 'delivered'`,
             [order.id]
           );
-          notifyCustomer(order.customer_id, {
+          // Notify only on the first status check that flips the order to delivered.
+          if (update.affectedRows > 0) notifyCustomer(order.customer_id, {
             title: 'Order delivered',
             body: `${order.order_number || `Order #${order.id}`} has been delivered.`,
             type: 'order_delivered',
@@ -257,18 +258,22 @@ export const downloadLabel = async (req, res) => {
     const result = await zmcCargoService.downloadLabel(trackId, 5, resolvedEnv);
     if (result.success && result.pdfBuffer) {
       // Mark order shipped when label is successfully retrieved
-      if (orderId) {
-        await db.execute(
-          `UPDATE orders SET order_status = 'shipped', shipping_status = 'Label Printed' WHERE id = ?`,
-          [orderId]
-        );
-        await notifyOrderShipped('id = ?', [orderId]);
-      } else {
-        await db.execute(
-          `UPDATE orders SET order_status = 'shipped', shipping_status = 'Label Printed' WHERE shipping_track_id = ?`,
-          [trackId]
-        );
-        await notifyOrderShipped('shipping_track_id = ?', [trackId]);
+      // Label printed: mark shipped, but never move a delivered/cancelled order back,
+      // and only notify the customer the first time it becomes shipped.
+      const whereSql = orderId ? 'id = ?' : 'shipping_track_id = ?';
+      const whereValue = orderId || trackId;
+      await db.execute(
+        `UPDATE orders SET shipping_status = 'Label Printed'
+         WHERE ${whereSql} AND order_status NOT IN ('delivered', 'cancelled')`,
+        [whereValue]
+      );
+      const [update] = await db.execute(
+        `UPDATE orders SET order_status = 'shipped'
+         WHERE ${whereSql} AND order_status NOT IN ('shipped', 'delivered', 'cancelled')`,
+        [whereValue]
+      );
+      if (update.affectedRows > 0) {
+        await notifyOrderShipped(whereSql, [whereValue]);
       }
 
       res.setHeader('Content-Type', 'application/pdf');

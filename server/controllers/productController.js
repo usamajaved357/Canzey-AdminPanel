@@ -15,9 +15,19 @@ async function assertCampaignHasOneShirt(connection, campaignId, productId = 0) 
 }
 
 /**
- * List all products with basic info, main image and stock
+ * List all products with basic info, main image and stock.
+ * Public callers (includeHidden=false) get only active products, with the
+ * winner shown as "First L." and no email. Admins get everything.
  */
-export async function listProducts() {
+/** "Ali Khan" -> "Ali K." (public endpoints never show a full name). */
+function shortWinnerName(name) {
+  if (!name) return name;
+  const parts = String(name).trim().split(/\s+/);
+  if (parts.length < 2) return parts[0] || null;
+  return `${parts[0]} ${parts[parts.length - 1][0]}.`;
+}
+
+export async function listProducts({ includeHidden = false } = {}) {
   try {
     console.log('🧾 [LIST PRODUCTS] ========== START ==========');
     console.log('🧾 [LIST PRODUCTS] Timestamp:', new Date().toISOString());
@@ -43,8 +53,7 @@ export async function listProducts() {
         CASE WHEN ct_win.id IS NOT NULL THEN 1 ELSE 0 END as has_winner,
         ct_win.ticket_number  as winner_ticket,
         ct_win.won_at         as winner_won_at,
-        CONCAT(cust_win.first_name, ' ', cust_win.last_name) as winner_name,
-        cust_win.email        as winner_email
+        CONCAT(cust_win.first_name, ' ', cust_win.last_name) as winner_name
       FROM products p
       LEFT JOIN product_prizes pp
         ON p.id = pp.product_id AND pp.is_active = 1
@@ -224,8 +233,16 @@ export async function listProducts() {
 
     connection.release();
     console.log('✅ [LIST PRODUCTS] ========== END ==========');
-    
-    return { success: true, products: result };
+
+    if (includeHidden) {
+      return { success: true, products: result };
+    }
+    // Hide inactive/draft products from the public; sold-out and ended (won)
+    // products stay, because the app shows them on campaign and winner screens.
+    const publicProducts = result
+      .filter((p) => p.status === 'active')
+      .map((p) => ({ ...p, winner_name: shortWinnerName(p.winner_name) }));
+    return { success: true, products: publicProducts };
   } catch (error) {
     console.error('❌ [LIST PRODUCTS] ========== ERROR ==========');
     console.error('❌ [LIST PRODUCTS] Message:', error.message);

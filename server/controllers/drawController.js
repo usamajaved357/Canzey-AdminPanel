@@ -153,7 +153,8 @@ export async function getPublicDraws(req, res) {
         c.image_url as campaign_image,
         ct.ticket_number as winner_ticket,
         ct.won_at as draw_completed_at,
-        CONCAT(TRIM(cust.first_name), ' ', TRIM(cust.last_name)) as winner_name
+        -- Public endpoint: first name + last initial only ("Ali K.")
+        TRIM(CONCAT(TRIM(cust.first_name), ' ', IF(TRIM(COALESCE(cust.last_name, '')) = '', '', CONCAT(LEFT(TRIM(cust.last_name), 1), '.')))) as winner_name
       FROM product_prizes pp
       JOIN products p ON pp.product_id = p.id
       JOIN campaigns c ON pp.campaign_id = c.id

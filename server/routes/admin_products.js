@@ -1,6 +1,7 @@
 import express from 'express';
 import { authenticateToken, requireAdmin } from '../middleware/auth.js';
 import productUpload from '../middleware/productUpload.js';
+import { verifyToken } from '../controllers/adminController.js';
 import {
   listProducts,
   createProduct,
@@ -19,7 +20,13 @@ const router = express.Router();
  * List all products (public)
  */
 router.get('/', async (req, res) => {
-  const result = await listProducts();
+  // Public route, but an admin token unlocks hidden products (admin panel).
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+  const user = token ? verifyToken(token) : null;
+  const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
+
+  const result = await listProducts({ includeHidden: isAdmin });
 
   if (!result.success) {
     return res.status(500).json({ success: false, message: result.error });

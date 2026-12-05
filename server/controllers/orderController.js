@@ -44,6 +44,17 @@ function notifyOrderStatus(customerId, orderId, orderNumber, status) {
   }).catch(() => {});
 }
 
+/** True when the request carries a customer JWT (not an admin one). */
+function isCustomerToken(req) {
+  return req.user?.userType === 'customer' || !req.user?.role;
+}
+
+/** Customers may only see their own orders; admins may see any. */
+function canSeeCustomerOrders(req, customerId) {
+  if (!isCustomerToken(req)) return true;
+  return Number(req.user.userId) === Number(customerId);
+}
+
 function hasShippingAddress(address) {
   if (!address) return false;
   if (typeof address === 'string') return address.trim().length > 0;
@@ -120,15 +131,23 @@ export async function createOrder(req, res) {
     await connection.beginTransaction();
 
     const {
-      customer_id,
+      customer_id: bodyCustomerId,
       items,
       shipping_address,
       payment_method,
       payment_transaction_id,
-      payment_status = 'pending',
-      order_status = 'pending',
+      payment_status: bodyPaymentStatus = 'pending',
+      order_status: bodyOrderStatus = 'pending',
       notes,
     } = req.body;
+
+    // A customer token always orders for itself, and can't set its own order or
+    // payment status (there is no payment gateway yet). Admin tokens keep the
+    // old behaviour.
+    const customerCaller = isCustomerToken(req);
+    const customer_id = customerCaller ? req.user.userId : bodyCustomerId;
+    const payment_status = customerCaller ? 'pending' : bodyPaymentStatus;
+    const order_status = customerCaller ? 'pending' : bodyOrderStatus;
 
     // Validate required fields
     if (!customer_id || !items || items.length === 0) {
@@ -451,6 +470,13 @@ export async function getCustomerOrders(req, res) {
     const { customerId } = req.params;
     const { status, page = 1, limit = 20 } = req.query;
 
+    if (!canSeeCustomerOrders(req, customerId)) {
+      return res.status(403).json({
+        success: false,
+        message: 'You can only view your own orders'
+      });
+    }
+
     const offset = (page - 1) * limit;
 
     let query = `
@@ -549,7 +575,8 @@ export async function getOrderById(req, res) {
       [orderId]
     );
 
-    if (orders.length === 0) {
+    // Someone else's order looks exactly like a missing one.
+    if (orders.length === 0 || !canSeeCustomerOrders(req, orders[0].customer_id)) {
       return res.status(404).json({
         success: false,
         message: 'Order not found'
