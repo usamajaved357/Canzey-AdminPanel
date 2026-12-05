@@ -1,4 +1,5 @@
 import { X, Trophy, User, Mail, Phone, Calendar, Hash, CheckCircle, Loader, Download } from 'lucide-react';
+import { IRAQ_TZ } from '../../../utils/time';
 
 const ParticipantModal = ({ isOpen, onClose, draw, participants, loading, pickingWinner, onPickWinner, activeTab, formatDate }) => {
   if (!isOpen) return null;
@@ -13,7 +14,7 @@ const ParticipantModal = ({ isOpen, onClose, draw, participants, loading, pickin
       t.customer_name  || '',
       t.customer_email || '',
       t.customer_phone || '',
-      t.created_at ? new Date(t.created_at).toLocaleString() : '',
+      t.created_at ? new Date(t.created_at).toLocaleString('en-US', { timeZone: IRAQ_TZ }) : '',
       t.source || 'purchase'
     ]);
 

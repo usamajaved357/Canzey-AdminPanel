@@ -5,6 +5,7 @@ import Toast from '../../components/ui/Toast';
 import { API_BASE_URL } from '../../config/api';
 import TicketDetailsModal from './components/TicketDetailsModal';
 import './Tickets.css';
+import { IRAQ_TZ } from '../../utils/time';
 
 const Tickets = () => {
   const [tickets, setTickets] = useState([]);
@@ -118,7 +119,7 @@ const Tickets = () => {
 
   const formatDate = (dateString) => {
     const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', { 
+    return date.toLocaleDateString('en-US', { timeZone: IRAQ_TZ, 
       year: 'numeric', 
       month: 'short', 
       day: 'numeric' 

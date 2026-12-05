@@ -1,4 +1,5 @@
 import pool from '../database/connection.js';
+import { adminInputToDb } from '../utils/time.js';
 import { campaignLifecycle, salesProgressPercent } from '../utils/prizeAvailability.js';
 
 /**
@@ -42,8 +43,8 @@ export async function createCampaign(campaignData) {
         credits_per_ticket || 0, 
         max_tickets_per_user || null, 
         status || 'active', 
-        start_at || null, 
-        end_at || null,
+        adminInputToDb(start_at), 
+        adminInputToDb(end_at),
         use_end_date === true || use_end_date === 'true' || use_end_date === 1 || use_end_date === '1' ? 1 : 0
       ]
     );
@@ -321,8 +322,8 @@ export async function updateCampaign(campaignId, updateData) {
           credits_per_ticket !== undefined ? credits_per_ticket : 0, 
           max_tickets_per_user !== undefined ? max_tickets_per_user : null, 
           status || null, 
-          start_at || null, 
-          end_at || null, 
+          adminInputToDb(start_at), 
+          adminInputToDb(end_at), 
           use_end_date === true || use_end_date === 'true' || use_end_date === 1 || use_end_date === '1' ? 1 : 0,
           campaignId
         ]
@@ -342,8 +343,8 @@ export async function updateCampaign(campaignId, updateData) {
           credits_per_ticket !== undefined ? credits_per_ticket : 0, 
           max_tickets_per_user !== undefined ? max_tickets_per_user : null, 
           status || null, 
-          start_at || null, 
-          end_at || null, 
+          adminInputToDb(start_at), 
+          adminInputToDb(end_at), 
           use_end_date === true || use_end_date === 'true' || use_end_date === 1 || use_end_date === '1' ? 1 : 0,
           campaignId
         ]

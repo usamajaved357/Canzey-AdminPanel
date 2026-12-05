@@ -1,4 +1,5 @@
 import pool from '../database/connection.js';
+import { adminInputToDb } from '../utils/time.js';
 import { evaluatePrizeAvailability, salesProgressPercent } from '../utils/prizeAvailability.js';
 
 async function assertCampaignHasOneShirt(connection, campaignId, productId = 0) {
@@ -366,13 +367,8 @@ export async function createProduct(productData) {
 
     // ⚠️ Store exactly what the user typed (no UTC conversion)
     // datetime-local input sends "2026-02-22T05:00" — we strip the T and store as-is
-    const toMysqlDatetime = (val) => {
-      if (!val || val === '' || val === 'null' || val === 'undefined') return null;
-      // Replace the T separator → MySQL datetime format: "2026-02-22 05:00:00"
-      const clean = String(val).trim().replace('T', ' ');
-      // Pad seconds if missing (datetime-local gives HH:MM, MySQL wants HH:MM:SS)
-      return clean.length === 16 ? clean + ':00' : clean.slice(0, 19);
-    };
+    // Admin-entered dates are Iraq time; stored as UTC (utils/time.js).
+    const toMysqlDatetime = adminInputToDb;
 
     const parsedCampaignId = safeInt(productData.campaign_id);
     const parsedTickets = safeInt(productData.tickets_required);
@@ -582,11 +578,8 @@ export async function updateProduct(productId, productData) {
     };
 
     // ⚠️ Store exactly what the user typed — no UTC conversion
-    const toMysqlDatetime = (val) => {
-      if (!val || val === '' || val === 'null' || val === 'undefined') return null;
-      const clean = String(val).trim().replace('T', ' ');
-      return clean.length === 16 ? clean + ':00' : clean.slice(0, 19);
-    };
+    // Admin-entered dates are Iraq time; stored as UTC (utils/time.js).
+    const toMysqlDatetime = adminInputToDb;
 
 
     const parsedCampaignId = safeInt(productData.campaign_id);
@@ -645,7 +638,8 @@ export async function updateProduct(productId, productData) {
 
       const requestedDrawDate = toMysqlDatetime(productData.draw_date);
       const remaining = existing.length > 0 ? Number(existing[0].tickets_remaining) : parsedTickets;
-      let drawDate = existing.length > 0 ? existing[0].draw_date : null;
+      // Existing value comes back as ISO 'Z'; convert it back to a MySQL UTC string.
+      let drawDate = existing.length > 0 ? adminInputToDb(existing[0].draw_date) : null;
       if (requestedDrawDate) {
         if (remaining > 0) {
           await connection.rollback();

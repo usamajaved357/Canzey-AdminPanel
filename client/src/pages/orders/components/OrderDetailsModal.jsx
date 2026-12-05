@@ -4,13 +4,14 @@ import { API_BASE_URL } from '../../../config/api';
 import ShippingSection from './ShippingSection';
 import './OrderDetailsModal.css';
 import './ShippingSection.css';
+import { IRAQ_TZ } from '../../../utils/time';
 
 const OrderDetailsModal = ({ show, onClose, order, onUpdate }) => {
   if (!show || !order) return null;
 
   const formatDate = (dateString) => {
     const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', { 
+    return date.toLocaleDateString('en-US', { timeZone: IRAQ_TZ, 
       year: 'numeric', 
       month: 'long', 
       day: 'numeric',

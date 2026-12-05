@@ -6,6 +6,7 @@ import Toast from '../../components/ui/Toast';
 import { API_BASE_URL } from '../../config/api';
 import '../../components/ui/ToggleSwitch.css';
 import './Promos.css';
+import { toIraqInputValue } from '../../utils/time';
 
 const Promos = () => {
   const [contents, setContents] = useState([]);
@@ -113,8 +114,8 @@ const Promos = () => {
       content_type: content.content_type || 'promo',
       status: content.status || 'active',
       priority: content.priority || 0,
-      start_date: content.start_date ? content.start_date.substring(0, 16) : '',
-      end_date: content.end_date ? content.end_date.substring(0, 16) : ''
+      start_date: toIraqInputValue(content.start_date),
+      end_date: toIraqInputValue(content.end_date)
     });
     setShowModal(true);
   };

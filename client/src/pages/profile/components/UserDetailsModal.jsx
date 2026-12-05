@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, User, Mail, Phone, MapPin, Building, Briefcase, Calendar, Shield, Globe } from 'lucide-react';
 import { API_ENDPOINTS, getJsonHeaders } from '../../../config/api';
 import './UserDetailsModal.css';
+import { IRAQ_TZ } from '../../../utils/time';
 
 const UserDetailsModal = ({ user, isOpen, onClose, onUpdateUser }) => {
   const [loading, setLoading] = useState(false);
@@ -101,7 +102,7 @@ const UserDetailsModal = ({ user, isOpen, onClose, onUpdateUser }) => {
   };
 
   const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
+    return new Date(dateString).toLocaleDateString('en-US', { timeZone: IRAQ_TZ,
       year: 'numeric',
       month: 'long',
       day: 'numeric'

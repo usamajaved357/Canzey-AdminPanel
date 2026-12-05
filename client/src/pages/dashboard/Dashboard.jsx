@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import Layout from '../../components/layout/Layout';
 import { API_BASE_URL } from '../../config/api';
 import './Dashboard.css';
+import { IRAQ_TZ } from '../../utils/time';
 
 const Dashboard = () => {
     const [stats, setStats] = useState({
@@ -76,7 +77,7 @@ const Dashboard = () => {
 
     const formatDate = (dateString) => {
         const date = new Date(dateString);
-        return date.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+        return date.toLocaleDateString('en-US', { timeZone: IRAQ_TZ, day: 'numeric', month: 'short' });
     };
 
     return (

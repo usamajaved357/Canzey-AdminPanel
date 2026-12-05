@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Package, Trash2, Trophy, ChevronDown } from 'lucide-react';
 import { getImageUrl } from '../../../config/api';
 import './ProductModal.css';
+import { toIraqInputValue } from '../../../utils/time';
 
 // Predefined options
 const PREDEFINED_COLORS = [
@@ -531,7 +532,7 @@ const ProductModal = ({
                     type="datetime-local"
                     id="draw_date"
                     name="draw_date"
-                    value={formData.draw_date ? formData.draw_date.slice(0, 16) : ''}
+                    value={toIraqInputValue(formData.draw_date)}
                     onChange={onInputChange}
                     className="ticket-input"
                     disabled={isLocked || Number(formData.tickets_remaining ?? formData.tickets_required) > 0}

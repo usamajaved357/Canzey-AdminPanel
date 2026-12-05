@@ -1,6 +1,7 @@
 import mysql from 'mysql2/promise';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
+import { migrateAdminDatesToUtc } from './migrations/tz_utc.js';
 
 dotenv.config();
 
@@ -575,6 +576,14 @@ export async function setupDatabase() {
       `INSERT IGNORE INTO app_settings (setting_key, setting_value) VALUES ('donate_enabled', '1')`
     );
     console.log('✅ app_settings table ready');
+
+    // One-time: admin-entered dates -> UTC (Iraq-time rule). Runs once, then no-ops.
+    try {
+      const tz = await migrateAdminDatesToUtc({ ...dbConfig, database: dbName });
+      if (!tz.skipped) console.log(`✅ Admin dates moved to UTC (${tz.updated} values)`);
+    } catch (tzError) {
+      console.error('❌ [DB SETUP] Admin date UTC migration failed (will retry next start):', tzError.message);
+    }
 
     await connection.execute(`
       CREATE TABLE IF NOT EXISTS customer_notifications (

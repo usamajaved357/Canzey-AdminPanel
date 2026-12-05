@@ -4,6 +4,7 @@ import { useUser } from '../../context/UserContext';
 import { API_ENDPOINTS, getAuthHeaders } from '../../config/api';
 import { Search, Filter, Eye, Edit, Trash2, CheckCircle, XCircle } from 'lucide-react';
 import './Users.css';
+import { IRAQ_TZ } from '../../utils/time';
 
 const Users = () => {
   const { user } = useUser();
@@ -293,7 +294,7 @@ const Users = () => {
                 <div className="detail-row">
                   <span className="detail-label">Joined:</span>
                   <span className="detail-value">
-                    {selectedUser.created_at ? new Date(selectedUser.created_at).toLocaleDateString() : 'N/A'}
+                    {selectedUser.created_at ? new Date(selectedUser.created_at).toLocaleDateString('en-US', { timeZone: IRAQ_TZ }) : 'N/A'}
                   </span>
                 </div>
                 
@@ -301,7 +302,7 @@ const Users = () => {
                   <div className="detail-row">
                     <span className="detail-label">Last Login:</span>
                     <span className="detail-value">
-                      {new Date(selectedUser.last_login).toLocaleString()}
+                      {new Date(selectedUser.last_login).toLocaleString('en-US', { timeZone: IRAQ_TZ })}
                     </span>
                   </div>
                 )}

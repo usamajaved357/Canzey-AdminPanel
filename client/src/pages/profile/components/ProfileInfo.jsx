@@ -1,6 +1,7 @@
 import React from 'react';
 import { User, Mail, Phone, MapPin, Calendar, Building, Briefcase, Edit, Camera, Save, X, LogOut } from 'lucide-react';
 import './ProfileInfo.css';
+import { IRAQ_TZ } from '../../../utils/time';
 
 const ProfileInfo = ({ 
   user, 
@@ -146,7 +147,7 @@ const ProfileInfo = ({
                   Member Since
                 </label>
                 <div className="profile-value">
-                  {user?.created_at ? new Date(user.created_at).toLocaleDateString() : 'N/A'}
+                  {user?.created_at ? new Date(user.created_at).toLocaleDateString('en-US', { timeZone: IRAQ_TZ }) : 'N/A'}
                 </div>
               </div>
 
@@ -156,7 +157,7 @@ const ProfileInfo = ({
                   Last Login
                 </label>
                 <div className="profile-value">
-                  {user?.last_login ? new Date(user.last_login).toLocaleString() : 'Never'}
+                  {user?.last_login ? new Date(user.last_login).toLocaleString('en-US', { timeZone: IRAQ_TZ }) : 'Never'}
                 </div>
               </div>
             </div>

@@ -6,6 +6,7 @@ import Toast from '../../components/ui/Toast';
 import { API_ENDPOINTS, getAuthHeaders, getImageUrl, API_BASE_URL } from '../../config/api';
 import '../../components/ui/ToggleSwitch.css';
 import './Products.css';
+import { IRAQ_TZ, toIraqInputValue } from '../../utils/time';
 
 const Products = () => {
   const [products, setProducts] = useState([]);
@@ -369,7 +370,7 @@ const Products = () => {
       tickets_required: tickets || '',
       countdown_start_tickets: countdown || '',
       tickets_remaining: product.tickets_remaining ?? '',
-      draw_date: drawDate || '',
+      draw_date: toIraqInputValue(drawDate),
       prize_end_date: prizeEndDate || '',
       colors: product.colors || [],
       sizes: product.sizes || []
@@ -559,7 +560,7 @@ const Products = () => {
                     ? Math.min(100, Math.round((sold / product.tickets_required) * 100))
                     : 0;
                   const wonDate = product.winner_won_at
-                    ? new Date(product.winner_won_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                    ? new Date(product.winner_won_at).toLocaleDateString('en-US', { timeZone: IRAQ_TZ, month: 'short', day: 'numeric', year: 'numeric' })
                     : null;
 
                   return (
@@ -584,7 +585,7 @@ const Products = () => {
                             )}
                             {product.draw_date ? (
                               <span className="tag-badge tag-draw-set">
-                                🎯 Draw: {new Date(product.draw_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                                🎯 Draw: {new Date(product.draw_date).toLocaleDateString('en-US', { timeZone: IRAQ_TZ, month: 'short', day: 'numeric' })}
                               </span>
                             ) : (
                               <span className="tag-badge tag-no-draw">Draw date after sell-out</span>

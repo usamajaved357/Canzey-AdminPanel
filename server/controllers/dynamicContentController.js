@@ -1,4 +1,5 @@
 import pool from '../database/connection.js';
+import { adminInputToDb } from '../utils/time.js';
 
 /**
  * Get all dynamic content (for admin panel)
@@ -129,8 +130,8 @@ export async function createDynamicContent(req, res) {
         content_type,
         status,
         priority,
-        start_date || null,
-        end_date || null,
+        adminInputToDb(start_date),
+        adminInputToDb(end_date),
         metadata ? JSON.stringify(metadata) : null
       ]
     );
@@ -184,8 +185,8 @@ export async function updateDynamicContent(req, res) {
         content_type,
         status,
         priority || 0,
-        start_date || null,
-        end_date || null,
+        adminInputToDb(start_date),
+        adminInputToDb(end_date),
         metadata ? JSON.stringify(metadata) : null,
         id
       ]

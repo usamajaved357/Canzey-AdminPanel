@@ -1,4 +1,5 @@
 import pool from '../database/connection.js';
+import { adminInputToDb } from '../utils/time.js';
 import { evaluatePrizeAvailability, salesProgressPercent } from '../utils/prizeAvailability.js';
 
 /**
@@ -61,7 +62,7 @@ export async function attachPrizeToProduct(prizeData) {
     );
 
     const remaining = existing.length > 0 ? Number(existing[0].tickets_remaining) : Number(tickets_required);
-    const allowedDrawDate = remaining <= 0 ? (draw_date || null) : null;
+    const allowedDrawDate = remaining <= 0 ? adminInputToDb(draw_date) : null;
     
     let result;
     if (existing.length > 0) {
@@ -175,13 +176,13 @@ export async function updateProductPrize(id, updateData) {
       return { success: false, error: 'Product prize not found' };
     }
 
-    let drawDate = current[0].draw_date;
+    let drawDate = adminInputToDb(current[0].draw_date);
     if (draw_date) {
       if (Number(current[0].tickets_remaining) > 0) {
         connection.release();
         return { success: false, error: 'The draw date can be set only after this campaign has sold out.' };
       }
-      drawDate = draw_date;
+      drawDate = adminInputToDb(draw_date);
     }
     
     const [result] = await connection.execute(

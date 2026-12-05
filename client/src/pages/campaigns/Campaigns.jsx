@@ -4,6 +4,7 @@ import CampaignDetailModal from '../../components/CampaignDetailModal/CampaignDe
 import { Plus, Eye, X } from 'lucide-react';
 import { getImageUrl, API_BASE_URL } from '../../config/api';
 import './Campaigns.css';
+import { IRAQ_TZ, toIraqInputValue } from '../../utils/time';
 
 const Campaigns = () => {
   const [campaigns, setCampaigns] = useState([]);
@@ -181,8 +182,8 @@ const Campaigns = () => {
       description: campaign.description || '',
       category: campaign.category || 'featured',
       status: campaign.status,
-      start_at: campaign.start_at ? new Date(campaign.start_at).toISOString().slice(0, 16) : '',
-      end_at: campaign.end_at ? new Date(campaign.end_at).toISOString().slice(0, 16) : '',
+      start_at: toIraqInputValue(campaign.start_at),
+      end_at: toIraqInputValue(campaign.end_at),
       use_end_date: campaign.use_end_date !== 0 && campaign.use_end_date !== false
     });
     setSelectedImages([]);
@@ -357,7 +358,7 @@ const Campaigns = () => {
                 </td>
                 <td>
                   {campaign.draw_date
-                    ? new Date(campaign.draw_date).toLocaleDateString()
+                    ? new Date(campaign.draw_date).toLocaleDateString('en-US', { timeZone: IRAQ_TZ })
                     : campaignLifecycleOf(campaign) === 'ready_to_draw'
                       ? 'Set after sell-out'
                       : 'After sell-out'}

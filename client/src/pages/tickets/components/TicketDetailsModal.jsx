@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Ticket, User, Package, Calendar, Award, ExternalLink, CheckCircle } from 'lucide-react';
 import './TicketDetailsModal.css';
+import { IRAQ_TZ } from '../../../utils/time';
 
 const TicketDetailsModal = ({ ticket, onClose, onMarkWinner }) => {
   const [processing, setProcessing] = useState(false);
@@ -10,7 +11,7 @@ const TicketDetailsModal = ({ ticket, onClose, onMarkWinner }) => {
   const formatDate = (dateString) => {
     if (!dateString) return 'N/A';
     const date = new Date(dateString);
-    return date.toLocaleString('en-US', {
+    return date.toLocaleString('en-US', { timeZone: IRAQ_TZ,
       year: 'numeric',
       month: 'long',
       day: 'numeric',

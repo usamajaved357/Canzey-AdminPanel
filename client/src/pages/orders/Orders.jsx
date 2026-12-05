@@ -5,6 +5,7 @@ import Layout from '../../components/layout/Layout';
 import Toast from '../../components/ui/Toast';
 import { API_BASE_URL } from '../../config/api';
 import './Orders.css';
+import { IRAQ_TZ } from '../../utils/time';
 
 const Orders = () => {
   const navigate = useNavigate();
@@ -143,7 +144,7 @@ const Orders = () => {
   });
 
   const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString();
+    return new Date(dateString).toLocaleDateString('en-US', { timeZone: IRAQ_TZ });
   };
 
   return (

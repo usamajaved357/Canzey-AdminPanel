@@ -10,6 +10,7 @@ import ShippingSection from './components/ShippingSection';
 import { API_BASE_URL } from '../../config/api';
 import './OrderView.css';
 import './components/ShippingSection.css';
+import { IRAQ_TZ } from '../../utils/time';
 
 const OrderView = () => {
   const { id } = useParams();
@@ -55,7 +56,7 @@ const OrderView = () => {
   };
 
   const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleString('en-US', {
+    return new Date(dateString).toLocaleString('en-US', { timeZone: IRAQ_TZ,
       year: 'numeric', month: 'long', day: 'numeric',
       hour: '2-digit', minute: '2-digit'
     });

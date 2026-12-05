@@ -5,6 +5,7 @@ import Layout from '../../components/layout/Layout';
 import DrawCard from './components/DrawCard';
 import ParticipantModal from './components/ParticipantModal';
 import './Draws.css';
+import { IRAQ_TZ } from '../../utils/time';
 
 const Draws = () => {
   const [activeTab, setActiveTab] = useState('active');
@@ -95,7 +96,7 @@ const Draws = () => {
 
   const formatDate = (dateString) => {
     if (!dateString) return 'Not Set';
-    return new Date(dateString).toLocaleDateString('en-US', {
+    return new Date(dateString).toLocaleDateString('en-US', { timeZone: IRAQ_TZ,
       year: 'numeric', month: 'short', day: 'numeric',
       hour: '2-digit', minute: '2-digit'
     });

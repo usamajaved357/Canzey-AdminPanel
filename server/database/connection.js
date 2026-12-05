@@ -1,5 +1,6 @@
 import mysql from 'mysql2/promise';
 import dotenv from 'dotenv';
+import { dbUtcToIso } from '../utils/time.js';
 
 dotenv.config();
 
@@ -16,10 +17,24 @@ const pool = mysql.createPool({
   connectTimeout: 10000,
   enableKeepAlive: true,
   keepAliveInitialDelay: 0,
-  // ⚠️ Return DATETIME columns as plain strings, not JS Date objects.
-  // Without this, mysql2 converts to UTC Date objects which shifts times
-  // when serialized to JSON (e.g. 05:00 stored → 03:00 returned in UTC-2).
+  // Time zones (see utils/time.js): every session runs in UTC (set below),
+  // JS Date parameters are written as UTC, and DATETIME/TIMESTAMP values come
+  // back as ISO-8601 UTC strings with "Z", e.g. "2026-12-05T14:51:30Z".
+  // DATE columns (e.g. date_of_birth) stay plain 'YYYY-MM-DD' strings.
+  timezone: 'Z',
   dateStrings: true,
+  typeCast(field, next) {
+    if (field.type === 'DATETIME' || field.type === 'TIMESTAMP') {
+      return dbUtcToIso(field.string());
+    }
+    return next();
+  },
+});
+
+// Every pooled connection talks to MySQL in UTC, so NOW(), CURRENT_TIMESTAMP
+// and TIMESTAMP columns are UTC regardless of the server's own time zone.
+pool.pool.on('connection', (connection) => {
+  connection.query("SET time_zone = '+00:00'");
 });
 
 // Fail fast when the pool is stuck waiting for a free connection

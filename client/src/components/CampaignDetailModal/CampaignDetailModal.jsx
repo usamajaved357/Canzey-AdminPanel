@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Edit, Calendar, Image as ImageIcon, Package, Ticket } from 'lucide-react';
 import { getImageUrl } from '../../config/api';
 import './CampaignDetailModal.css';
+import { IRAQ_TZ } from '../../utils/time';
 
 const CampaignDetailModal = ({ campaign, isOpen, onClose, onEdit, onDelete }) => {
   const [imageError, setImageError] = useState(false);
@@ -42,7 +43,7 @@ const CampaignDetailModal = ({ campaign, isOpen, onClose, onEdit, onDelete }) =>
 
   const formatDate = (dateString) => {
     if (!dateString) return 'No limit';
-    return new Date(dateString).toLocaleDateString('en-US', {
+    return new Date(dateString).toLocaleDateString('en-US', { timeZone: IRAQ_TZ,
       year: 'numeric',
       month: 'short',
       day: 'numeric',
