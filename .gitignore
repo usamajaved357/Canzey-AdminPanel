@@ -165,3 +165,7 @@ temp/
 # Local-only docs (not committed)
 CLAUDE.md
 local-docs/
+
+# Env files with real values (never commit)
+/env
+/server/env
