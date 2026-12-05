@@ -5,6 +5,12 @@ import { authenticateToken } from '../middleware/auth.js';
 import pool from '../database/connection.js';
 import customerAvatarUpload from '../middleware/customerAvatarUpload.js';
 import { getCustomerTickets, getCustomerCreditBalance, getCustomerCreditHistory } from '../controllers/ticketController.js';
+import {
+  getMyNotifications,
+  getUnreadCount,
+  markNotificationRead,
+  markAllNotificationsRead,
+} from '../controllers/customerNotificationsController.js';
 
 const router = express.Router();
 
@@ -326,6 +332,11 @@ router.get('/credits/history', authenticateToken, async (req, res) => {
  * Update customer's FCM token (requires our JWT token)
  * Body: { fcm_token }
  */
+router.get('/notifications', authenticateToken, getMyNotifications);
+router.get('/notifications/unread-count', authenticateToken, getUnreadCount);
+router.put('/notifications/read-all', authenticateToken, markAllNotificationsRead);
+router.put('/notifications/:id/read', authenticateToken, markNotificationRead);
+
 router.put('/fcm-token', authenticateToken, async (req, res) => {
   try {
     console.log('📱 [FCM TOKEN UPDATE API] Request received');

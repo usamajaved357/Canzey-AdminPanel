@@ -1,4 +1,5 @@
 import pool from '../database/connection.js';
+import { notifyCustomer, notifyManyCustomers } from '../services/notificationService.js';
 
 /**
  * Get all campaign tickets (Admin only)
@@ -112,6 +113,61 @@ export async function markTicketAsWinner(req, res) {
       success: true,
       message: is_winner ? 'Ticket marked as winner' : 'Winner status removed'
     });
+
+    if (is_winner) {
+      try {
+        const [details] = await pool.execute(
+          `SELECT ct.id, ct.customer_id, ct.campaign_id, ct.ticket_number,
+                  c.title as campaign_title
+           FROM campaign_tickets ct
+           LEFT JOIN campaigns c ON c.id = ct.campaign_id
+           WHERE ct.id = ?`,
+          [id]
+        );
+        const winner = details[0];
+        if (winner?.customer_id) {
+          const campaignTitle = winner.campaign_title || 'the draw';
+          notifyCustomer(winner.customer_id, {
+            title: 'You won!',
+            body: `Ticket ${winner.ticket_number} won ${campaignTitle}.`,
+            type: 'winner',
+            route: '/tickets',
+            data: {
+              type: 'winner',
+              route: '/tickets',
+              ticket_id: String(winner.id),
+              ticket_number: winner.ticket_number || '',
+              campaign_id: winner.campaign_id ? String(winner.campaign_id) : '',
+            },
+          }).catch(() => {});
+
+          if (winner.campaign_id) {
+            const [others] = await pool.execute(
+              `SELECT DISTINCT customer_id
+               FROM campaign_tickets
+               WHERE campaign_id = ? AND customer_id != ?`,
+              [winner.campaign_id, winner.customer_id]
+            );
+            notifyManyCustomers(
+              others.map((row) => row.customer_id),
+              {
+                title: 'Draw complete',
+                body: `See the winner of ${campaignTitle}.`,
+                type: 'draw_complete',
+                route: '/draws-past',
+                data: {
+                  type: 'draw_complete',
+                  route: '/draws-past',
+                  campaign_id: String(winner.campaign_id),
+                },
+              }
+            ).catch(() => {});
+          }
+        }
+      } catch (notifyError) {
+        console.error('❌ [WINNER] notify:', notifyError.message);
+      }
+    }
 
   } catch (error) {
     console.error('Error marking ticket as winner:', error);

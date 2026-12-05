@@ -1,4 +1,4 @@
-import { sendNotification, DEFAULT_TOPIC } from '../services/notificationService.js';
+import { sendNotification, notifyManyCustomers, DEFAULT_TOPIC } from '../services/notificationService.js';
 import { listAllCustomers } from './adminController.js';
 import pool from '../database/connection.js';
 
@@ -29,6 +29,26 @@ export async function sendTopicNotification(req, res) {
     });
 
     if (result.success) {
+      try {
+        const [allCustomers] = await pool.execute(
+          'SELECT id FROM customers WHERE status = ?',
+          ['active']
+        );
+        notifyManyCustomers(
+          allCustomers.map((c) => c.id),
+          {
+            title,
+            body,
+            image,
+            type: data?.type || 'broadcast',
+            route: data?.route || '/notifications',
+            data: data || { route: '/notifications', type: 'broadcast' },
+          },
+          { push: false }
+        ).catch(() => {});
+      } catch (inboxError) {
+        console.warn('⚠️ [NOTIFICATION API] Topic inbox save skipped:', inboxError.message);
+      }
       console.log('✅ [NOTIFICATION API] Topic notification sent successfully');
       res.json({
         success: true,
@@ -69,33 +89,27 @@ export async function sendCustomerNotification(req, res) {
       });
     }
 
-    const payload = { title, body, data, image };
-    const options = {};
-    
-    // Get FCM tokens for selected customers
-    const connection = await pool.getConnection();
-    const placeholders = customerIds.map(() => '?').join(',');
-    const [customers] = await connection.execute(
-      `SELECT id, fcm_token FROM customers WHERE id IN (${placeholders}) AND status = ? AND fcm_token IS NOT NULL AND fcm_token != ?`,
-      [...customerIds, 'active', '']
-    );
-    connection.release();
-    
-    if (customers.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'No customers with FCM tokens found'
-      });
-    }
-    
-    const fcmTokens = customers.map(c => c.fcm_token);
-    
-    const result = await sendNotification({
-      type: 'bulk',
-      target: fcmTokens,
-      payload,
-      options
+    const inboxResults = await notifyManyCustomers(customerIds, {
+      title,
+      body,
+      image,
+      type: data?.type || 'direct',
+      route: data?.route || '/notifications',
+      data: data || { route: '/notifications', type: 'direct' },
     });
+
+    const result = {
+      success: inboxResults.some((r) => r.success) || inboxResults.length > 0,
+      type: 'bulk',
+      recipients: {
+        total: customerIds.length,
+        success: inboxResults.filter((r) => r.success).length,
+        failed: inboxResults.filter((r) => !r.success).length,
+      },
+    };
+
+    // Keep FCM bulk path for tokens that notifyCustomer already attempted;
+    // avoid double-send. notifyCustomer already pushed.
 
     if (result.success) {
       console.log('✅ [NOTIFICATION API] Multiple customers notification sent successfully');
@@ -105,8 +119,8 @@ export async function sendCustomerNotification(req, res) {
         result: {
           ...result,
           requestedCustomers: customerIds.length,
-          customersWithTokens: customers.length,
-          customerIds: customers.map(c => c.id)
+          customersWithTokens: inboxResults.filter((r) => r.pushed).length,
+          customerIds
         }
       });
     } else {

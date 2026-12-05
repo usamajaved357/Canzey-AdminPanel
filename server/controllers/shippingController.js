@@ -1,5 +1,31 @@
 import { zmcCargoService, resolveZmcEnvironment } from '../services/zmcCargoService.js';
 import db from '../database/connection.js';
+import { notifyCustomer } from '../services/notificationService.js';
+
+async function notifyOrderShipped(whereSql, params) {
+  try {
+    const [orders] = await db.execute(
+      `SELECT id, customer_id, order_number FROM orders WHERE ${whereSql} LIMIT 1`,
+      params
+    );
+    const order = orders[0];
+    if (!order) return;
+    notifyCustomer(order.customer_id, {
+      title: 'Order shipped',
+      body: `${order.order_number || `Order #${order.id}`} is on the way.`,
+      type: 'order_shipped',
+      route: '/order-details',
+      data: {
+        type: 'order_shipped',
+        route: '/order-details',
+        order_id: String(order.id),
+        order_number: order.order_number || '',
+      },
+    }).catch(() => {});
+  } catch (error) {
+    console.error('❌ [SHIPPING] notify shipped:', error.message);
+  }
+}
 
 export const getCities = async (req, res) => {
   try {
@@ -96,6 +122,33 @@ export const createShipment = async (req, res) => {
         orderStatus,
         env: shippingData.env
       });
+
+      if (labelAvailable) {
+        await notifyOrderShipped('id = ?', [orderId]);
+      } else {
+        try {
+          const [orders] = await db.execute(
+            `SELECT id, customer_id, order_number FROM orders WHERE id = ? LIMIT 1`,
+            [orderId]
+          );
+          const order = orders[0];
+          if (order) {
+            notifyCustomer(order.customer_id, {
+              title: 'Order in progress',
+              body: `${order.order_number || `Order #${order.id}`} is being prepared for shipping.`,
+              type: 'order_processing',
+              route: '/order-details',
+              data: {
+                type: 'order_processing',
+                route: '/order-details',
+                order_id: String(order.id),
+              },
+            }).catch(() => {});
+          }
+        } catch (notifyErr) {
+          console.error('❌ [SHIPPING] notify processing:', notifyErr.message);
+        }
+      }
     } else {
       res.status(400).json({ success: false, message: result.message || 'Failed to create shipment' });
     }
@@ -117,6 +170,32 @@ export const getShipmentStatus = async (req, res) => {
         `UPDATE orders SET shipping_status = ? WHERE shipping_track_id = ?`,
         [currentStatus, trackId]
       );
+
+      const lowered = String(currentStatus).toLowerCase();
+      if (lowered.includes('deliver')) {
+        const [orders] = await db.execute(
+          `SELECT id, customer_id, order_number FROM orders WHERE shipping_track_id = ? LIMIT 1`,
+          [trackId]
+        );
+        const order = orders[0];
+        if (order) {
+          await db.execute(
+            `UPDATE orders SET order_status = 'delivered' WHERE id = ? AND order_status != 'delivered'`,
+            [order.id]
+          );
+          notifyCustomer(order.customer_id, {
+            title: 'Order delivered',
+            body: `${order.order_number || `Order #${order.id}`} has been delivered.`,
+            type: 'order_delivered',
+            route: '/order-details',
+            data: {
+              type: 'order_delivered',
+              route: '/order-details',
+              order_id: String(order.id),
+            },
+          }).catch(() => {});
+        }
+      }
       
       res.json({ success: true, data: { status_name: currentStatus } });
     } else {
@@ -183,11 +262,13 @@ export const downloadLabel = async (req, res) => {
           `UPDATE orders SET order_status = 'shipped', shipping_status = 'Label Printed' WHERE id = ?`,
           [orderId]
         );
+        await notifyOrderShipped('id = ?', [orderId]);
       } else {
         await db.execute(
           `UPDATE orders SET order_status = 'shipped', shipping_status = 'Label Printed' WHERE shipping_track_id = ?`,
           [trackId]
         );
+        await notifyOrderShipped('shipping_track_id = ?', [trackId]);
       }
 
       res.setHeader('Content-Type', 'application/pdf');

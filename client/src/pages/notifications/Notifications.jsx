@@ -435,9 +435,12 @@ const Notifications = () => {
                   onChange={handleInputChange}
                   className="route-select"
                 >
-                  <option value="">Default (Open App)</option>
+                  <option value="">Default (Notifications inbox)</option>
+                  <option value="/notifications">🔔 Notifications</option>
                   <option value="/bottom-ecom">🏠 Home/Shop</option>
                   <option value="/bottom-prize">🎁 Prize</option>
+                  <option value="/draws-past">🏆 Past Results</option>
+                  <option value="/tickets">🎫 My Tickets</option>
                   <option value="/prize-draw">🎁 Draws</option>
                   <option value="/shop">🛍️ Shop Page</option>
                   <option value="/product-detail">📦 Product Details</option>

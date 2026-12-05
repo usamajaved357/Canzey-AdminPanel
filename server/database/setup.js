@@ -576,6 +576,22 @@ export async function setupDatabase() {
     );
     console.log('✅ app_settings table ready');
 
+    await connection.execute(`
+      CREATE TABLE IF NOT EXISTS customer_notifications (
+        id INT PRIMARY KEY AUTO_INCREMENT,
+        customer_id INT NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        body TEXT NOT NULL,
+        type VARCHAR(50) DEFAULT 'general',
+        data_json JSON NULL,
+        is_read TINYINT(1) NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_customer_created (customer_id, created_at),
+        INDEX idx_customer_unread (customer_id, is_read)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+    console.log('✅ customer_notifications table ready');
+
     // Seed master admin user
     await seedMasterAdmin(connection);
 

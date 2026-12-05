@@ -199,7 +199,7 @@ export async function getCustomerTickets(customerId) {
     const [tickets] = await connection.execute(
       `SELECT 
         ct.id, ct.ticket_number, ct.quantity, ct.total_price, ct.credits_earned, 
-        ct.status, ct.created_at,
+        ct.status, ct.is_winner, ct.won_at, ct.created_at,
         c.title as campaign_title, c.image_url as campaign_image,
         c.description as campaign_description,
         c.category as campaign_category,

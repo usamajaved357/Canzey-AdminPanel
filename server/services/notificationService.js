@@ -3,6 +3,127 @@ import pool from '../database/connection.js';
 
 export const DEFAULT_TOPIC = 'canzey-topic';
 
+function stringifyData(data = {}) {
+  const out = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (value === undefined || value === null) continue;
+    out[key] = typeof value === 'string' ? value : String(value);
+  }
+  return out;
+}
+
+function fcmPlatformOptions() {
+  return {
+    android: {
+      priority: 'high',
+      notification: {
+        sound: 'default',
+        channelId: 'canzey_channel',
+        clickAction: 'FLUTTER_NOTIFICATION_CLICK',
+      },
+    },
+    apns: {
+      payload: {
+        aps: {
+          sound: 'default',
+          badge: 1,
+          'content-available': 1,
+        },
+      },
+    },
+  };
+}
+
+let inboxReady = false;
+
+export async function ensureInboxTable() {
+  if (inboxReady) return;
+  const connection = await pool.getConnection();
+  try {
+    await connection.execute(`
+      CREATE TABLE IF NOT EXISTS customer_notifications (
+        id INT PRIMARY KEY AUTO_INCREMENT,
+        customer_id INT NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        body TEXT NOT NULL,
+        type VARCHAR(50) DEFAULT 'general',
+        data_json JSON NULL,
+        is_read TINYINT(1) NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_customer_created (customer_id, created_at),
+        INDEX idx_customer_unread (customer_id, is_read)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+    inboxReady = true;
+  } finally {
+    connection.release();
+  }
+}
+
+export async function saveInbox(customerId, { title, body, type = 'general', data = {} }) {
+  if (!customerId) return;
+  await ensureInboxTable();
+  const connection = await pool.getConnection();
+  try {
+    await connection.execute(
+      `INSERT INTO customer_notifications (customer_id, title, body, type, data_json)
+       VALUES (?, ?, ?, ?, ?)`,
+      [customerId, title, body, type, JSON.stringify(data || {})]
+    );
+  } finally {
+    connection.release();
+  }
+}
+
+/**
+ * Save inbox + send FCM. Never throws — order/winner flows must still succeed.
+ */
+export async function notifyCustomer(customerId, payload = {}, { push = true } = {}) {
+  try {
+    const title = payload.title || 'Canzey';
+    const body = payload.body || '';
+    const type = payload.type || payload.data?.type || 'general';
+    const data = stringifyData({
+      type,
+      route: payload.route || payload.data?.route || '/notifications',
+      ...(payload.data || {}),
+    });
+    if (payload.route && !data.route) data.route = payload.route;
+
+    await saveInbox(customerId, { title, body, type, data });
+    if (!push) {
+      return { success: true, pushed: false, customerId };
+    }
+    const result = await sendToCustomerById(customerId, {
+      title,
+      body,
+      image: payload.image,
+      data,
+    });
+    if (!result.success) {
+      console.warn(`⚠️ [NOTIFICATION] Push skipped for customer ${customerId}:`, result.error);
+    }
+    return {
+      success: true,
+      pushed: !!result.success,
+      error: result.success ? undefined : result.error,
+      customerId,
+    };
+  } catch (error) {
+    console.error(`❌ [NOTIFICATION] notifyCustomer ${customerId}:`, error.message);
+    return { success: false, error: error.message };
+  }
+}
+
+export async function notifyManyCustomers(customerIds, payload, options = {}) {
+  const unique = [...new Set((customerIds || []).filter(Boolean).map((id) => Number(id)))];
+  const results = [];
+  for (const id of unique) {
+    results.push(await notifyCustomer(id, payload, options));
+  }
+  return results;
+}
+
 /**
  * Universal notification sender service
  * Supports:
@@ -32,26 +153,12 @@ export async function sendToTopic(topic = DEFAULT_TOPIC, payload, options = {}) 
         body: payload.body,
         ...(payload.image && { imageUrl: payload.image })
       },
-      data: {
+      data: stringifyData({
         type: 'broadcast',
         timestamp: new Date().toISOString(),
         ...payload.data
-      },
-      android: {
-        priority: 'high',
-        notification: {
-          sound: 'default',
-          clickAction: 'FLUTTER_NOTIFICATION_CLICK'
-        }
-      },
-      apns: {
-        payload: {
-          aps: {
-            sound: 'default',
-            badge: 1
-          }
-        }
-      },
+      }),
+      ...fcmPlatformOptions(),
       ...options
     };
 
@@ -105,26 +212,12 @@ export async function sendToCustomer(fcmToken, payload, options = {}) {
         body: payload.body,
         ...(payload.image && { imageUrl: payload.image })
       },
-      data: {
+      data: stringifyData({
         type: 'direct',
         timestamp: new Date().toISOString(),
         ...payload.data
-      },
-      android: {
-        priority: 'high',
-        notification: {
-          sound: 'default',
-          clickAction: 'FLUTTER_NOTIFICATION_CLICK'
-        }
-      },
-      apns: {
-        payload: {
-          aps: {
-            sound: 'default',
-            badge: 1
-          }
-        }
-      },
+      }),
+      ...fcmPlatformOptions(),
       ...options
     };
 
@@ -191,26 +284,12 @@ export async function sendToMultipleCustomers(fcmTokens, payload, options = {}) 
             body: payload.body,
             ...(payload.image && { imageUrl: payload.image })
           },
-          data: {
+          data: stringifyData({
             type: 'bulk',
             timestamp: new Date().toISOString(),
             ...payload.data
-          },
-          android: {
-            priority: 'high',
-            notification: {
-              sound: 'default',
-              clickAction: 'FLUTTER_NOTIFICATION_CLICK'
-            }
-          },
-          apns: {
-            payload: {
-              aps: {
-                sound: 'default',
-                badge: 1
-              }
-            }
-          },
+          }),
+          ...fcmPlatformOptions(),
           ...options
         };
 
@@ -373,5 +452,9 @@ export default {
   getCustomerFcmToken,
   getAllCustomerFcmTokens,
   sendNotification,
+  notifyCustomer,
+  notifyManyCustomers,
+  saveInbox,
+  ensureInboxTable,
   DEFAULT_TOPIC
 };

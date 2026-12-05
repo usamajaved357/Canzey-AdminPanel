@@ -2,6 +2,47 @@ import pool from '../database/connection.js';
 import { validateProductPurchase } from '../utils/prizeAvailability.js';
 import { splitOrderLine } from '../utils/donation.js';
 import { isDonateEnabled } from './settingsController.js';
+import { notifyCustomer } from '../services/notificationService.js';
+
+const ORDER_STATUS_COPY = {
+  pending: {
+    title: 'Order placed',
+    body: (n) => `We received ${n}. We'll start getting it ready.`,
+  },
+  processing: {
+    title: 'Order in progress',
+    body: (n) => `${n} is being prepared.`,
+  },
+  shipped: {
+    title: 'Order shipped',
+    body: (n) => `${n} is on the way.`,
+  },
+  delivered: {
+    title: 'Order delivered',
+    body: (n) => `${n} has been delivered.`,
+  },
+  cancelled: {
+    title: 'Order cancelled',
+    body: (n) => `${n} was cancelled.`,
+  },
+};
+
+function notifyOrderStatus(customerId, orderId, orderNumber, status) {
+  const copy = ORDER_STATUS_COPY[status] || ORDER_STATUS_COPY.pending;
+  const number = orderNumber || `Order #${orderId}`;
+  notifyCustomer(customerId, {
+    title: copy.title,
+    body: copy.body(number),
+    type: `order_${status}`,
+    route: '/order-details',
+    data: {
+      type: `order_${status}`,
+      route: '/order-details',
+      order_id: String(orderId),
+      order_number: number,
+    },
+  }).catch(() => {});
+}
 
 function hasShippingAddress(address) {
   if (!address) return false;
@@ -380,6 +421,13 @@ export async function createOrder(req, res) {
       }
     });
 
+    notifyOrderStatus(
+      customer_id,
+      orderId,
+      orders[0]?.order_number || orderNumber,
+      orders[0]?.order_status || 'pending'
+    );
+
   } catch (error) {
     await connection.rollback();
     console.error('❌ Error creating order:', error);
@@ -690,6 +738,18 @@ export async function updateOrderStatus(req, res) {
       });
     }
 
+    const [existing] = await pool.execute(
+      `SELECT id, customer_id, order_number, order_status FROM orders WHERE id = ?`,
+      [orderId]
+    );
+
+    if (existing.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Order not found'
+      });
+    }
+
     const [result] = await pool.execute(
       `UPDATE orders SET order_status = ? WHERE id = ?`,
       [status, orderId]
@@ -706,6 +766,15 @@ export async function updateOrderStatus(req, res) {
       success: true,
       message: 'Order status updated successfully'
     });
+
+    if (existing[0].order_status !== status) {
+      notifyOrderStatus(
+        existing[0].customer_id,
+        existing[0].id,
+        existing[0].order_number,
+        status
+      );
+    }
 
   } catch (error) {
     console.error('Error updating order status:', error);
