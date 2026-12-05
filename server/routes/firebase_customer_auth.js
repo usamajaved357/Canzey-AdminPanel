@@ -268,6 +268,26 @@ router.get('/tickets', authenticateToken, async (req, res) => {
 });
 
 /**
+ * GET /api/firebase/customer/tickets/:id
+ * One of the caller's own tickets, same shape as an item of /tickets.
+ * Someone else's (or a missing) ticket -> 404.
+ */
+router.get('/tickets/:id', authenticateToken, async (req, res) => {
+  const ticketId = parseInt(req.params.id, 10);
+  if (!Number.isInteger(ticketId) || ticketId <= 0) {
+    return res.status(404).json({ success: false, message: 'Ticket not found' });
+  }
+  const result = await getCustomerTickets(req.user.userId, ticketId);
+  if (!result.success) {
+    return res.status(500).json({ success: false, message: result.message || 'Server error while fetching ticket' });
+  }
+  if (result.tickets.length === 0) {
+    return res.status(404).json({ success: false, message: 'Ticket not found' });
+  }
+  res.json({ success: true, ticket: result.tickets[0] });
+});
+
+/**
  * GET /api/firebase/customer/credits
  * Get customer's credit balance (requires our JWT token)
  */

@@ -15,18 +15,21 @@ import {
 
 const router = express.Router();
 
+/** True when the request carries a valid admin/super_admin token (optional auth). */
+function isAdminRequest(req) {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+  const user = token ? verifyToken(token) : null;
+  return user?.role === 'admin' || user?.role === 'super_admin';
+}
+
 /**
  * GET /api/admin/products
  * List all products (public)
  */
 router.get('/', async (req, res) => {
   // Public route, but an admin token unlocks hidden products (admin panel).
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-  const user = token ? verifyToken(token) : null;
-  const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
-
-  const result = await listProducts({ includeHidden: isAdmin });
+  const result = await listProducts({ includeHidden: isAdminRequest(req) });
 
   if (!result.success) {
     return res.status(500).json({ success: false, message: result.error });
@@ -37,10 +40,28 @@ router.get('/', async (req, res) => {
 
 /**
  * GET /api/admin/products/:id
- * Get single product details (admin)
+ * Admin token: full product details. No/customer token: the public list item
+ * for that product (active products only), or 404.
  */
-router.get('/:id', authenticateToken, requireAdmin, async (req, res) => {
-  const productId = parseInt(req.params.id);
+router.get('/:id', async (req, res) => {
+  const productId = parseInt(req.params.id, 10);
+  if (!Number.isInteger(productId) || productId <= 0) {
+    return res.status(404).json({ success: false, message: 'Product not found' });
+  }
+
+  // Public (app): one item in exactly the public list shape; hidden products -> 404.
+  if (!isAdminRequest(req)) {
+    const list = await listProducts({ productId });
+    if (!list.success) {
+      return res.status(500).json({ success: false, message: list.error });
+    }
+    if (list.products.length === 0) {
+      return res.status(404).json({ success: false, message: 'Product not found' });
+    }
+    return res.json({ success: true, product: list.products[0] });
+  }
+
+  // Admin: unchanged detail response.
   const result = await getProductById(productId);
 
   if (!result.success) {

@@ -180,7 +180,7 @@ export async function getCustomerCreditBalance(customerId) {
 /**
  * Get customer tickets
  */
-export async function getCustomerTickets(customerId) {
+export async function getCustomerTickets(customerId, ticketId = null) {
   try {
     console.log('🎫 [GET CUSTOMER TICKETS] Request received');
     console.log('   Customer ID:', customerId);
@@ -218,8 +218,9 @@ export async function getCustomerTickets(customerId) {
        LEFT JOIN product_prizes pp ON c.id = pp.campaign_id AND pp.is_active = 1
        LEFT JOIN products p ON pp.product_id = p.id
        WHERE ct.customer_id = ?
+       ${ticketId ? 'AND ct.id = ?' : ''}
        ORDER BY ct.created_at DESC`,
-      [customerId]
+      ticketId ? [customerId, ticketId] : [customerId]
     );
 
     connection.release();

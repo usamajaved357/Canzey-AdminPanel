@@ -228,12 +228,15 @@ export async function listActiveCampaigns() {
     let productsByCampaign = {};
     
     if (campaignIds.length > 0) {
+      // Match products through the prize link (product_prizes), not the legacy
+      // products.campaign_id column, which prize-screen links never set.
       const [products] = await connection.execute(
-        `SELECT p.id, p.name, p.main_image_url, p.price, p.campaign_id, pp.tickets_remaining, pp.tickets_required, pp.tickets_sold, pp.draw_date
+        `SELECT p.id, p.name, p.main_image_url, p.price, pp.campaign_id, pp.tickets_remaining, pp.tickets_required, pp.tickets_sold, pp.draw_date
          FROM products p
          INNER JOIN product_prizes pp ON p.id = pp.product_id AND pp.is_active = 1
-         WHERE p.campaign_id IN (${campaignIds.join(',')})
-         AND p.status = 'active'`
+         WHERE pp.campaign_id IN (${campaignIds.map(() => '?').join(',')})
+         AND p.status = 'active'`,
+        campaignIds
       );
       
       for (const product of products) {
@@ -426,5 +429,76 @@ export async function deleteCampaign(campaignId) {
   } catch (error) {
     console.error('❌ [DELETE CAMPAIGN] Error:', error.message);
     return { success: false, error: 'Server error during campaign deletion' };
+  }
+}
+
+/**
+ * One campaign for the app (GET /api/campaigns/:id). Same fields as an item of
+ * listActiveCampaigns, plus winner details once a winner is drawn (public
+ * "First L." name only). Returns null when the campaign doesn't exist, is
+ * inactive, or hasn't started yet.
+ */
+export async function getCampaignForCustomer(campaignId) {
+  const connection = await pool.getConnection();
+  try {
+    const [rows] = await connection.execute(
+      `SELECT c.*,
+        pp.tickets_required AS shirts_allocated,
+        pp.tickets_sold AS shirts_sold,
+        pp.tickets_remaining AS shirts_remaining,
+        pp.draw_date,
+        (SELECT COUNT(*) FROM campaign_tickets ct WHERE ct.campaign_id = c.id AND ct.is_winner = 1) AS winner_count
+       FROM campaigns c
+       LEFT JOIN product_prizes pp
+         ON pp.id = (
+           SELECT id FROM product_prizes
+           WHERE campaign_id = c.id AND is_active = 1
+           ORDER BY id DESC LIMIT 1
+         )
+       WHERE c.id = ?
+         AND c.status IN ('active', 'closed')
+         AND (c.start_at IS NULL OR c.start_at <= NOW())`,
+      [campaignId]
+    );
+    if (rows.length === 0) return null;
+    const campaign = rows[0];
+
+    const [products] = await connection.execute(
+      `SELECT p.id, p.name, p.main_image_url, p.price, pp.tickets_remaining, pp.tickets_required, pp.tickets_sold, pp.draw_date
+       FROM products p
+       INNER JOIN product_prizes pp ON p.id = pp.product_id AND pp.is_active = 1
+       WHERE pp.campaign_id = ? AND p.status = 'active'`,
+      [campaignId]
+    );
+
+    const [winners] = await connection.execute(
+      `SELECT ct.ticket_number, ct.won_at,
+              TRIM(CONCAT(TRIM(cu.first_name), ' ',
+                IF(TRIM(COALESCE(cu.last_name, '')) = '', '', CONCAT(LEFT(TRIM(cu.last_name), 1), '.')))) AS winner_name
+       FROM campaign_tickets ct
+       LEFT JOIN customers cu ON cu.id = ct.customer_id
+       WHERE ct.campaign_id = ? AND ct.is_winner = 1
+       ORDER BY ct.won_at DESC LIMIT 1`,
+      [campaignId]
+    );
+    const winner = winners[0] || null;
+
+    const lifecycle = campaignLifecycle({
+      has_winner: Number(campaign.winner_count) > 0,
+      campaign_status: campaign.status,
+      tickets_remaining: campaign.shirts_remaining,
+    });
+
+    return {
+      ...campaign,
+      lifecycle,
+      sales_progress_percent: salesProgressPercent(campaign.shirts_sold, campaign.shirts_allocated),
+      products,
+      winner_name: winner ? winner.winner_name : null,
+      winner_ticket: winner ? winner.ticket_number : null,
+      won_at: winner ? winner.won_at : null,
+    };
+  } finally {
+    connection.release();
   }
 }

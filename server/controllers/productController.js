@@ -28,7 +28,7 @@ function shortWinnerName(name) {
   return `${parts[0]} ${parts[parts.length - 1][0]}.`;
 }
 
-export async function listProducts({ includeHidden = false } = {}) {
+export async function listProducts({ includeHidden = false, productId = null } = {}) {
   try {
     console.log('🧾 [LIST PRODUCTS] ========== START ==========');
     console.log('🧾 [LIST PRODUCTS] Timestamp:', new Date().toISOString());
@@ -65,8 +65,9 @@ export async function listProducts({ includeHidden = false } = {}) {
       LEFT JOIN customers cust_win
         ON cust_win.id = ct_win.customer_id
       WHERE p.status != 'deleted'
+      ${productId ? 'AND p.id = ?' : ''}
       ORDER BY p.created_at DESC
-    `);
+    `, productId ? [productId] : []);
 
 
 
