@@ -161,3 +161,7 @@ temp/
 *.bak
 *.backup
 *.old
+
+# Local-only docs (not committed)
+CLAUDE.md
+local-docs/
