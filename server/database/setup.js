@@ -564,6 +564,7 @@ export async function setupDatabase() {
 
     // Donate-a-T-shirt: how many units of each line were donated (not shipped, no stock deduction)
     await ensureColumn(connection, 'order_items', 'donated_quantity', 'INT NOT NULL DEFAULT 0');
+    await ensureTicketSource(connection);
 
     await connection.execute(`
       CREATE TABLE IF NOT EXISTS app_settings (
@@ -631,6 +632,69 @@ async function ensureColumn(connection, table, column, definition) {
     console.log(`✅ Added ${column} column to ${table}`);
   } catch (err) {
     console.error(`❌ Could not add ${column} to ${table}:`, err.message);
+  }
+}
+
+/**
+ * campaign_tickets.source says where a ticket came from: 'purchase' (a shipped
+ * T-shirt), 'donation' (a donated T-shirt; 2 tickets each) or 'direct'.
+ * Older order tickets were saved as 'direct'; classify them once, using the
+ * order the tickets were created in (delivered units first, then donated).
+ */
+async function ensureTicketSource(connection) {
+  try {
+    await ensureColumn(connection, 'campaign_tickets', 'source',
+      "ENUM('purchase', 'direct', 'donation') DEFAULT 'direct'");
+    const [[col]] = await connection.query(
+      `SELECT COLUMN_TYPE AS type FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'campaign_tickets' AND COLUMN_NAME = 'source'`
+    );
+    if (col && !String(col.type).includes("'donation'")) {
+      await connection.query('SET SESSION lock_wait_timeout = 15');
+      await connection.query(
+        "ALTER TABLE campaign_tickets MODIFY COLUMN source ENUM('purchase', 'direct', 'donation') DEFAULT 'direct'"
+      );
+      console.log("✅ campaign_tickets.source now includes 'donation'");
+    }
+
+    const [orders] = await connection.query(
+      `SELECT DISTINCT order_id FROM campaign_tickets WHERE order_id IS NOT NULL AND source = 'direct'`
+    );
+    for (const { order_id: orderId } of orders) {
+      const [items] = await connection.query(
+        `SELECT quantity, donated_quantity FROM order_items
+         WHERE order_id = ? AND campaign_id IS NOT NULL ORDER BY id`,
+        [orderId]
+      );
+      const [tickets] = await connection.query(
+        'SELECT id FROM campaign_tickets WHERE order_id = ? ORDER BY id',
+        [orderId]
+      );
+      const donationIds = [];
+      const purchaseIds = [];
+      let cursor = 0;
+      for (const item of items) {
+        const qty = Number(item.quantity) || 0;
+        const donated = Math.min(Number(item.donated_quantity) || 0, qty);
+        const delivered = qty - donated;
+        const count = delivered + donated * 2;
+        tickets.slice(cursor, cursor + count).forEach((t, i) => {
+          (i >= delivered ? donationIds : purchaseIds).push(t.id);
+        });
+        cursor += count;
+      }
+      // Anything left over (unexpected layout) is treated as a normal purchase.
+      tickets.slice(cursor).forEach(t => purchaseIds.push(t.id));
+      if (donationIds.length) {
+        await connection.query("UPDATE campaign_tickets SET source = 'donation' WHERE id IN (?) AND source = 'direct'", [donationIds]);
+      }
+      if (purchaseIds.length) {
+        await connection.query("UPDATE campaign_tickets SET source = 'purchase' WHERE id IN (?) AND source = 'direct'", [purchaseIds]);
+      }
+    }
+    if (orders.length) console.log(`✅ Classified ticket source for ${orders.length} order(s)`);
+  } catch (err) {
+    console.error('❌ Could not prepare campaign_tickets.source:', err.message);
   }
 }
 
