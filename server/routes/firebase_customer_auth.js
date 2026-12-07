@@ -1,7 +1,7 @@
 import express from 'express';
 import { firebaseCustomerSignUp, firebaseCustomerSignIn } from '../controllers/firebaseCustomerController.js';
 import { updateCustomerInfo } from '../controllers/customerController.js';
-import { authenticateToken } from '../middleware/auth.js';
+import { authenticateToken, requireCustomer } from '../middleware/auth.js';
 import pool from '../database/connection.js';
 import customerAvatarUpload from '../middleware/customerAvatarUpload.js';
 import { getCustomerTickets, getCustomerCreditBalance, getCustomerCreditHistory } from '../controllers/ticketController.js';
@@ -126,7 +126,7 @@ router.post('/signin', async (req, res) => {
  * Update current customer's profile info in MySQL (requires our JWT token)
  * Body: { first_name?, last_name?, phone_number?, profile_url? }
  */
-router.put('/edit', authenticateToken, async (req, res) => {
+router.put('/edit', authenticateToken, requireCustomer, async (req, res) => {
   try {
     console.log('📨 [FIREBASE CUSTOMER EDIT API] Request received');
     console.log('   User ID:', req.user.userId);
@@ -157,7 +157,7 @@ router.put('/edit', authenticateToken, async (req, res) => {
  * GET /api/firebase/customer/info
  * Get current customer info (requires our JWT token)
  */
-router.get('/info', authenticateToken, async (req, res) => {
+router.get('/info', authenticateToken, requireCustomer, async (req, res) => {
   try {
     console.log('📨 [FIREBASE CUSTOMER INFO API] Request received');
     console.log('   User ID:', req.user.userId);
@@ -196,7 +196,7 @@ router.get('/info', authenticateToken, async (req, res) => {
  * Upload/update customer's own profile image (requires our JWT token)
  * Body: multipart/form-data with field "avatar"
  */
-router.post('/avatar', authenticateToken, customerAvatarUpload.single('avatar'), async (req, res) => {
+router.post('/avatar', authenticateToken, requireCustomer, customerAvatarUpload.single('avatar'), async (req, res) => {
   try {
     console.log('📨 [FIREBASE CUSTOMER AVATAR API] Request received');
     console.log('   User ID:', req.user.userId);
@@ -241,7 +241,7 @@ router.post('/avatar', authenticateToken, customerAvatarUpload.single('avatar'),
  * GET /api/firebase/customer/tickets
  * Get customer's tickets (requires our JWT token)
  */
-router.get('/tickets', authenticateToken, async (req, res) => {
+router.get('/tickets', authenticateToken, requireCustomer, async (req, res) => {
   try {
     console.log(' [CUSTOMER TICKETS API] Request received');
     console.log('   Customer ID:', req.user.userId);
@@ -272,7 +272,7 @@ router.get('/tickets', authenticateToken, async (req, res) => {
  * One of the caller's own tickets, same shape as an item of /tickets.
  * Someone else's (or a missing) ticket -> 404.
  */
-router.get('/tickets/:id', authenticateToken, async (req, res) => {
+router.get('/tickets/:id', authenticateToken, requireCustomer, async (req, res) => {
   const ticketId = parseInt(req.params.id, 10);
   if (!Number.isInteger(ticketId) || ticketId <= 0) {
     return res.status(404).json({ success: false, message: 'Ticket not found' });
@@ -291,7 +291,7 @@ router.get('/tickets/:id', authenticateToken, async (req, res) => {
  * GET /api/firebase/customer/credits
  * Get customer's credit balance (requires our JWT token)
  */
-router.get('/credits', authenticateToken, async (req, res) => {
+router.get('/credits', authenticateToken, requireCustomer, async (req, res) => {
   try {
     console.log(' [CUSTOMER CREDITS API] Request received');
     console.log('   Customer ID:', req.user.userId);
@@ -321,7 +321,7 @@ router.get('/credits', authenticateToken, async (req, res) => {
  * GET /api/firebase/customer/credits/history
  * Get customer's credit history (requires our JWT token)
  */
-router.get('/credits/history', authenticateToken, async (req, res) => {
+router.get('/credits/history', authenticateToken, requireCustomer, async (req, res) => {
   try {
     console.log(' [CUSTOMER CREDIT HISTORY API] Request received');
     console.log('   Customer ID:', req.user.userId);
@@ -352,12 +352,12 @@ router.get('/credits/history', authenticateToken, async (req, res) => {
  * Update customer's FCM token (requires our JWT token)
  * Body: { fcm_token }
  */
-router.get('/notifications', authenticateToken, getMyNotifications);
-router.get('/notifications/unread-count', authenticateToken, getUnreadCount);
-router.put('/notifications/read-all', authenticateToken, markAllNotificationsRead);
-router.put('/notifications/:id/read', authenticateToken, markNotificationRead);
+router.get('/notifications', authenticateToken, requireCustomer, getMyNotifications);
+router.get('/notifications/unread-count', authenticateToken, requireCustomer, getUnreadCount);
+router.put('/notifications/read-all', authenticateToken, requireCustomer, markAllNotificationsRead);
+router.put('/notifications/:id/read', authenticateToken, requireCustomer, markNotificationRead);
 
-router.put('/fcm-token', authenticateToken, async (req, res) => {
+router.put('/fcm-token', authenticateToken, requireCustomer, async (req, res) => {
   try {
     console.log('📱 [FCM TOKEN UPDATE API] Request received');
     console.log('   User ID:', req.user.userId);

@@ -22,6 +22,7 @@ export const API_ENDPOINTS = {
   // Admin endpoints
   ADMIN: {
     EDIT: `${API_BASE_URL}/api/admin/edit`,
+    CHANGE_PASSWORD: `${API_BASE_URL}/api/admin/password`,
     CUSTOMERS: `${API_BASE_URL}/api/admin/customers`,
     ADD_CUSTOMER: `${API_BASE_URL}/api/admin/customers`,
     UPDATE_CUSTOMER: (id) => `${API_BASE_URL}/api/admin/customers/${id}`,

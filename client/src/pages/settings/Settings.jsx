@@ -6,7 +6,7 @@ import './Settings.css';
 import '../../components/ui/ToggleSwitch.css';
 
 const Settings = () => {
-  const [testEnv, setTestEnv] = useState('prod');
+  const [testEnv, setTestEnv] = useState('sandbox'); // never book real shipments by default
   const [testingZmc, setTestingZmc] = useState(false);
   const [zmcStatus, setZmcStatus] = useState(null);
 

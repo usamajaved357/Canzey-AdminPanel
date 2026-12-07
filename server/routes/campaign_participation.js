@@ -1,6 +1,6 @@
 import express from 'express';
 import { participateInCampaign, getCustomerCreditBalance, getCustomerTickets, getCustomerCreditHistory } from '../controllers/ticketController.js';
-import { authenticateToken } from '../middleware/auth.js';
+import { authenticateToken, requireCustomer } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -48,7 +48,7 @@ router.post('/:id/participate', authenticateToken, async (req, res) => {
  * Get customer credit balance
  * Requires: Firebase customer JWT token
  */
-router.get('/customer/credits', authenticateToken, async (req, res) => {
+router.get('/customer/credits', authenticateToken, requireCustomer, async (req, res) => {
   try {
     const customerId = req.user.userId;
     const result = await getCustomerCreditBalance(customerId);
@@ -76,7 +76,7 @@ router.get('/customer/credits', authenticateToken, async (req, res) => {
  * Get customer tickets
  * Requires: Firebase customer JWT token
  */
-router.get('/customer/tickets', authenticateToken, async (req, res) => {
+router.get('/customer/tickets', authenticateToken, requireCustomer, async (req, res) => {
   try {
     const customerId = req.user.userId;
     const result = await getCustomerTickets(customerId);
@@ -104,7 +104,7 @@ router.get('/customer/tickets', authenticateToken, async (req, res) => {
  * Get customer credit history
  * Requires: Firebase customer JWT token
  */
-router.get('/customer/credits/history', authenticateToken, async (req, res) => {
+router.get('/customer/credits/history', authenticateToken, requireCustomer, async (req, res) => {
   try {
     const customerId = req.user.userId;
     const result = await getCustomerCreditHistory(customerId);

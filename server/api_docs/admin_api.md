@@ -25,7 +25,7 @@ Content-Type: application/json
 
 {
   "email": "admin@canzey.com",
-  "password": "Admin@123456"
+  "password": "<your admin password>"
 }
 ```
 

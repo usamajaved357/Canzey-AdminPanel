@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import pool from '../database/connection.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'canzey_dashboard_secret_key_2024_change_this_in_production';
+import { JWT_SECRET } from '../config/jwt.js';
 
 /**
  * Admin sign in
@@ -309,6 +309,15 @@ export async function updateAdminUser(targetId, data, requester) {
     updates.push(`${field} = ?`);
     values.push(data[field]);
   }
+  if (data.password !== undefined && data.password !== '') {
+    if (!isSuper) return { success: false, status: 403, error: 'Only a super admin can set another user’s password' };
+    if (isSelf) return { success: false, status: 400, error: 'Use Profile → Change password for your own password' };
+    if (String(data.password).length < MIN_PASSWORD_LENGTH) {
+      return { success: false, status: 400, error: `The password must be at least ${MIN_PASSWORD_LENGTH} characters` };
+    }
+    updates.push('password_hash = ?');
+    values.push(await bcrypt.hash(String(data.password), 10));
+  }
   if (updates.length === 0) return { success: false, status: 400, error: 'Nothing to update' };
 
   await pool.execute(`UPDATE admin_users SET ${updates.join(', ')} WHERE id = ?`, [...values, id]);
@@ -318,4 +327,23 @@ export async function updateAdminUser(targetId, data, requester) {
     [id]
   );
   return { success: true, data: after[0] };
+}
+
+const MIN_PASSWORD_LENGTH = 8;
+
+/** Signed-in admin changes their own password (needs the current one). */
+export async function changeOwnPassword(userId, currentPassword, newPassword) {
+  if (!currentPassword || !newPassword) {
+    return { success: false, status: 400, error: 'Current and new password are required' };
+  }
+  if (String(newPassword).length < MIN_PASSWORD_LENGTH) {
+    return { success: false, status: 400, error: `The new password must be at least ${MIN_PASSWORD_LENGTH} characters` };
+  }
+  const [rows] = await pool.execute('SELECT id, password_hash FROM admin_users WHERE id = ?', [userId]);
+  if (rows.length === 0) return { success: false, status: 404, error: 'Admin user not found' };
+  const ok = await bcrypt.compare(String(currentPassword), rows[0].password_hash || '');
+  if (!ok) return { success: false, status: 400, error: 'The current password is wrong' };
+  const hash = await bcrypt.hash(String(newPassword), 10);
+  await pool.execute('UPDATE admin_users SET password_hash = ? WHERE id = ?', [hash, userId]);
+  return { success: true };
 }

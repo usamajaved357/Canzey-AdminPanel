@@ -66,3 +66,23 @@ export const requireRole = (allowedRoles) => {
     next();
   };
 };
+
+/**
+ * Admin and customer tokens share one secret, so routes must also check the
+ * token *type*. Customer tokens carry userType 'customer'; admin tokens carry
+ * an admin_users role.
+ */
+export const requireCustomer = (req, res, next) => {
+  if (req.user?.userType !== 'customer') {
+    return res.status(403).json({ success: false, message: 'Customer access required' });
+  }
+  next();
+};
+
+/** Any admin panel user (any role), but never a customer token. */
+export const requireAdminUser = (req, res, next) => {
+  if (!req.user?.role || req.user?.userType === 'customer') {
+    return res.status(403).json({ success: false, message: 'Admin access required' });
+  }
+  next();
+};

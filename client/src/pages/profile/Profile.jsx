@@ -5,6 +5,7 @@ import { API_ENDPOINTS, getAuthHeaders, getJsonHeaders } from '../../config/api'
 import ProfileTabs from './components/ProfileTabs';
 import ProfileInfo from './components/ProfileInfo';
 import UserManagement from './components/UserManagement';
+import ChangePassword from './components/ChangePassword';
 import './Profile.css';
 
 const Profile = () => {
@@ -232,9 +233,10 @@ const Profile = () => {
             getUserInitials={getUserInitials}
           />
         )}
+        {activeTab === 'profile' && <ChangePassword />}
           
         {/* User Management Tab */}
-        {activeTab === 'users' && user?.role === 'admin' && (
+        {activeTab === 'users' && (user?.role === 'admin' || user?.role === 'super_admin') && (
           <UserManagement
             allUsers={allUsers}
             loadingUsers={loadingUsers}

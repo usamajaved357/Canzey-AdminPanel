@@ -640,7 +640,7 @@ async function ensureColumn(connection, table, column, definition) {
 async function seedMasterAdmin(connection) {
   try {
     const adminEmail = process.env.ADMIN_EMAIL || 'admin@canzey.com';
-    const adminPassword = process.env.ADMIN_PASS || 'Admin@123456';
+    const adminPassword = process.env.ADMIN_PASS;
 
     // Check if admin already exists
     const [rows] = await connection.execute(
@@ -650,6 +650,12 @@ async function seedMasterAdmin(connection) {
 
     if (rows.length > 0) {
       console.log('✅ Master admin user already exists');
+      return;
+    }
+
+    // No default password in the code: the first master admin needs ADMIN_PASS.
+    if (!adminPassword) {
+      console.warn('⚠️  No master admin created: set ADMIN_EMAIL and ADMIN_PASS in server/.env and restart.');
       return;
     }
 
@@ -664,10 +670,8 @@ async function seedMasterAdmin(connection) {
       ['Master', 'Admin', adminEmail, '+1-000-000-0000', hashedPassword, 'super_admin', 'active']
     );
 
-    console.log('✅ Master admin user created');
-    console.log(`   📧 Email: ${adminEmail}`);
-    console.log(`   🔑 Password: ${adminPassword}`);
-    console.log('   ⚠️  Change password after first login!');
+    console.log(`✅ Master admin user created (${adminEmail}). Password: the ADMIN_PASS value in server/.env.`);
+    console.log('   ⚠️  Change it after first login (Profile → Change password).');
 
   } catch (error) {
     console.error('❌ Error seeding master admin:', error.message);

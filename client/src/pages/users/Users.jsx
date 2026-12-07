@@ -22,7 +22,7 @@ const Users = () => {
   const [filterRole, setFilterRole] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
   const [selectedUser, setSelectedUser] = useState(null);
-  const [edit, setEdit] = useState({ role: '', status: '' });
+  const [edit, setEdit] = useState({ role: '', status: '', password: '' });
   const [saving, setSaving] = useState(false);
   const [dialogError, setDialogError] = useState('');
   const [showAdd, setShowAdd] = useState(false);
@@ -64,7 +64,7 @@ const Users = () => {
 
   const openDetails = (u) => {
     setSelectedUser(u);
-    setEdit({ role: u.role, status: u.status });
+    setEdit({ role: u.role, status: u.status, password: '' });
     setDialogError('');
   };
 
@@ -78,12 +78,13 @@ const Users = () => {
       const res = await fetch(API_ENDPOINTS.USERS.UPDATE(selectedUser.id), {
         method: 'PUT',
         headers: getJsonHeaders(),
-        body: JSON.stringify({ role: edit.role, status: edit.status }),
+        body: JSON.stringify({ role: edit.role, status: edit.status, ...(edit.password ? { password: edit.password } : {}) }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Update failed');
       setUsers((prev) => prev.map((u) => (u.id === data.data.id ? data.data : u)));
       setSelectedUser(data.data);
+      setEdit((prev) => ({ ...prev, password: '' }));
     } catch (error) {
       setDialogError(error.message);
     } finally {
@@ -256,6 +257,20 @@ const Users = () => {
                     <span className={`badge ${getStatusColor(selectedUser.status)}`}>{selectedUser.status}</span>
                   )}
                 </div>
+                {canChangeAccess && (
+                  <div className="detail-row">
+                    <span className="detail-label">New password:</span>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      placeholder="Leave empty to keep"
+                      value={edit.password}
+                      onChange={(e) => setEdit({ ...edit, password: e.target.value })}
+                      style={{ border: '1px solid #e5e7eb', borderRadius: 8, padding: '6px 10px', flex: 1 }}
+                    />
+                  </div>
+                )}
                 {!canChangeAccess && (
                   <p style={{ fontSize: 13, color: '#6b7280', marginTop: 8 }}>
                     {isSelf ? 'You can’t change your own role or status.' : 'Only a super admin can change roles and status.'}
@@ -267,7 +282,7 @@ const Users = () => {
                 {canChangeAccess && (
                   <button
                     className="detail-btn"
-                    disabled={saving || (edit.role === selectedUser.role && edit.status === selectedUser.status)}
+                    disabled={saving || (edit.role === selectedUser.role && edit.status === selectedUser.status && !edit.password)}
                     onClick={saveAccess}
                   >
                     {saving ? 'Saving...' : 'Save changes'}

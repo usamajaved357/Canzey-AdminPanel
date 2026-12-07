@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { stopAutomaticSignIn } from '../utils/savedLogin';
 
 const UserContext = createContext();
 
@@ -54,6 +55,8 @@ export const UserProvider = ({ children }) => {
   };
 
   const logout = () => {
+    // Saved passwords still fill the form, but no silent sign-in after logging out.
+    stopAutomaticSignIn();
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     setUser(null);

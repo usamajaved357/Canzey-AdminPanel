@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User, LogOut, Users, Shield, Menu, X, Bell, Search } from 'lucide-react';
 import './Header.css';
+import { getImageUrl } from '../../config/api';
 
 const Header = ({ sidebarOpen, setSidebarOpen, searchTerm, setSearchTerm, user, onLogout }) => {
   const navigate = useNavigate();
@@ -19,7 +20,11 @@ const Header = ({ sidebarOpen, setSidebarOpen, searchTerm, setSearchTerm, user, 
 
   const handleLogout = () => {
     onLogout();
+    navigate('/login');
   };
+
+  const displayName = [user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.email || 'Admin';
+  const roleLabel = { super_admin: 'Super admin', admin: 'Admin', manager: 'Manager', staff: 'Staff' }[user?.role] || user?.role || '';
 
   return (
     <>
@@ -65,19 +70,28 @@ const Header = ({ sidebarOpen, setSidebarOpen, searchTerm, setSearchTerm, user, 
             <div className="user-section">
               <div className="user-info clickable" onClick={handleProfileClick}>
                 <div className="user-avatar">
-                  {user?.avatar ? (
-                    <img src={user.avatar} alt="User Avatar" />
+                  {user?.profile_url ? (
+                    <img src={getImageUrl(user.profile_url)} alt="User Avatar" />
                   ) : (
                     <div className="avatar-placeholder">
-                      {getUserInitials(user?.name)}
+                      {getUserInitials(displayName)}
                     </div>
                   )}
                 </div>
                 <div className="user-details">
-                  <span className="user-name">{user?.name || 'User'}</span>
-                  <span className="user-role">{user?.role || 'Staff'}</span>
+                  <span className="user-name">{displayName}</span>
+                  <span className="user-role">{roleLabel}</span>
                 </div>
               </div>
+              <button
+                type="button"
+                className="header-notification-btn"
+                onClick={handleLogout}
+                title="Log out"
+                aria-label="Log out"
+              >
+                <LogOut size={20} />
+              </button>
             </div>
           </div>
         </div>

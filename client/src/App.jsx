@@ -17,15 +17,20 @@ import Banners from './pages/banners/Banners'
 import Notifications from './pages/notifications/Notifications'
 import Draws from './pages/draws/Draws'
 import Settings from './pages/settings/Settings'
+import { isTokenExpired } from './utils/session'
 
 // Protected Route Component
 const ProtectedRoute = ({ children }) => {
   const token = localStorage.getItem('token');
-  
+
   if (!token) {
     return <Navigate to="/signin" replace />;
   }
-  
+  // A token past its 24h expiry: sign in again (the login page clears it).
+  if (isTokenExpired(token)) {
+    return <Navigate to="/login?session=expired" replace />;
+  }
+
   return children;
 };
 

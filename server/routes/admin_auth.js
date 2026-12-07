@@ -10,10 +10,11 @@ import {
   updateCustomer,
   updateCustomerStatus,
   listAdminUsers,
-  updateAdminUser
+  updateAdminUser,
+  changeOwnPassword
 } from '../controllers/adminController.js';
 import { firebaseCustomerSignUp } from '../controllers/firebaseCustomerController.js';
-import { authenticateToken, requireAdmin } from '../middleware/auth.js';
+import { authenticateToken, requireAdmin, requireAdminUser } from '../middleware/auth.js';
 import customerAvatarUpload from '../middleware/customerAvatarUpload.js';
 
 const router = express.Router();
@@ -48,7 +49,7 @@ router.post('/signin', async (req, res) => {
  * POST /api/admin/signup
  * Register new admin user (admin only)
  */
-router.post('/signup', authenticateToken, async (req, res) => {
+router.post('/signup', authenticateToken, requireAdminUser, async (req, res) => {
   const result = await adminSignUp(req.body, req.user.role);
 
   if (!result.success) {
@@ -65,7 +66,7 @@ router.post('/signup', authenticateToken, async (req, res) => {
  * GET /api/admin/userinfo
  * Get current admin user info
  */
-router.get('/userinfo', authenticateToken, async (req, res) => {
+router.get('/userinfo', authenticateToken, requireAdminUser, async (req, res) => {
   const user = await getAdminByToken(req.user.userId);
 
   if (!user) {
@@ -182,7 +183,7 @@ router.post('/customers', authenticateToken, requireAdmin, async (req, res) => {
  * PUT /api/admin/edit
  * Update admin info
  */
-router.put('/edit', authenticateToken, async (req, res) => {
+router.put('/edit', authenticateToken, requireAdminUser, async (req, res) => {
   const result = await updateAdminInfo(req.user.userId, req.body);
 
   if (!result.success) {
@@ -199,7 +200,7 @@ router.put('/edit', authenticateToken, async (req, res) => {
  * POST /api/admin/logout
  * Logout admin user
  */
-router.post('/logout', authenticateToken, (req, res) => {
+router.post('/logout', authenticateToken, requireAdminUser, (req, res) => {
   res.json({
     success: true,
     message: 'Logged out successfully'
@@ -301,6 +302,24 @@ router.put('/users/:id', authenticateToken, requireAdmin, async (req, res) => {
   } catch (error) {
     console.error('❌ [ADMIN USERS] update:', error.message);
     res.status(500).json({ success: false, message: 'Server error while updating admin user' });
+  }
+});
+
+/**
+ * PUT /api/admin/password
+ * Body: { current_password, new_password }  (min 8 characters)
+ */
+router.put('/password', authenticateToken, requireAdminUser, async (req, res) => {
+  try {
+    const { current_password, new_password } = req.body || {};
+    const result = await changeOwnPassword(req.user.userId, current_password, new_password);
+    if (!result.success) {
+      return res.status(result.status || 400).json({ success: false, message: result.error });
+    }
+    res.json({ success: true, message: 'Password changed' });
+  } catch (error) {
+    console.error('❌ [ADMIN PASSWORD] change:', error.message);
+    res.status(500).json({ success: false, message: 'Server error while changing password' });
   }
 });
 

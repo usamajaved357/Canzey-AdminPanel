@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import pool from '../database/connection.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'canzey_dashboard_secret_key_2024_change_this_in_production';
+import { JWT_SECRET } from '../config/jwt.js';
 
 /**
  * Customer sign in

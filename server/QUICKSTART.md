@@ -29,7 +29,7 @@ DB_USER=root
 DB_PASS=your_password
 DB_NAME=canzey-app-db
 ADMIN_EMAIL=admin@canzey.com
-ADMIN_PASS=Admin@123456
+ADMIN_PASS=choose-a-strong-password
 ```
 
 ### 3. Start Server
@@ -75,7 +75,7 @@ Content-Type: application/json
 
 {
   "email": "admin@canzey.com",
-  "password": "Admin@123456"
+  "password": "<your admin password>"
 }
 ```
 
@@ -138,7 +138,7 @@ Authorization: Bearer <token>
 ## 📋 Default Credentials
 
 **Email:** `admin@canzey.com`  
-**Password:** `Admin@123456`  
+**Password:** the `ADMIN_PASS` value you set in `server/.env`  
 **Role:** `super_admin`
 
 ⚠️ **Change password after first login!**

@@ -13,7 +13,7 @@ const ProfileTabs = ({ activeTab, setActiveTab, userRole }) => {
         Profile
       </button>
       
-      {userRole === 'admin' && (
+      {(userRole === 'admin' || userRole === 'super_admin') && (
         <button 
           className={`profile-tab ${activeTab === 'users' ? 'active' : ''}`}
           onClick={() => setActiveTab('users')}

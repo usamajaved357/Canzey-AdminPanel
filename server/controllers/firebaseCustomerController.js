@@ -4,7 +4,7 @@ import pool from '../database/connection.js';
 import nodemailer from 'nodemailer';
 import { resolveAuthMethod, parseDisplayName, duplicateEmailMessage } from '../utils/authProvider.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'canzey_dashboard_secret_key_2024_change_this_in_production';
+import { JWT_SECRET } from '../config/jwt.js';
 
 // Email transporter setup
 const transporter = nodemailer.createTransport({

@@ -1,19 +1,50 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mail, Lock, AlertCircle, LogIn } from 'lucide-react';
 import { useUser } from '../../context/UserContext';
 import { API_ENDPOINTS } from '../../config/api';
+import { offerToSaveLogin, getSavedLogin } from '../../utils/savedLogin';
 import './Auth.css';
 
 const Login = () => {
   const navigate = useNavigate();
   const { login } = useUser();
   const [formData, setFormData] = useState({
-    email: 'admin@canzey.com',
-    password: 'Admin@123456'
+    email: '',
+    password: ''
   });
-  const [error, setError] = useState('');
+  // Shown when the session guard sent the admin back here (expired login).
+  const [error, setError] = useState(
+    new URLSearchParams(window.location.search).get('session') === 'expired'
+      ? 'Your session has ended. Please sign in again.'
+      : ''
+  );
   const [loading, setLoading] = useState(false);
+
+  // Fill the form from the browser's password manager (Chrome/Edge/Android).
+  // Safari/iCloud and extensions fill through the autocomplete attributes below.
+  const [filledFromManager, setFilledFromManager] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    getSavedLogin().then((saved) => {
+      if (!saved || cancelled) return;
+      setFormData((current) =>
+        current.email || current.password ? current : { email: saved.email, password: saved.password }
+      );
+      setFilledFromManager(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Arriving here because the session ended: drop the stale login.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('session') === 'expired') {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+    }
+  }, []);
 
   const handleChange = (e) => {
     setFormData({
@@ -47,6 +78,10 @@ const Login = () => {
 
       // Login with actual user data and token
       login(data.user, data.token);
+
+      // Let the browser offer "Save password?" (Google Password Manager etc.)
+      const fullName = [data.user?.first_name, data.user?.last_name].filter(Boolean).join(' ');
+      await offerToSaveLogin({ email: formData.email, password: formData.password, name: fullName });
       
       // Redirect to dashboard
       navigate('/dashboard');
@@ -68,7 +103,7 @@ const Login = () => {
         </div>
 
         {/* Login Form */}
-        <form onSubmit={handleSubmit} className="auth-form">
+        <form onSubmit={handleSubmit} className="auth-form" autoComplete="on" method="post" action="#">
           {error && (
             <div className="error-message">
               <AlertCircle size={18} />
@@ -85,7 +120,11 @@ const Login = () => {
                 type="email"
                 id="email"
                 name="email"
-                placeholder="admin@canzey.com"
+                autoComplete="username"
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="you@example.com"
                 value={formData.email}
                 onChange={handleChange}
                 required
@@ -102,6 +141,7 @@ const Login = () => {
                 type="password"
                 id="password"
                 name="password"
+                autoComplete="current-password"
                 placeholder="Enter your password"
                 value={formData.password}
                 onChange={handleChange}
@@ -109,6 +149,12 @@ const Login = () => {
               />
             </div>
           </div>
+
+          <p className="auth-password-hint" style={{ fontSize: 12, color: '#6b7280', margin: '-4px 0 12px' }}>
+            {filledFromManager
+              ? 'Filled from your saved password.'
+              : 'Tip: let Google Password Manager or the Passwords app save this login, and it fills in automatically next time.'}
+          </p>
 
           {/* Remember Me */}
           <div className="form-options">
