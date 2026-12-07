@@ -7,6 +7,10 @@
 .layout-main-content.sidebar-collapsed { margin-left: 0; }
 .layout-sheet { min-height: calc(100vh - 20px); display: flex; flex-direction: column; background: var(--cz-surface); border: 1px solid var(--cz-line); border-radius: 18px; }
 .layout-content { flex: 1; min-width: 0; }
+@media (min-width: 1025px) and (min-height: 600px) {
+  .layout-sheet.is-fill { height: calc(100vh - 20px); min-height: 0; overflow: hidden; }
+  .layout-sheet.is-fill .layout-content { display: flex; flex-direction: column; min-height: 0; }
+}
 
 @media (max-width: 1024px) {
   .layout-main-content.sidebar-expanded, .layout-main-content.sidebar-collapsed { margin-left: 0; padding: 0; }

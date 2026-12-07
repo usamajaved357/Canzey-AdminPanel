@@ -5,8 +5,11 @@ import Sidebar from '../sidebar/Sidebar';
 import { useUser } from '../../context/UserContext';
 import './Layout.css';
 
-/** App frame: light sidebar on the cream canvas, each page on one white sheet. */
-const Layout = ({ children }) => {
+/**
+ * App frame: light sidebar on the cream canvas, each page on one white sheet.
+ * fill: on desktop the sheet is exactly one screen tall, so a page can scroll a section inside it.
+ */
+const Layout = ({ children, fill = false }) => {
   const { user, logout } = useUser();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 1024);
@@ -32,7 +35,7 @@ const Layout = ({ children }) => {
       />
       <Sidebar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} user={user} onLogout={handleLogout} />
       <div className={`layout-main-content ${sidebarOpen ? 'sidebar-expanded' : 'sidebar-collapsed'}`}>
-        <div className="layout-sheet">
+        <div className={`layout-sheet${fill ? ' is-fill' : ''}`}>
           <Header sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} user={user} />
           <main className="layout-content">{children}</main>
         </div>
