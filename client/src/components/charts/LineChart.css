@@ -1,0 +1,12 @@
+.lc { position: relative; width: 100%; min-width: 0; user-select: none; }
+.lc-svg { display: block; overflow: visible; cursor: crosshair; }
+.lc-grid { stroke: #ede4e0; stroke-width: 1; stroke-dasharray: 2 4; }
+.lc-base { stroke: #e8e0dd; stroke-width: 1; }
+.lc-ylabel, .lc-xlabel { fill: var(--cz-faint, #8a817d); font-size: 11.5px; font-family: var(--cz-font); font-variant-numeric: tabular-nums; }
+.lc-cursor { stroke: #d6cec9; stroke-width: 1; }
+.lc-tip { position: absolute; z-index: 2; min-width: 168px; padding: 10px 12px; border: 1px solid var(--cz-line, #e8e0dd); border-radius: 12px; background: #fff; box-shadow: 0 10px 30px rgba(25, 25, 25, 0.1); pointer-events: none; font-size: 13px; }
+.lc-tip.is-flipped { transform: translateX(-100%); }
+.lc-tip-date { color: var(--cz-muted, #6f6764); margin-bottom: 6px; }
+.lc-tip-row { display: flex; align-items: center; gap: 8px; color: var(--cz-ink-2, #4a4340); }
+.lc-tip-row strong { margin-left: auto; padding-left: 16px; color: var(--cz-ink, #191919); font-variant-numeric: tabular-nums; }
+.lc-tip-key { width: 14px; height: 3px; border-radius: 2px; flex: none; }

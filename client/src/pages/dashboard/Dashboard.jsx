@@ -1,28 +1,50 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Wallet, ShoppingBag, Users, Clock, Ticket, Truck, Trophy, Shirt, ChevronRight, Plus } from 'lucide-react';
+import {
+  Wallet, ShoppingBag, Users, Ticket, Trophy, Truck, Shirt, Activity, Flag, ChevronRight, Plus,
+  Clock, Heart, ChevronLeft, CalendarClock,
+} from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import StatusBadge from '../../components/ui/StatusBadge';
+import LineChart from '../../components/charts/LineChart';
 import { useUser } from '../../context/UserContext';
-import { API_BASE_URL } from '../../config/api';
+import { API_BASE_URL, getImageUrl } from '../../config/api';
 import { IRAQ_TZ } from '../../utils/time';
 import { formatIQD } from '../../utils/money';
 import './Dashboard.css';
-
-const METRICS = [
-  { key: 'orders', label: 'Orders' },
-  { key: 'revenue', label: 'Revenue' },
-  { key: 'tickets', label: 'Tickets' },
-];
 
 const compactIQD = (v) => {
   const n = Number(v) || 0;
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0)}M`;
   if (n >= 1000) return `${Math.round(n / 1000)}k`;
-  return String(n);
+  return String(Math.round(n));
 };
 
-const dayLabel = (iso, opts) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', ...opts });
+const METRICS = [
+  { key: 'orders', label: 'Orders', noun: (n) => `order${n === 1 ? '' : 's'} in 30 days`, format: (v) => String(Math.round(v)) },
+  { key: 'revenue', label: 'Revenue', noun: () => 'paid in 30 days', format: (v, axis) => (axis ? compactIQD(v) : formatIQD(v)), big: (v) => formatIQD(v) },
+  { key: 'tickets', label: 'Tickets', noun: (n) => `ticket${n === 1 ? '' : 's'} issued in 30 days`, format: (v) => String(Math.round(v)) },
+  { key: 'customers', label: 'Customers', noun: (n) => `new customer${n === 1 ? '' : 's'} in 30 days`, format: (v) => String(Math.round(v)) },
+];
+
+const change = (now, before) => {
+  if (!before && !now) return { text: 'Same as the 30 days before', tone: '' };
+  if (!before) return { text: 'New this month', tone: 'is-up' };
+  const pct = Math.round(((now - before) / before) * 100);
+  if (pct === 0) return { text: 'Same as the 30 days before', tone: '' };
+  return { text: `${pct > 0 ? 'Up' : 'Down'} ${Math.abs(pct)}% on the 30 days before`, tone: pct > 0 ? 'is-up' : 'is-down' };
+};
+
+const ago = (iso) => {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs} h ago`;
+  return `${Math.round(hrs / 24)} d ago`;
+};
+
+const initials = (name) => (name || '?').split(' ').filter(Boolean).map(w => w[0]).join('').toUpperCase().slice(0, 2);
+const AVATAR_TONES = ['rose', 'amber', 'blue', 'green', 'gold'];
 
 const greeting = () => {
   const hour = Number(new Date().toLocaleString('en-GB', { timeZone: IRAQ_TZ, hour: '2-digit', hour12: false }));
@@ -38,6 +60,7 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [metric, setMetric] = useState('orders');
+  const [prizeIdx, setPrizeIdx] = useState(0);
 
   useEffect(() => {
     (async () => {
@@ -58,205 +81,227 @@ const Dashboard = () => {
 
   const stats = data?.stats || {};
   const daily = data?.daily || [];
+  const prev = data?.previous || {};
+  const health = data?.health || {};
+  const needs = data?.needs || {};
   const recent = data?.recentOrders || [];
   const prizes = data?.livePrizes || [];
-  const needs = data?.needs || {};
 
-  const series = daily.map(d => Number(d[metric]) || 0);
-  const total = series.reduce((a, b) => a + b, 0);
-  const max = Math.max(...series, 0);
-  const top = max <= 0 ? 4 : Math.ceil(max / 4) * 4;
-  const fmt = (v) => (metric === 'revenue' ? compactIQD(v) : String(Math.round(v)));
-  const pts = series.map((v, i) => [
-    series.length > 1 ? (i / (series.length - 1)) * 1000 : 0,
-    220 - (v / top) * 210,
-  ]);
-  const linePath = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
-  const areaPath = pts.length ? `${linePath} L1000 220 L0 220 Z` : '';
-  const last = pts[pts.length - 1];
-  const lastPct = last ? (last[1] / 220) * 100 : 100;
-  const summary = metric === 'orders'
-    ? `${total} order${total === 1 ? '' : 's'} in 14 days`
-    : metric === 'revenue' ? `${formatIQD(total)} paid in 14 days` : `${total} ticket${total === 1 ? '' : 's'} issued in 14 days`;
-
-  const ordersLast14 = daily.reduce((s, d) => s + d.orders, 0);
-  const revenueLast14 = daily.reduce((s, d) => s + d.revenue, 0);
-  const firstName = user?.first_name || 'there';
-  const today = new Date().toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, weekday: 'long', day: 'numeric', month: 'long' });
+  const sum = (k) => daily.reduce((s, d) => s + (Number(d[k]) || 0), 0);
+  const totals = { orders: sum('orders'), revenue: sum('revenue'), tickets: sum('tickets'), customers: sum('customers') };
+  const m = METRICS.find(x => x.key === metric);
+  const chartData = daily.map(d => ({ date: d.date, value: Number(d[metric]) || 0 }));
 
   const needItems = [];
   if (needs.toShip) needItems.push({ icon: Truck, tone: 'blue', title: `${needs.toShip} order${needs.toShip === 1 ? '' : 's'} to ship`, sub: 'Book them with ZMC Cargo', to: '/orders' });
   (needs.readyToDraw || []).forEach(p => needItems.push({
     icon: Trophy, tone: 'rose', title: `${p.title} is sold out`,
-    sub: p.draw_date ? `Ready to draw · ${new Date(p.draw_date).toLocaleString('en-GB', { timeZone: IRAQ_TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Ready to draw a winner',
+    sub: p.draw_date ? `Draw on ${new Date(p.draw_date).toLocaleString('en-GB', { timeZone: IRAQ_TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Ready to draw a winner',
     to: '/draws',
   }));
   if (needs.unpaid) needItems.push({ icon: Wallet, tone: 'amber', title: `${needs.unpaid} payment${needs.unpaid === 1 ? '' : 's'} pending`, sub: 'Cash on delivery, not confirmed yet', to: '/orders' });
-  (needs.lowStock || []).forEach(p => needItems.push({ icon: Shirt, tone: 'grey', title: p.name, sub: p.stock > 0 ? `${p.stock} left in stock` : 'Out of stock', to: '/products' }));
+  (needs.lowStock || []).forEach(p => needItems.push({ icon: Shirt, tone: 'red', title: p.name, sub: p.stock > 0 ? `Only ${p.stock} left in stock` : 'Out of stock', to: '/products' }));
 
-  const headline = needItems.length
-    ? `${needItems.length} thing${needItems.length === 1 ? '' : 's'} need you today.`
-    : 'Nothing needs you right now.';
+  const firstName = user?.first_name || 'there';
+  const today = new Date().toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, weekday: 'long', day: 'numeric', month: 'long' });
+  const revChange = change(totals.revenue, prev.revenue);
+  const custChange = change(totals.customers, prev.customers);
+
+  const strip = [
+    { icon: Wallet, label: 'Paid revenue, 30 days', value: formatIQD(totals.revenue), meta: revChange.text, tone: revChange.tone },
+    { icon: ShoppingBag, label: 'Orders, 30 days', value: totals.orders, meta: `${stats.activeOrders ?? 0} need action` },
+    { icon: Ticket, label: 'Tickets, 30 days', value: totals.tickets, meta: `${stats.donationTickets ?? 0} from donated shirts` },
+    { icon: Users, label: 'New customers, 30 days', value: totals.customers, meta: custChange.text, tone: custChange.tone },
+    { icon: Trophy, label: 'Prizes selling', value: health.prizesSelling ?? 0, meta: `${health.prizesReady ?? 0} ready to draw` },
+  ];
+
 
   return (
     <Layout>
-      <div className="cz-page dash">
-        {error && <div className="cz-alert tone-red" style={{ marginBottom: 18 }}>{error}</div>}
+      <div className="cz-page ov">
+        {error && <div className="cz-alert tone-red">{error}</div>}
 
-        <section className="dash-hero">
-          <div className="dash-hero-top">
+        <section className="ov-hero">
+          <div className="ov-hero-top">
             <div>
-              <div className="dash-hero-date">{today} · Iraq time</div>
-              <h1 className="dash-hero-title">{greeting()}, {firstName}</h1>
-              <p className="cz-muted">{loading ? 'Reading the business…' : headline}</p>
+              <div className="ov-date">{today}</div>
+              <h1 className="ov-title">{greeting()}, {firstName}</h1>
+              <p className="ov-lede">
+                {loading ? 'Reading the business…' : needItems.length
+                  ? <><strong>{needItems.length} thing{needItems.length === 1 ? '' : 's'} need{needItems.length === 1 ? 's' : ''} you today.</strong> The rest is running as it should.</>
+                  : <><strong>Nothing needs you today.</strong> Everything is running as it should.</>}
+              </p>
             </div>
-            <div className="cz-head-actions">
-              <Link to="/orders" className="cz-btn cz-btn-secondary"><ShoppingBag /> All orders</Link>
-              <Link to="/campaigns" className="cz-btn cz-btn-primary"><Plus /> New prize</Link>
-            </div>
+            <Link to="/campaigns" className="ov-cta"><span><Plus size={14} /></span> New prize</Link>
           </div>
-          <div className="dash-strip">
-            {[
-              { icon: Wallet, label: 'Paid revenue', value: formatIQD(stats.totalRevenue), meta: `${formatIQD(revenueLast14)} in 14 days`, good: true },
-              { icon: ShoppingBag, label: 'Orders', value: stats.totalOrders ?? 0, meta: `${ordersLast14} in 14 days` },
-              { icon: Clock, label: 'Need action', value: stats.activeOrders ?? 0, meta: 'Pending or processing', warn: true },
-              { icon: Ticket, label: 'Tickets issued', value: stats.ticketsIssued ?? 0, meta: `${stats.donationTickets ?? 0} from donated shirts` },
-              { icon: Users, label: 'Customers', value: stats.totalCustomers ?? 0, meta: 'With an app account' },
-            ].map(s => (
-              <div className="dash-strip-item" key={s.label}>
-                <span className="dash-tile"><s.icon size={17} /></span>
-                <div>
-                  <div className="dash-strip-label">{s.label}</div>
-                  <div className="dash-strip-value">{loading ? '—' : s.value}</div>
-                  <div className={`dash-strip-meta${s.good ? ' is-good' : ''}${s.warn ? ' is-warn' : ''}`}>{s.meta}</div>
+          <div className="ov-strip">
+            {strip.map(s => (
+              <div className="ov-strip-item" key={s.label}>
+                <span className="ov-tile"><s.icon size={16} /></span>
+                <div className="ov-strip-text">
+                  <div className="ov-strip-label">{s.label}</div>
+                  <div className="ov-strip-value">{loading ? '—' : s.value}</div>
+                  <div className={`ov-strip-meta ${s.tone || ''}`}>{s.meta}</div>
                 </div>
               </div>
             ))}
           </div>
         </section>
 
-        <div className="dash-row">
-          <section className="cz-card dash-chart-card">
-            <div className="dash-card-head">
-              <div>
-                <h2 className="cz-card-title">The last 14 days</h2>
-                <p className="cz-muted dash-card-sub">{summary}</p>
+        <div className="ov-row">
+          <section className="ov-card">
+            <div className="ov-card-head">
+              <span className="ov-tile"><Activity size={16} /></span>
+              <div className="ov-card-titles">
+                <h2>The last 30 days</h2>
+                <p>Every order, day by day</p>
               </div>
-              <div className="cz-tabs" role="tablist" aria-label="Chart metric">
-                {METRICS.map(m => (
-                  <button key={m.key} role="tab" aria-selected={metric === m.key} className={`cz-tab${metric === m.key ? ' is-active' : ''}`} onClick={() => setMetric(m.key)}>
-                    {m.label}
+              <div className="ov-seg" role="tablist" aria-label="Chart metric">
+                {METRICS.map(x => (
+                  <button key={x.key} role="tab" aria-selected={metric === x.key} className={metric === x.key ? 'is-active' : ''} onClick={() => setMetric(x.key)}>
+                    {x.label}
                   </button>
                 ))}
               </div>
             </div>
-            <div className="dash-chart">
-              <div className="dash-yaxis">
-                {[top, top * 0.75, top * 0.5, top * 0.25, 0].map((v, i) => <span key={i}>{fmt(v)}</span>)}
-              </div>
-              <div className="dash-plot-wrap">
-                <div className="dash-plot" role="img" aria-label={summary}>
-                  <svg viewBox="0 0 1000 220" preserveAspectRatio="none" aria-hidden="true">
-                    <path d="M0 0H1000M0 55H1000M0 110H1000M0 165H1000M0 220H1000" className="dash-grid" vectorEffect="non-scaling-stroke" />
-                    {areaPath && <path d={areaPath} className="dash-area" />}
-                    {linePath && <path d={linePath} className="dash-line" vectorEffect="non-scaling-stroke" />}
-                  </svg>
-                  {last && (
-                    <>
-                      <span className="dash-dot" style={{ top: `calc(${lastPct}% - 6px)` }} />
-                      <span className="dash-dot-label" style={{ top: `calc(${lastPct}% - 34px)` }}>Today {fmt(series[series.length - 1])}</span>
-                    </>
-                  )}
-                </div>
-                <div className="dash-xaxis">
-                  {daily.map((d, i) => (
-                    <span key={d.date}>{i === daily.length - 1 ? 'Today' : (i % 2 === 1 ? dayLabel(d.date, { day: 'numeric' }) : '')}</span>
-                  ))}
-                </div>
-              </div>
+            <div className="ov-big">
+              <strong>{m.big ? m.big(totals[metric]) : totals[metric]}</strong>
+              <span>{m.noun(totals[metric])}</span>
+            </div>
+            <div className="ov-chart">
+              {chartData.length > 0 && (
+                <LineChart data={chartData} color="#D97A70" seriesLabel={m.label} format={m.format} />
+              )}
             </div>
           </section>
 
-          <section className="cz-card dash-needs">
-            <div className="dash-card-head">
-              <div>
-                <h2 className="cz-card-title">Needs you</h2>
-                <p className="cz-muted dash-card-sub">Shipping, draws, payments and stock</p>
+          {(() => {
+            const count = prizes.length;
+            const p = count ? prizes[((prizeIdx % count) + count) % count] : null;
+            const pct = p && p.allocated ? Math.min(100, Math.round((p.sold / p.allocated) * 100)) : 0;
+            const R = 34; const C = 2 * Math.PI * R;
+            const img = p ? (p.prize_image || p.product_image) : null;
+            return (
+              <section className="ov-card ov-spot">
+                {!p ? (
+                  <div className="ov-spot-empty">
+                    <span className="ov-spot-empty-icon"><Trophy size={22} /></span>
+                    <strong>No prize is selling right now</strong>
+                    <span>Link a T-shirt to an active prize and it shows up here.</span>
+                    <Link to="/campaigns" className="cz-btn cz-btn-primary cz-btn-sm">Open prizes</Link>
+                  </div>
+                ) : (
+                  <>
+                    <div className="ov-spot-media">
+                      {img ? <img src={getImageUrl(img)} alt="" /> : <span className="ov-spot-noimg"><Trophy size={36} /></span>}
+                      <span className="ov-spot-tag"><span className="ov-live-dot" /> Selling now</span>
+                      {count > 1 && (
+                        <span className="ov-spot-nav">
+                          <button type="button" aria-label="Previous prize" onClick={() => setPrizeIdx(i => i - 1)}><ChevronLeft size={15} /></button>
+                          <span>{(((prizeIdx % count) + count) % count) + 1} / {count}</span>
+                          <button type="button" aria-label="Next prize" onClick={() => setPrizeIdx(i => i + 1)}><ChevronRight size={15} /></button>
+                        </span>
+                      )}
+                    </div>
+                    <div className="ov-spot-body">
+                      <div className="ov-spot-title">
+                        <span className="ov-spot-kicker">Prize</span>
+                        <strong>{p.title}</strong>
+                        <span className="ov-spot-shirt"><Shirt size={13} /> {p.product_name}</span>
+                      </div>
+                      <div className="ov-spot-stats">
+                        <svg viewBox="0 0 84 84" className="ov-ring" role="img" aria-label={`${pct}% of shirts sold`}>
+                          <circle cx="42" cy="42" r={R} className="ov-ring-bg" />
+                          <circle cx="42" cy="42" r={R} className="ov-ring-fg" strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)} />
+                          <text x="42" y="40" textAnchor="middle" className="ov-ring-pct">{pct}%</text>
+                          <text x="42" y="55" textAnchor="middle" className="ov-ring-sub">sold</text>
+                        </svg>
+                        <dl className="ov-spot-facts">
+                          <div><dt>Shirts sold</dt><dd>{p.sold} of {p.allocated}</dd></div>
+                          <div><dt>Left</dt><dd>{p.remaining > 0 ? `${p.remaining} shirts` : 'Sold out'}</dd></div>
+                          <div><dt><CalendarClock size={12} /> Draw</dt><dd>{p.draw_date ? new Date(p.draw_date).toLocaleString('en-GB', { timeZone: IRAQ_TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'After sell-out'}</dd></div>
+                        </dl>
+                      </div>
+                      <Link to="/campaigns" className="ov-spot-btn">Open prize <ChevronRight size={14} /></Link>
+                    </div>
+                  </>
+                )}
+              </section>
+            );
+          })()}
+        </div>
+
+        <div className="ov-row">
+          <section className="ov-card ov-feed-card">
+            <div className="ov-card-head">
+              <span className="ov-tile"><ShoppingBag size={16} /></span>
+              <div className="ov-card-titles">
+                <h2>Latest orders</h2>
+                <p>The newest orders from the app</p>
+              </div>
+              <Link to="/orders" className="ov-link">All orders <ChevronRight size={14} /></Link>
+            </div>
+            {recent.length === 0 ? (
+              <div className="ov-clear">{loading ? 'Loading…' : 'No orders yet. Orders placed in the app appear here.'}</div>
+            ) : (
+              <ul className="ov-feed">
+                {recent.map((o, i) => (
+                  <li key={o.id}>
+                    <button type="button" className="ov-feed-row" onClick={() => navigate(`/orders/${o.id}`)}>
+                      <span className={`ov-avatar tone-${AVATAR_TONES[i % AVATAR_TONES.length]}`}>{initials(o.customer_name)}</span>
+                      <span className="ov-feed-main">
+                        <span className="ov-feed-top">
+                          <strong>{o.customer_name || 'Customer'}</strong>
+                          <span className="ov-feed-id">#{o.id}</span>
+                        </span>
+                        <span className="ov-feed-item">
+                          {o.first_image
+                            ? <img src={getImageUrl(o.first_image)} alt="" />
+                            : <span className="ov-feed-noimg"><Shirt size={12} /></span>}
+                          <span className="ov-feed-item-text">
+                            {o.first_item || 'Order'}
+                            {Number(o.units) > 1 ? ` · ${o.units} shirts` : ''}
+                          </span>
+                          {Number(o.donated) > 0 && <span className="ov-feed-donated"><Heart size={11} /> {o.donated} donated</span>}
+                        </span>
+                      </span>
+                      <span className="ov-feed-side">
+                        <strong>{formatIQD(o.total_amount)}</strong>
+                        <span className="ov-feed-meta"><StatusBadge status={o.order_status} /> <span>{ago(o.created_at)}</span></span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="ov-card">
+            <div className="ov-card-head">
+              <span className="ov-tile"><Flag size={16} /></span>
+              <div className="ov-card-titles">
+                <h2>Needs you</h2>
+                <p>Shipping, draws, payments and stock</p>
               </div>
             </div>
-            <div className="dash-needs-list">
-              {needItems.length === 0 && !loading && (
-                <div className="cz-empty"><Clock /><span className="cz-empty-title">All clear</span>Nothing to ship, draw or chase.</div>
+            <div className="ov-needs">
+              {!loading && needItems.length === 0 && (
+                <div className="ov-clear"><Clock size={18} /> All clear. Nothing to ship, draw or chase.</div>
               )}
               {needItems.map((n, i) => (
-                <Link to={n.to} key={i} className="dash-need">
-                  <span className={`dash-need-tile tone-${n.tone}`}><n.icon size={16} /></span>
-                  <span className="dash-need-text"><strong>{n.title}</strong><span>{n.sub}</span></span>
-                  <ChevronRight size={16} className="dash-need-arrow" />
+                <Link to={n.to} key={i} className="ov-need">
+                  <span className={`ov-need-tile tone-${n.tone}`}><n.icon size={15} /></span>
+                  <span className="ov-need-text">
+                    <strong>{n.title}</strong>
+                    <span className={`ov-need-sub ov-dot-${n.tone}`}>{n.sub}</span>
+                  </span>
+                  <ChevronRight size={16} className="ov-need-arrow" />
                 </Link>
               ))}
             </div>
           </section>
         </div>
 
-        <div className="dash-row">
-          <section className="cz-card">
-            <div className="dash-card-head">
-              <h2 className="cz-card-title">Latest orders</h2>
-              <Link to="/orders" className="cz-link">View all</Link>
-            </div>
-            {loading ? (
-              <div className="cz-loading"><span className="cz-spinner" /> Loading</div>
-            ) : recent.length === 0 ? (
-              <div className="cz-empty"><ShoppingBag /><span className="cz-empty-title">No orders yet</span>Orders placed in the app appear here.</div>
-            ) : (
-              <div className="cz-table-wrap">
-                <table className="cz-table">
-                  <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th className="num">Total</th></tr></thead>
-                  <tbody>
-                    {recent.map(order => (
-                      <tr key={order.id} className="is-clickable" onClick={() => navigate(`/orders/${order.id}`)}>
-                        <td>
-                          <div className="cz-cell-main">#{order.id}</div>
-                          <div className="cz-cell-sub">{new Date(order.created_at).toLocaleString('en-GB', { timeZone: IRAQ_TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
-                        </td>
-                        <td>{order.customer_name || '—'}</td>
-                        <td><StatusBadge status={order.order_status} /></td>
-                        <td className="num cz-cell-main">{formatIQD(order.total_amount)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-
-          <section className="cz-card">
-            <div className="dash-card-head">
-              <h2 className="cz-card-title">Prizes selling now</h2>
-              <Link to="/campaigns" className="cz-link">All prizes</Link>
-            </div>
-            {prizes.length === 0 ? (
-              <div className="cz-empty"><Trophy /><span className="cz-empty-title">No live prizes</span>Link a T-shirt to an active prize to start selling.</div>
-            ) : (
-              <div className="dash-prizes">
-                {prizes.map(p => {
-                  const pct = p.allocated ? Math.min(100, Math.round((p.sold / p.allocated) * 100)) : 0;
-                  return (
-                    <div className="dash-prize" key={p.campaign_id}>
-                      <span className="dash-prize-tile"><Trophy size={20} /></span>
-                      <div className="dash-prize-body">
-                        <div className="dash-prize-top"><strong>{p.title}</strong><span className="cz-num cz-muted">{p.sold} / {p.allocated}</span></div>
-                        <div className={`cz-progress${pct >= 100 ? '' : ' is-rose'}`}><span style={{ width: `${pct}%` }} /></div>
-                        <div className="cz-cell-sub">{p.product_name} · {p.remaining > 0 ? `${p.remaining} shirts left` : 'Sold out, ready to draw'}</div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </div>
       </div>
     </Layout>
   );
