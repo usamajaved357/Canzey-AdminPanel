@@ -1,4 +1,6 @@
 import pool from '../database/connection.js';
+import { scrubFinishedOrderOfDeletedCustomer } from './accountDeletionController.js';
+import { isDeletedCustomer, DELETED_ACCOUNT_RESPONSE } from '../middleware/auth.js';
 import { validateProductPurchase } from '../utils/prizeAvailability.js';
 import { splitOrderLine } from '../utils/donation.js';
 import { isDonateEnabled } from './settingsController.js';
@@ -157,6 +159,11 @@ export async function createOrder(req, res) {
         success: false,
         message: 'Customer ID and items are required'
       });
+    }
+
+    if (customerCaller && await isDeletedCustomer(customer_id)) {
+      await connection.rollback();
+      return res.status(401).json(DELETED_ACCOUNT_RESPONSE);
     }
 
     // Validate order_status if provided
@@ -834,6 +841,8 @@ export async function updateOrderStatus(req, res) {
         message: 'Order not found'
       });
     }
+
+    await scrubFinishedOrderOfDeletedCustomer(orderId, status);
 
     res.json({
       success: true,

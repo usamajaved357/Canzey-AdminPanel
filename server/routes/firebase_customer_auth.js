@@ -4,6 +4,7 @@ import { updateCustomerInfo } from '../controllers/customerController.js';
 import { authenticateToken, requireCustomer } from '../middleware/auth.js';
 import pool from '../database/connection.js';
 import customerAvatarUpload from '../middleware/customerAvatarUpload.js';
+import { deleteCustomerAccount } from '../controllers/accountDeletionController.js';
 import { getCustomerTickets, getCustomerCreditBalance, getCustomerCreditHistory } from '../controllers/ticketController.js';
 import {
   getMyNotifications,
@@ -356,6 +357,21 @@ router.get('/notifications', authenticateToken, requireCustomer, getMyNotificati
 router.get('/notifications/unread-count', authenticateToken, requireCustomer, getUnreadCount);
 router.put('/notifications/read-all', authenticateToken, requireCustomer, markAllNotificationsRead);
 router.put('/notifications/:id/read', authenticateToken, requireCustomer, markNotificationRead);
+
+/**
+ * DELETE /api/firebase/customer/account
+ * The caller deletes their own account (store rules). No body. What is removed
+ * and kept: controllers/accountDeletionController.js.
+ */
+router.delete('/account', authenticateToken, requireCustomer, async (req, res) => {
+  try {
+    const result = await deleteCustomerAccount(req.user.userId);
+    res.json({ success: true, message: 'Account deleted', cancelled_tickets: result.cancelled_tickets || 0 });
+  } catch (error) {
+    console.error('❌ [DELETE ACCOUNT] Error:', error.message);
+    res.status(500).json({ success: false, message: 'Server error while deleting the account' });
+  }
+});
 
 router.put('/fcm-token', authenticateToken, requireCustomer, async (req, res) => {
   try {

@@ -108,6 +108,8 @@ export async function getPrizeTicketPool(req, res) {
       LEFT JOIN customers cust ON ct.customer_id = cust.id
       LEFT JOIN orders o ON ct.order_id = o.id
       WHERE ct.campaign_id = ?
+        AND (ct.status <> 'expired'
+             OR EXISTS (SELECT 1 FROM campaign_tickets w WHERE w.campaign_id = ct.campaign_id AND w.is_winner = 1))
       ORDER BY ct.created_at ASC
     `, [campaignId]);
 

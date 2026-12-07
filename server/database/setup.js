@@ -565,6 +565,8 @@ export async function setupDatabase() {
     // Donate-a-T-shirt: how many units of each line were donated (not shipped, no stock deduction)
     await ensureColumn(connection, 'order_items', 'donated_quantity', 'INT NOT NULL DEFAULT 0');
     await ensureTicketSource(connection);
+    // Account deletion: the row stays (tickets/orders point at it), personal data is cleared.
+    await ensureColumn(connection, 'customers', 'deleted_at', 'TIMESTAMP NULL DEFAULT NULL');
 
     // Tickets of a drawn campaign that didn't win are 'expired'. Idempotent; it also
     // fixes campaigns drawn before the winner endpoint started doing this (2026-12-07).

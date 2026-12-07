@@ -22,6 +22,16 @@ import { isTokenExpired } from './utils/session'
 import { canOpenPath } from './utils/roles'
 import NoAccess from './pages/notfound/NoAccess'
 
+// Public legal pages are static files in public/<slug>/index.html. If the web
+// server hands /<slug> to the admin app instead, load the static file.
+const LEGAL_PAGES = ['privacy-policy', 'terms', 'delete-account']
+const StaticPage = ({ slug }) => {
+  React.useEffect(() => {
+    window.location.replace(`/${slug}/index.html`)
+  }, [slug])
+  return null
+}
+
 // Protected Route Component
 const ProtectedRoute = ({ children }) => {
   const token = localStorage.getItem('token');
@@ -58,6 +68,9 @@ function App() {
             <Route path="/signin" element={<Login />} />
             {/* No public sign-up: admins are added from Admin Users */}
             <Route path="/signup" element={<Navigate to="/login" replace />} />
+            {LEGAL_PAGES.map((slug) => (
+              <Route key={slug} path={`/${slug}`} element={<StaticPage slug={slug} />} />
+            ))}
             
             {/* Protected Routes */}
             <Route path="/dashboard" element={

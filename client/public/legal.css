@@ -1,0 +1,53 @@
+/* Public legal pages (privacy-policy, terms, delete-account). Canzey colours. */
+:root {
+  --coral: #d97a70;
+  --coral-light: #ea948a;
+  --ink: #191919;
+  --ink-2: #4a4340;
+  --muted: #6f6764;
+  --line: #e8e0dd;
+  --bg: #faf6f4;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.65 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+}
+a { color: #b9584e; }
+.bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px;
+  max-width: 760px; margin: 0 auto; padding: 20px 20px 0;
+}
+.brand {
+  color: var(--ink); font-weight: 800; font-size: 20px; letter-spacing: -.02em; text-decoration: none;
+}
+.brand::before {
+  content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%;
+  background: linear-gradient(180deg, var(--coral-light), var(--coral)); vertical-align: 2px;
+}
+nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; background: #fff; border-radius: 999px; box-shadow: 0 0 0 1px var(--line); }
+nav a {
+  padding: 4px 12px; border-radius: 999px; color: var(--muted); font-size: 13.5px; font-weight: 500; text-decoration: none;
+}
+nav a[aria-current="page"] { background: linear-gradient(180deg, var(--coral-light), var(--coral)); color: #fff; font-weight: 600; }
+main {
+  max-width: 760px; margin: 18px auto 0; padding: 32px clamp(20px, 5vw, 48px) 36px;
+  background: #fff; border-radius: 20px; box-shadow: 0 0 0 1px var(--line), 0 10px 30px rgba(25, 25, 25, .05);
+}
+h1 { margin: 0; font-size: clamp(26px, 5vw, 34px); line-height: 1.2; letter-spacing: -.02em; }
+.updated { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+.intro { margin: 20px 0 6px; color: var(--ink-2); font-size: 17px; }
+section { padding-top: 22px; }
+h2 { margin: 0 0 6px; font-size: 18px; letter-spacing: -.01em; }
+p { margin: 0 0 10px; color: var(--ink-2); }
+ul { margin: 0 0 10px; padding-left: 22px; color: var(--ink-2); }
+li { margin: 4px 0; }
+li::marker { color: var(--coral); }
+footer { max-width: 760px; margin: 0 auto; padding: 20px 20px 40px; color: var(--muted); font-size: 14px; text-align: center; }
+@media (max-width: 520px) {
+  body { font-size: 15.5px; }
+  main { border-radius: 0; box-shadow: 0 1px 0 var(--line), 0 -1px 0 var(--line); }
+}
