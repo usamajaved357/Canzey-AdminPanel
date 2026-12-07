@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, Lock, AlertCircle, LogIn } from 'lucide-react';
+import { Mail, Lock, AlertCircle, LogIn, Eye, EyeOff } from 'lucide-react';
 import { useUser } from '../../context/UserContext';
 import { API_ENDPOINTS } from '../../config/api';
 import { offerToSaveLogin, getSavedLogin } from '../../utils/savedLogin';
@@ -20,6 +20,7 @@ const Login = () => {
       : ''
   );
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   // Fill the form from the browser's password manager (Chrome/Edge/Android).
   // Safari/iCloud and extensions fill through the autocomplete attributes below.
@@ -138,15 +139,26 @@ const Login = () => {
             <div className="input-wrapper">
               <Lock className="input-icon" size={20} />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 id="password"
                 name="password"
+                className="password-input"
                 autoComplete="current-password"
                 placeholder="Enter your password"
                 value={formData.password}
                 onChange={handleChange}
                 required
               />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                title={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+              </button>
             </div>
           </div>
 

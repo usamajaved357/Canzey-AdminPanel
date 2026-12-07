@@ -406,3 +406,45 @@
     align-items: flex-start;
   }
 }
+
+/* Show / hide password (eye button on the right of the password field) */
+.auth-card .input-wrapper input.password-input {
+  padding-right: 3.25rem !important;
+}
+
+.auth-card .input-wrapper .password-toggle {
+  position: absolute;
+  right: 0.625rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: none;
+  border-radius: 0.625rem;
+  background: transparent;
+  color: rgba(25, 25, 25, 0.45);
+  cursor: pointer;
+  z-index: 2;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.auth-card .input-wrapper .password-toggle:hover {
+  color: #e88e8e;
+  background: rgba(232, 142, 142, 0.1);
+}
+
+.auth-card .input-wrapper .password-toggle:focus-visible {
+  outline: 2px solid #e88e8e;
+  outline-offset: 2px;
+}
+
+/* the eye icon sits inside the button, not at the field's left edge */
+.auth-card .input-wrapper .password-toggle svg {
+  position: static;
+  transform: none;
+  color: inherit;
+}
