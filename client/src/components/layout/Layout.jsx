@@ -1,51 +1,41 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Header from '../header/Header';
 import Sidebar from '../sidebar/Sidebar';
 import { useUser } from '../../context/UserContext';
 import './Layout.css';
 
+/** App frame: light sidebar on the cream canvas, each page on one white sheet. */
 const Layout = ({ children }) => {
   const { user, logout } = useUser();
+  const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 1024);
-  const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {
     const handleResize = () => {
-      if (window.innerWidth <= 1024) {
-        setSidebarOpen(false);
-      }
+      if (window.innerWidth <= 1024) setSidebarOpen(false);
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
+
   return (
     <div className="layout">
-      {/* Mobile menu overlay */}
-      <div 
+      <div
         className={`layout-mobile-overlay ${sidebarOpen ? 'active' : ''}`}
         onClick={() => setSidebarOpen(false)}
       />
-
-      {/* Sidebar */}
-      <Sidebar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} />
-
-      {/* Main Content */}
+      <Sidebar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} user={user} onLogout={handleLogout} />
       <div className={`layout-main-content ${sidebarOpen ? 'sidebar-expanded' : 'sidebar-collapsed'}`}>
-        {/* Header */}
-        <Header 
-          sidebarOpen={sidebarOpen} 
-          setSidebarOpen={setSidebarOpen}
-          searchTerm={searchTerm} 
-          setSearchTerm={setSearchTerm}
-          user={user}
-          onLogout={logout}
-        />
-
-        {/* Page Content */}
-        <main className="layout-content">
-          {children}
-        </main>
+        <div className="layout-sheet">
+          <Header sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} user={user} />
+          <main className="layout-content">{children}</main>
+        </div>
       </div>
     </div>
   );

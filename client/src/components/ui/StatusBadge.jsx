@@ -3,13 +3,13 @@ import React from 'react';
 // One place that decides how every status in the admin looks.
 const TONES = {
   // orders
-  pending: 'amber', processing: 'blue', shipped: 'violet', delivered: 'green', cancelled: 'red',
+  pending: 'amber', processing: 'blue', shipped: 'rose', delivered: 'green', cancelled: 'red',
   // payments
   paid: 'green', failed: 'red', refunded: 'grey',
   // generic
   active: 'green', inactive: 'grey', draft: 'grey', suspended: 'red', blocked: 'red',
   expired: 'grey', used: 'grey', upcoming: 'blue', ended: 'grey', completed: 'green',
-  ready_to_draw: 'rose', winner: 'green', donation: 'rose', test: 'amber', live: 'green',
+  ready_to_draw: 'rose', winner: 'gold', donation: 'rose', test: 'amber', live: 'green',
 };
 
 const pretty = (s) => String(s || '').replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());

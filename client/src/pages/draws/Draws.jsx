@@ -140,6 +140,26 @@ const Draws = () => {
       <div className="cz-page draws-page">
         {header}
 
+        {draws.upcoming.length > 0 && (() => {
+          const next = draws.upcoming[0];
+          return (
+            <section className="draws-spotlight">
+              <span className="draws-spotlight-tile"><Trophy size={28} /></span>
+              <div className="draws-spotlight-text">
+                <span className="draws-spotlight-tag">Ready to draw{draws.upcoming.length > 1 ? ` · ${draws.upcoming.length} prizes waiting` : ''}</span>
+                <h2>{next.campaign_title || next.product_name}</h2>
+                <p>
+                  {next.tickets_required} of {next.tickets_required} {next.product_name} shirts sold
+                  {next.draw_date ? ` · draw set for ${formatDate(next.draw_date)}` : ' · set a draw date on the product'}
+                </p>
+              </div>
+              <button type="button" className="cz-btn draws-spotlight-btn" onClick={() => handleViewParticipants(next)}>
+                View tickets and pick the winner
+              </button>
+            </section>
+          );
+        })()}
+
         <div className="draws-tabs-row">
           <div className="cz-tabs" role="tablist">
             {['active', 'upcoming', 'past'].map(tab => (

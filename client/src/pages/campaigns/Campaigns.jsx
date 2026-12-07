@@ -363,50 +363,41 @@ const Campaigns = () => {
               const pct = allocated > 0 ? Math.min(100, Math.round((sold / allocated) * 100)) : 0;
               const img = campaign.image_url || (campaign.images && campaign.images.length > 0 ? campaign.images[0].image_url : null);
               return (
-                <article key={campaign.id} className="cz-card prz-tile">
-                  <button type="button" className="cz-media-tile prz-tile-media" onClick={() => handleViewDetails(campaign)} aria-label={`View ${campaign.title}`}>
-                    {img ? (
-                      <img src={getImageUrl(img)} alt={campaign.title} />
-                    ) : (
-                      <span className="prz-no-image"><Trophy /> No image</span>
-                    )}
-                  </button>
-                  <div className="prz-tile-body">
-                    <div className="prz-tile-top">
-                      <div>
+                <article key={campaign.id} className="prz-ticket">
+                  <div className="prz-ticket-main">
+                    <div className="prz-ticket-head">
+                      <button type="button" className="prz-ticket-thumb" onClick={() => handleViewDetails(campaign)} aria-label={`View ${campaign.title}`}>
+                        {img ? <img src={getImageUrl(img)} alt="" /> : <Trophy />}
+                      </button>
+                      <div className="prz-ticket-title-wrap">
                         <h3 className="prz-tile-title">{campaign.title}</h3>
-                        <div className="cz-cell-sub">
-                          <span className="prz-category">{campaign.category || 'featured'}</span> · ID {campaign.id}
-                        </div>
+                        <div className="cz-cell-sub"><span className="prz-category">{campaign.category || 'featured'}</span> · ID {campaign.id}</div>
                       </div>
-                      <StatusBadge status={status.status} label={status.label} />
                     </div>
-
                     <div className="prz-tile-progress">
                       <div className="prz-tile-line">
                         <span className="cz-muted">T-shirts sold</span>
-                        <span className="cz-num prz-strong">{allocated != null ? `${sold} / ${allocated}` : '—'}</span>
+                        <span className="cz-num prz-strong">{allocated != null ? `${sold} / ${allocated}` : 'No shirt linked'}</span>
                       </div>
                       {allocated != null && (
                         <div className={`cz-progress${pct >= 100 ? '' : ' is-rose'}`}><span style={{ width: `${pct}%` }} /></div>
                       )}
                     </div>
-
-                    <div className="prz-tile-line cz-muted">
-                      <span className="prz-inline-icon"><Calendar /> Draw</span>
-                      <span className="prz-strong">
-                        {campaign.draw_date
-                          ? new Date(campaign.draw_date).toLocaleDateString('en-US', { timeZone: IRAQ_TZ })
-                          : life === 'ready_to_draw'
-                            ? 'Set after sell-out'
-                            : 'After sell-out'}
-                      </span>
+                    <div className="prz-ticket-foot">
+                      <StatusBadge status={status.status} label={status.label} />
+                      <button type="button" className="cz-link prz-details" onClick={() => handleViewDetails(campaign)}>Details</button>
                     </div>
                   </div>
-                  <div className="cz-card-foot prz-tile-foot">
-                    <button type="button" className="cz-btn cz-btn-secondary cz-btn-sm" onClick={() => handleViewDetails(campaign)} title="View details">
-                      <Eye /> Details
-                    </button>
+                  <div className="prz-ticket-stub" aria-label="Draw date">
+                    <span className="prz-stub-label">Draw</span>
+                    {campaign.draw_date ? (
+                      <>
+                        <strong className="prz-stub-day">{new Date(campaign.draw_date).toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, day: 'numeric' })}</strong>
+                        <span className="prz-stub-month">{new Date(campaign.draw_date).toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, month: 'short', year: 'numeric' })}</span>
+                      </>
+                    ) : (
+                      <span className="prz-stub-month">{life === 'ready_to_draw' ? 'Set after sell-out' : 'After sell-out'}</span>
+                    )}
                   </div>
                 </article>
               );

@@ -1,14 +1,16 @@
-/* App frame (2026-12 redesign) */
+/* App frame (redesign v2): cream canvas, sidebar, one white sheet per page */
 .layout { min-height: 100vh; background: var(--cz-canvas); color: var(--cz-ink); }
-.layout-mobile-overlay { position: fixed; inset: 0; z-index: 90; background: rgba(25, 25, 25, 0.45); opacity: 0; visibility: hidden; transition: opacity .2s ease; }
+.layout-mobile-overlay { position: fixed; inset: 0; z-index: 90; background: rgba(25, 25, 25, 0.35); opacity: 0; visibility: hidden; transition: opacity .2s ease; }
 .layout-mobile-overlay.active { opacity: 1; visibility: visible; }
-.layout-main-content { min-height: 100vh; display: flex; flex-direction: column; background: var(--cz-canvas); transition: margin-left .25s ease; }
-.layout-main-content.sidebar-expanded { margin-left: 248px; }
+.layout-main-content { min-height: 100vh; padding: 10px; transition: margin-left .25s ease; }
+.layout-main-content.sidebar-expanded { margin-left: 260px; padding-left: 0; }
 .layout-main-content.sidebar-collapsed { margin-left: 0; }
-.layout-content { flex: 1; padding-top: 60px; }
+.layout-sheet { min-height: calc(100vh - 20px); display: flex; flex-direction: column; background: var(--cz-surface); border: 1px solid var(--cz-line); border-radius: 18px; }
+.layout-content { flex: 1; min-width: 0; }
 
 @media (max-width: 1024px) {
-  .layout-main-content.sidebar-expanded, .layout-main-content.sidebar-collapsed { margin-left: 0; }
+  .layout-main-content.sidebar-expanded, .layout-main-content.sidebar-collapsed { margin-left: 0; padding: 0; }
+  .layout-sheet { min-height: 100vh; border: 0; border-radius: 0; }
 }
 @media (min-width: 1025px) {
   .layout-mobile-overlay { display: none; }

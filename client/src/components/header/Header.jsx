@@ -1,82 +1,59 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { LogOut, Menu, Bell, Search } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Menu, Bell, ChevronRight } from 'lucide-react';
 import './Header.css';
-import { getImageUrl } from '../../config/api';
 import { hasFullAccess } from '../../utils/roles';
 
-const ROLE_LABELS = { super_admin: 'Super admin', admin: 'Admin', manager: 'Manager', staff: 'Staff' };
+// Breadcrumb names for each top-level route.
+const PAGE_NAMES = {
+  home: 'Overview', dashboard: 'Overview', orders: 'Orders', customers: 'Customers',
+  campaigns: 'Prizes', products: 'Products', draws: 'Draws', tickets: 'Tickets',
+  notifications: 'Notifications', banners: 'Banners', promos: 'Promos',
+  users: 'Admin users', profile: 'My profile', settings: 'Testing',
+};
 
-const initials = (name) => (name || 'A').split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
-
-const Header = ({ sidebarOpen, setSidebarOpen, searchTerm, setSearchTerm, user, onLogout }) => {
+/** Breadcrumb bar at the top of the page sheet. */
+const Header = ({ setSidebarOpen, sidebarOpen, user }) => {
   const navigate = useNavigate();
-  const fullAccess = hasFullAccess(user?.role);
-  const displayName = [user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.email || 'Admin';
-  const roleLabel = ROLE_LABELS[user?.role] || user?.role || '';
-
-  const handleQuickJump = (e) => {
-    e.preventDefault();
-    const id = String(searchTerm || '').replace(/\D/g, '');
-    if (!id) return;
-    setSearchTerm('');
-    navigate(`/orders/${id}`);
-  };
-
-  const handleLogout = () => {
-    onLogout();
-    navigate('/login');
-  };
+  const { pathname } = useLocation();
+  const [first, second] = pathname.split('/').filter(Boolean);
+  const page = PAGE_NAMES[first] || 'Page not found';
+  const crumbs = [{ label: 'Admin console', to: hasFullAccess(user?.role) ? '/home' : '/profile' }];
+  if (second) {
+    crumbs.push({ label: page, to: `/${first}` });
+    crumbs.push({ label: first === 'orders' ? `#${second}` : second });
+  } else {
+    crumbs.push({ label: page });
+  }
 
   return (
-    <header className={`admin-header ${sidebarOpen ? 'sidebar-expanded' : 'sidebar-collapsed'}`}>
-      <div className="header-container">
-        <div className="header-left">
-          <button className="header-icon-btn" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Toggle menu">
-            <Menu size={18} />
-          </button>
-          {fullAccess && (
-            <form className="header-search" onSubmit={handleQuickJump} role="search">
-              <Search size={16} />
-              <input
-                type="text"
-                inputMode="numeric"
-                placeholder="Go to order #"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                aria-label="Go to order number"
-              />
-              <kbd>Enter</kbd>
-            </form>
-          )}
-        </div>
-
-        <div className="header-right">
-          {fullAccess && (
-            <button
-              type="button"
-              className="header-icon-btn"
-              onClick={() => navigate('/notifications')}
-              title="Send notifications"
-              aria-label="Send notifications"
-            >
-              <Bell size={18} />
-            </button>
-          )}
-          <button type="button" className="header-user" onClick={() => navigate('/profile')} title="My profile">
-            <span className="cz-avatar">
-              {user?.profile_url ? <img src={getImageUrl(user.profile_url)} alt="" /> : initials(displayName)}
-            </span>
-            <span className="header-user-text">
-              <span className="header-user-name">{displayName}</span>
-              <span className="header-user-role">{roleLabel}</span>
-            </span>
-          </button>
-          <button type="button" className="header-icon-btn" onClick={handleLogout} title="Log out" aria-label="Log out">
-            <LogOut size={18} />
-          </button>
-        </div>
+    <header className="admin-header">
+      <div className="header-left">
+        <button className="header-icon-btn header-menu-btn" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Toggle menu">
+          <Menu size={17} />
+        </button>
+        <nav className="header-crumbs" aria-label="Breadcrumb">
+          {crumbs.map((c, i) => (
+            <React.Fragment key={i}>
+              {i > 0 && <ChevronRight size={14} className="header-crumb-sep" aria-hidden="true" />}
+              {c.to && i < crumbs.length - 1
+                ? <Link to={c.to}>{c.label}</Link>
+                : <strong aria-current="page">{c.label}</strong>}
+            </React.Fragment>
+          ))}
+        </nav>
       </div>
+      {hasFullAccess(user?.role) && (
+        <button
+          type="button"
+          className="header-icon-btn"
+          onClick={() => navigate('/notifications')}
+          title="Send notifications"
+          aria-label="Send notifications"
+        >
+          <Bell size={16} />
+        </button>
+      )}
     </header>
   );
 };

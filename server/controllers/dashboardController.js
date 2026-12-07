@@ -56,6 +56,14 @@ export async function getDashboardStats(req, res) {
        WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 15 DAY)
        GROUP BY day`
     );
+    const [ticketDayRows] = await pool.query(
+      `SELECT DATE(DATE_ADD(created_at, INTERVAL 3 HOUR)) AS day, COUNT(*) AS tickets
+       FROM campaign_tickets
+       WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 15 DAY)
+       GROUP BY day`
+    );
+    const dayKey = (d) => (d instanceof Date ? d.toISOString() : String(d)).slice(0, 10);
+    const ticketsByDay = new Map(ticketDayRows.map(r => [dayKey(r.day), Number(r.tickets) || 0]));
     const byDay = new Map(dailyRows.map(r => [
       (r.day instanceof Date ? r.day.toISOString() : String(r.day)).slice(0, 10),
       { orders: Number(r.orders) || 0, revenue: Number(r.revenue) || 0 },
@@ -64,7 +72,7 @@ export async function getDashboardStats(req, res) {
     const daily = [];
     for (let i = 13; i >= 0; i--) {
       const d = new Date(iraqToday.getTime() - i * 86400000).toISOString().slice(0, 10);
-      daily.push({ date: d, ...(byDay.get(d) || { orders: 0, revenue: 0 }) });
+      daily.push({ date: d, ...(byDay.get(d) || { orders: 0, revenue: 0 }), tickets: ticketsByDay.get(d) || 0 });
     }
 
     // 8. Tickets issued
@@ -85,8 +93,38 @@ export async function getDashboardStats(req, res) {
        LIMIT 5`
     );
 
+    // 10. Things that need an admin today
+    const [[shipRow]] = await pool.query(
+      `SELECT COUNT(*) AS n FROM orders o
+       WHERE o.order_status IN ('pending', 'processing') AND o.shipping_track_id IS NULL
+         AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.quantity > COALESCE(oi.donated_quantity, 0))`
+    );
+    const [[unpaidRow]] = await pool.query(
+      `SELECT COUNT(*) AS n FROM orders WHERE payment_status = 'pending' AND order_status <> 'cancelled'`
+    );
+    const [readyToDraw] = await pool.query(
+      `SELECT c.id AS campaign_id, c.title, pp.draw_date
+       FROM product_prizes pp
+       JOIN campaigns c ON c.id = pp.campaign_id
+       WHERE pp.is_active = 1 AND pp.tickets_remaining <= 0
+         AND NOT EXISTS (SELECT 1 FROM campaign_tickets w WHERE w.campaign_id = c.id AND w.is_winner = 1)
+       ORDER BY pp.draw_date IS NULL, pp.draw_date
+       LIMIT 3`
+    );
+    const [lowStock] = await pool.query(
+      `SELECT id, name, stock_quantity AS stock FROM products
+       WHERE status = 'active' AND stock_quantity <= 5
+       ORDER BY stock_quantity ASC LIMIT 3`
+    );
+
     res.json({
       success: true,
+      needs: {
+        toShip: Number(shipRow?.n) || 0,
+        unpaid: Number(unpaidRow?.n) || 0,
+        readyToDraw,
+        lowStock: lowStock.map(p => ({ ...p, stock: Number(p.stock) || 0 })),
+      },
       stats: {
         totalRevenue,
         totalOrders,

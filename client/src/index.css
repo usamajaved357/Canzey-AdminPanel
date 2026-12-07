@@ -4,7 +4,7 @@
 @import './styles/admin-ui.css';
 
 /* Canzey brand fonts */
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&family=Unbounded:wght@500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -20,7 +20,7 @@
   --rose: #EA948A;
   --ink: #191919;
 
-  --bg-primary: #f4f1ef;
+  --bg-primary: #fbf5f3;
   --bg-secondary: #ffffff;
   --bg-elevated: #ffffff;
   --bg-hover: #faf8f7;
@@ -63,7 +63,7 @@ html, body {
 }
 
 body {
-  font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background: var(--bg-primary);
@@ -73,7 +73,7 @@ body {
 }
 
 h1, h2, h3, .display-font {
-  font-family: 'Unbounded', 'Manrope', sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 code {

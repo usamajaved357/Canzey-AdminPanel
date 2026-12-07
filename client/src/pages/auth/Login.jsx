@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, Lock, AlertCircle, LogIn, Eye, EyeOff } from 'lucide-react';
+import { Mail, Lock, AlertCircle, LogIn, Eye, EyeOff, ShoppingBag } from 'lucide-react';
 import { useUser } from '../../context/UserContext';
 import { API_ENDPOINTS } from '../../config/api';
 import { offerToSaveLogin, getSavedLogin } from '../../utils/savedLogin';
@@ -98,24 +98,49 @@ const Login = () => {
         <div className="auth-brand-top">
           <img src="/favicon.svg" alt="" className="auth-brand-mark" />
           <span className="auth-brand-name">Canzey</span>
+          <span className="auth-brand-tag">Admin</span>
         </div>
-        <svg className="auth-ticket" viewBox="0 0 420 220" role="presentation">
-          <defs>
-            <mask id="stub">
-              <rect width="420" height="220" rx="18" fill="#fff" />
-              <circle cx="300" cy="0" r="16" fill="#000" />
-              <circle cx="300" cy="220" r="16" fill="#000" />
-            </mask>
-          </defs>
-          <g transform="rotate(-6 210 110)">
-            <rect width="420" height="220" rx="18" fill="#ea948a" mask="url(#stub)" />
-            <line x1="300" y1="26" x2="300" y2="194" stroke="#191919" strokeWidth="2" strokeDasharray="6 8" opacity=".55" />
-            <path d="M92 70l26-16h24c4 10 16 16 28 16s24-6 28-16h24l26 16-14 26-16-8v76H122V88l-16 8z" fill="#191919" />
-            <text x="40" y="196" fill="#191919" fontFamily="Unbounded, sans-serif" fontWeight="600" fontSize="15">ONE SHIRT · ONE TICKET</text>
-            <text x="320" y="92" fill="#191919" fontFamily="Manrope, sans-serif" fontWeight="700" fontSize="12">TICKET</text>
-            <text x="320" y="128" fill="#191919" fontFamily="Unbounded, sans-serif" fontWeight="600" fontSize="26">0128</text>
-          </g>
-        </svg>
+        <div className="auth-stage" aria-hidden="true">
+          <span className="auth-orb auth-orb-1" />
+          <span className="auth-orb auth-orb-2" />
+          <span className="auth-orb auth-orb-3" />
+
+          <div className="auth-card-float auth-product">
+            <img src="/login/classic-tee.jpg" alt="" />
+            <div className="auth-product-body">
+              <strong>Canzey Classic Tee</strong>
+              <span>IQD 25,000 · Black, S–XL</span>
+              <span className="auth-chip">Enters the iPhone 17 Pro draw</span>
+            </div>
+          </div>
+
+          <div className="auth-card-float auth-order">
+            <span className="auth-order-icon"><ShoppingBag size={16} /></span>
+            <div>
+              <strong>New order #1048</strong>
+              <span>Hawre Aziz · Erbil</span>
+            </div>
+            <div className="auth-order-right">
+              <strong>IQD 25,000</strong>
+              <span className="auth-pill-paid">Paid</span>
+            </div>
+          </div>
+
+          <div className="auth-card-float auth-prize">
+            <div className="auth-prize-top">
+              <strong>iPhone 17 Pro</strong>
+              <span>96 / 100 sold</span>
+            </div>
+            <div className="auth-prize-bar"><span /></div>
+            <span className="auth-prize-sub">4 shirts left · draw on 10 Dec, 20:00</span>
+          </div>
+
+          <div className="auth-card-float auth-ticket-card">
+            <span className="auth-ticket-label">Ticket</span>
+            <strong>TKT-501-RN95FK</strong>
+            <span className="auth-ticket-note">Donated shirt · 2 tickets</span>
+          </div>
+        </div>
         <div className="auth-brand-copy">
           <h2>Run every drop from one place.</h2>
           <p>Orders, prizes, draws and shipping for the Canzey app.</p>

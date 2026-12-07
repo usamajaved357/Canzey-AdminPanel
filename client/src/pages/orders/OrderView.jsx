@@ -132,8 +132,6 @@ const OrderView = () => {
         {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
         <PageHeader
-          backTo="/orders"
-          backLabel="Orders"
           title={`Order #${order.id}`}
           subtitle={`${order.order_number} · placed ${formatDate(order.created_at)}`}
           actions={(

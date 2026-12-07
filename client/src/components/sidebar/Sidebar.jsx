@@ -1,17 +1,18 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard, ShoppingBag, Users, Trophy, Shirt, Dices, Ticket, Bell, Image, Tag,
-  ShieldCheck, UserCircle, FlaskConical, X,
+  ShieldCheck, FlaskConical, X, Search, LogOut,
 } from 'lucide-react';
-import { Link, useLocation } from 'react-router-dom';
-import { canOpenPath } from '../../utils/roles';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { canOpenPath, hasFullAccess } from '../../utils/roles';
+import { getImageUrl } from '../../config/api';
 import './Sidebar.css';
 
 const SECTIONS = [
-  { title: null, items: [{ icon: LayoutDashboard, label: 'Overview', path: '/home' }] },
   {
     title: 'Sales',
     items: [
+      { icon: LayoutDashboard, label: 'Overview', path: '/home' },
       { icon: ShoppingBag, label: 'Orders', path: '/orders' },
       { icon: Users, label: 'Customers', path: '/customers' },
     ],
@@ -37,48 +38,101 @@ const SECTIONS = [
     title: 'Admin',
     items: [
       { icon: ShieldCheck, label: 'Admin users', path: '/users' },
-      { icon: UserCircle, label: 'My profile', path: '/profile' },
       { icon: FlaskConical, label: 'Testing', path: '/settings' },
     ],
   },
 ];
 
+const ROLE_LABELS = { super_admin: 'Super admin', admin: 'Admin', manager: 'Manager', staff: 'Staff' };
+
 const isActive = (pathname, path) =>
   pathname === path || pathname.startsWith(`${path}/`) || (path === '/home' && pathname === '/dashboard');
 
-const Sidebar = ({ sidebarOpen, setSidebarOpen }) => {
+const initials = (name) => (name || 'A').split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+
+const Sidebar = ({ sidebarOpen, setSidebarOpen, user, onLogout }) => {
   const location = useLocation();
+  const navigate = useNavigate();
+  const [orderQuery, setOrderQuery] = useState('');
+  const searchRef = useRef(null);
+  const fullAccess = hasFullAccess(user?.role);
 
   const sections = SECTIONS
     .map(section => ({ ...section, items: section.items.filter(item => canOpenPath(item.path)) }))
     .filter(section => section.items.length > 0);
 
+  // ⌘K / Ctrl+K jumps to the order search.
+  useEffect(() => {
+    if (!fullAccess) return undefined;
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSidebarOpen(true);
+        setTimeout(() => searchRef.current?.focus(), 0);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [fullAccess, setSidebarOpen]);
+
+  const closeOnMobile = () => { if (window.innerWidth < 1024) setSidebarOpen(false); };
+
+  const goToOrder = (e) => {
+    e.preventDefault();
+    const id = orderQuery.replace(/\D/g, '');
+    if (!id) return;
+    setOrderQuery('');
+    closeOnMobile();
+    navigate(`/orders/${id}`);
+  };
+
+  const displayName = [user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.email || 'Admin';
+
   return (
     <aside className={`sidebar ${sidebarOpen ? 'open' : 'closed'}`}>
       <div className="sidebar-content">
         <div className="sidebar-header">
-          <Link to="/home" className="sidebar-brand">
+          <Link to={fullAccess ? '/home' : '/profile'} className="sidebar-brand" onClick={closeOnMobile}>
             <img src="/favicon.svg" alt="" className="sidebar-brand-mark" />
-            <span className="sidebar-brand-name">Canzey</span>
-            <span className="sidebar-brand-tag">Admin</span>
+            <span className="sidebar-brand-text">
+              <strong>Canzey</strong>
+              <span>Admin console</span>
+            </span>
           </Link>
           <button className="sidebar-close-btn" onClick={() => setSidebarOpen(false)} aria-label="Close menu">
             <X size={18} />
           </button>
         </div>
 
-        <nav className="sidebar-nav">
-          {sections.map((section, i) => (
-            <div className="sidebar-section" key={section.title || i}>
-              {section.title && <div className="sidebar-section-title">{section.title}</div>}
+        {fullAccess && (
+          <form className="sidebar-search" onSubmit={goToOrder} role="search">
+            <Search size={15} />
+            <input
+              ref={searchRef}
+              type="text"
+              inputMode="numeric"
+              placeholder="Go to order #"
+              value={orderQuery}
+              onChange={(e) => setOrderQuery(e.target.value)}
+              aria-label="Go to order number"
+            />
+            <kbd>⌘K</kbd>
+          </form>
+        )}
+
+        <nav className="sidebar-nav" aria-label="Main">
+          {sections.map(section => (
+            <div className="sidebar-section" key={section.title}>
+              <div className="sidebar-section-title">{section.title}</div>
               {section.items.map(item => (
                 <Link
                   key={item.path}
                   to={item.path}
                   className={`sidebar-nav-item ${isActive(location.pathname, item.path) ? 'active' : ''}`}
-                  onClick={() => { if (window.innerWidth < 1024) setSidebarOpen(false); }}
+                  aria-current={isActive(location.pathname, item.path) ? 'page' : undefined}
+                  onClick={closeOnMobile}
                 >
-                  <item.icon size={18} className="sidebar-nav-icon" />
+                  <item.icon size={17} className="sidebar-nav-icon" />
                   <span className="sidebar-nav-text">{item.label}</span>
                 </Link>
               ))}
@@ -86,10 +140,26 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen }) => {
           ))}
         </nav>
 
-        <div className="sidebar-footer">
-          <span>v{__APP_VERSION__}</span>
-          <span>Build {__BUILD_DATE__}</span>
+        <div className="sidebar-user">
+          <Link
+            to="/profile"
+            className={`sidebar-user-link ${location.pathname.startsWith('/profile') ? 'active' : ''}`}
+            onClick={closeOnMobile}
+            title="My profile"
+          >
+            <span className="cz-avatar">
+              {user?.profile_url ? <img src={getImageUrl(user.profile_url)} alt="" /> : initials(displayName)}
+            </span>
+            <span className="sidebar-user-text">
+              <strong>{displayName}</strong>
+              <span>{ROLE_LABELS[user?.role] || user?.role || ''}</span>
+            </span>
+          </Link>
+          <button type="button" className="sidebar-logout" onClick={onLogout} title="Log out" aria-label="Log out">
+            <LogOut size={16} />
+          </button>
         </div>
+        <div className="sidebar-version">v{__APP_VERSION__} · {__BUILD_DATE__}</div>
       </div>
     </aside>
   );
