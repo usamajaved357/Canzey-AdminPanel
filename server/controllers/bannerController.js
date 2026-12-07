@@ -121,7 +121,7 @@ export async function updateBanner(bannerId, updateData) {
     
     const [result] = await connection.execute(
       `UPDATE banners 
-       SET title = ?, image_url = ?, width = ?, height = ?, priority = ?, is_active = ?, link_url = ?, updated_at = NOW()
+       SET title = ?, image_url = COALESCE(?, image_url), width = ?, height = ?, priority = ?, is_active = ?, link_url = ?, updated_at = NOW()
        WHERE id = ?`,
       [
         title || null, 

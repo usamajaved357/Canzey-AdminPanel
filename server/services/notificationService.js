@@ -3,6 +3,12 @@ import pool from '../database/connection.js';
 
 export const DEFAULT_TOPIC = 'canzey-topic';
 
+// FCM errors that mean the stored device token will never work again.
+const STALE_TOKEN_CODES = new Set([
+  'messaging/registration-token-not-registered',
+  'messaging/invalid-registration-token',
+]);
+
 function stringifyData(data = {}) {
   const out = {};
   for (const [key, value] of Object.entries(data)) {
@@ -106,6 +112,7 @@ export async function notifyCustomer(customerId, payload = {}, { push = true } =
     return {
       success: true,
       pushed: !!result.success,
+      tokenCleared: Boolean(result.tokenCleared),
       error: result.success ? undefined : result.error,
       customerId,
     };
@@ -231,10 +238,11 @@ export async function sendToCustomer(fcmToken, payload, options = {}) {
       recipients: 1
     };
   } catch (error) {
-    console.error('❌ [NOTIFICATION] Error sending to customer:', error);
+    console.error('❌ [NOTIFICATION] Error sending to customer:', error.code || '', error.message);
     return {
       success: false,
       error: error.message,
+      code: error.code,
       type: 'customer'
     };
   }
@@ -389,7 +397,18 @@ export async function sendToCustomerById(customerId, payload, options = {}) {
       };
     }
     
-    return await sendToCustomer(fcmToken, payload, options);
+    const result = await sendToCustomer(fcmToken, payload, options);
+    if (!result.success && STALE_TOKEN_CODES.has(result.code)) {
+      // The app was uninstalled or the token rotated: forget it so we stop trying.
+      // The app sends a fresh token on its next sign-in.
+      await pool.execute(
+        'UPDATE customers SET fcm_token = NULL WHERE id = ? AND fcm_token = ?',
+        [customerId, fcmToken]
+      ).catch(() => {});
+      console.warn(`🧹 [NOTIFICATION] Cleared stale FCM token for customer ${customerId}`);
+      result.tokenCleared = true;
+    }
+    return result;
   } catch (error) {
     console.error('❌ [NOTIFICATION] Error sending to customer by ID:', error);
     return {

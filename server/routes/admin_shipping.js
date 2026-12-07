@@ -1,7 +1,7 @@
 import express from 'express';
 import { 
-  getCities, 
-  getRegions, 
+  getProvinces,
+  getCities,
   createShipment, 
   getShipmentStatus,
   testConnection,
@@ -16,8 +16,8 @@ const router = express.Router();
 router.use(authenticateToken);
 router.use(requireAdmin);
 
-router.get('/cities', getCities);
-router.get('/regions/:cityId', getRegions);
+router.get('/provinces', getProvinces);
+router.get('/cities', getCities); // ?provinceId=
 router.post('/create', createShipment);
 router.get('/status/:trackId', getShipmentStatus);
 router.get('/label/:trackId', downloadLabel);

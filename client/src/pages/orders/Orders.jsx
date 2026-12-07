@@ -7,6 +7,9 @@ import { API_BASE_URL } from '../../config/api';
 import './Orders.css';
 import { IRAQ_TZ } from '../../utils/time';
 import { formatIQD } from '../../utils/money';
+import { downloadOrdersCsv } from './ordersCsv';
+
+const PAGE_SIZE = 25;
 
 const Orders = () => {
   const navigate = useNavigate();
@@ -19,35 +22,56 @@ const Orders = () => {
   const [endDate, setEndDate] = useState('');
   const [toast, setToast] = useState(null);
   
-  const [stats, setStats] = useState({
-    totalRevenue: 0,
-    totalOrders: 0,
-    totalCustomers: 0,
-    pendingOrders: 0
-  });
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ total: 0, pages: 1 });
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const [stats, setStats] = useState(null);
+
+  // Search runs on the server across all orders; wait for typing to pause.
+  useEffect(() => {
+    const t = setTimeout(() => setAppliedSearch(searchTerm.trim()), 350);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [filterStatus, startDate, endDate, appliedSearch]);
 
   useEffect(() => {
     fetchOrders();
-  }, [filterStatus, startDate, endDate]);
+  }, [filterStatus, startDate, endDate, appliedSearch, page]);
+
+  const buildFilterQuery = () => {
+    const params = new URLSearchParams();
+    if (filterStatus !== 'all') params.set('status', filterStatus);
+    if (startDate) params.set('start_date', startDate);
+    if (endDate) params.set('end_date', endDate);
+    if (appliedSearch) params.set('search', appliedSearch);
+    return params;
+  };
 
   const fetchOrders = async () => {
     setLoading(true);
     try {
       const token = localStorage.getItem('token');
-      let url = `${API_BASE_URL}/api/orders/admin/all?limit=100`;
-      
-      if (filterStatus !== 'all') url += `&status=${filterStatus}`;
-      if (startDate) url += `&start_date=${startDate}`;
-      if (endDate) url += `&end_date=${endDate}`;
+      const params = buildFilterQuery();
+      params.set('page', String(page));
+      params.set('limit', String(PAGE_SIZE));
 
-      const response = await fetch(url, {
+      const response = await fetch(`${API_BASE_URL}/api/orders/admin/all?${params}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await response.json();
-      
+
       if (data.success) {
         setOrders(data.orders || []);
-        calculateStats(data.orders || []);
+        setPagination({
+          total: data.pagination?.total ?? (data.orders || []).length,
+          pages: data.pagination?.pages ?? 1,
+        });
+        setStats(data.stats || null);
+      } else {
+        setToast({ type: 'error', message: data.message || 'Error loading orders' });
       }
     } catch (error) {
       setToast({ type: 'error', message: 'Error loading orders' });
@@ -56,35 +80,30 @@ const Orders = () => {
     }
   };
 
-  const calculateStats = (ordersData) => {
-    const totalRevenue = ordersData
-      .filter(o => o.payment_status === 'paid')
-      .reduce((sum, o) => sum + parseFloat(o.total_amount || 0), 0);
-    
-    const uniqueCustomers = new Set(ordersData.map(o => o.customer_id)).size;
-    const pendingOrders = ordersData.filter(o => o.order_status === 'pending').length;
-
-    setStats({
-      totalRevenue: totalRevenue.toFixed(2),
-      totalOrders: ordersData.length,
-      totalCustomers: uniqueCustomers,
-      pendingOrders: pendingOrders
-    });
-  };
-
   const handleExportCSV = async () => {
     setExporting(true);
     try {
       const token = localStorage.getItem('token');
-      let url = `${API_BASE_URL}/api/orders/admin/all?limit=2000&include_items=true`;
-      if (filterStatus !== 'all') url += `&status=${filterStatus}`;
-      const response = await fetch(url, { headers: { 'Authorization': `Bearer ${token}` } });
+      const params = buildFilterQuery();
+      params.set('include_items', 'true');
+      params.set('limit', '5000');
+      const response = await fetch(`${API_BASE_URL}/api/orders/admin/all?${params}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
       const data = await response.json();
 
-      if (data.success && data.orders.length > 0) {
-        // ... CSV logic (kept same as before) ...
-        setToast({ type: 'success', message: 'CSV exported successfully!' });
+      if (!data.success) {
+        setToast({ type: 'error', message: data.message || 'Failed to export' });
+        return;
       }
+      if (!data.orders?.length) {
+        setToast({ type: 'error', message: 'No orders match these filters.' });
+        return;
+      }
+
+      downloadOrdersCsv(data.orders);
+      const orderCount = new Set(data.orders.map(o => o.id)).size;
+      setToast({ type: 'success', message: `Exported ${orderCount} order(s), ${data.orders.length} item row(s).` });
     } catch (error) {
       setToast({ type: 'error', message: 'Failed to export' });
     } finally {
@@ -162,10 +181,8 @@ const Orders = () => {
     }
   };
 
-  const filteredOrders = orders.filter(order => {
-    const customerName = `${order.first_name || ''} ${order.last_name || ''}`.toLowerCase();
-    return customerName.includes(searchTerm.toLowerCase()) || order.order_number?.toLowerCase().includes(searchTerm.toLowerCase());
-  });
+  // Filtering and search happen on the server.
+  const filteredOrders = orders;
 
   const formatDate = (dateString) => {
     return new Date(dateString).toLocaleDateString('en-US', { timeZone: IRAQ_TZ });
@@ -196,12 +213,12 @@ const Orders = () => {
           </div>
 
           {/* Search/Filter Bar */}
-          <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 mb-8 flex gap-4">
-            <div className="flex-1 relative">
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 mb-8 flex flex-wrap items-center gap-4">
+            <div className="flex-1 min-w-[220px] relative">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
               <input
                 type="text"
-                placeholder="Search by name or order #..."
+                placeholder="Search by name, email or order #..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full pl-11 pr-4 py-3 bg-gray-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500"
@@ -219,7 +236,56 @@ const Orders = () => {
                 <option value="delivered">Delivered</option>
                 <option value="cancelled">Cancelled</option>
             </select>
+            <label className="flex items-center gap-2 text-sm font-medium text-gray-500">
+              From
+              <input
+                type="date"
+                value={startDate}
+                max={endDate || undefined}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="px-3 py-3 bg-gray-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500"
+              />
+            </label>
+            <label className="flex items-center gap-2 text-sm font-medium text-gray-500">
+              To
+              <input
+                type="date"
+                value={endDate}
+                min={startDate || undefined}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="px-3 py-3 bg-gray-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500"
+              />
+            </label>
+            {(startDate || endDate || filterStatus !== 'all' || searchTerm) && (
+              <button
+                type="button"
+                onClick={() => { setStartDate(''); setEndDate(''); setFilterStatus('all'); setSearchTerm(''); }}
+                className="px-4 py-3 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100"
+              >
+                Clear
+              </button>
+            )}
           </div>
+
+          {/* Stats for the current filters (all pages, not just this one) */}
+          {stats && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+              {[
+                ['Orders', stats.total_orders, ShoppingCart],
+                ['Paid revenue', formatIQD(stats.paid_revenue), DollarSign],
+                ['Customers', stats.total_customers, Users],
+                ['Pending', stats.pending_orders, Clock],
+              ].map(([label, value, Icon]) => (
+                <div key={label} className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 flex items-center gap-4">
+                  <div className="p-3 rounded-xl bg-rose-50 text-rose-600"><Icon size={20} /></div>
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-wide text-gray-400">{label}</div>
+                    <div className="text-xl font-black text-gray-900">{value}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Orders Table */}
           <div className="bg-white rounded-3xl shadow-xl overflow-hidden border border-gray-100">
@@ -239,6 +305,8 @@ const Orders = () => {
                 <tbody className="divide-y divide-gray-100">
                   {loading ? (
                     <tr><td colSpan="7" className="py-20 text-center text-gray-500">Loading...</td></tr>
+                  ) : filteredOrders.length === 0 ? (
+                    <tr><td colSpan="7" className="py-20 text-center text-gray-500">No orders match these filters.</td></tr>
                   ) : filteredOrders.map((order) => (
                     <tr key={order.id} className="hover:bg-gray-50/50 transition-colors">
                       <td className="px-6 py-4">
@@ -311,6 +379,32 @@ const Orders = () => {
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div className="flex items-center justify-between gap-4 px-6 py-4 border-t border-gray-100 text-sm text-gray-600">
+              <span>
+                {pagination.total > 0
+                  ? `Showing ${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, pagination.total)} of ${pagination.total}`
+                  : '0 orders'}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPage(p => Math.max(1, p - 1))}
+                  disabled={loading || page <= 1}
+                  className="px-4 py-2 rounded-xl bg-gray-100 font-bold disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <span className="font-bold">Page {page} of {pagination.pages}</span>
+                <button
+                  type="button"
+                  onClick={() => setPage(p => Math.min(pagination.pages, p + 1))}
+                  disabled={loading || page >= pagination.pages}
+                  className="px-4 py-2 rounded-xl bg-gray-100 font-bold disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -18,6 +18,14 @@ const Header = ({ sidebarOpen, setSidebarOpen, searchTerm, setSearchTerm, user, 
     navigate('/profile');
   };
 
+  const handleQuickJump = (e) => {
+    e.preventDefault();
+    const id = String(searchTerm || '').replace(/\D/g, '');
+    if (!id) return;
+    setSearchTerm('');
+    navigate(`/orders/${id}`);
+  };
+
   const handleLogout = () => {
     onLogout();
     navigate('/login');
@@ -44,26 +52,33 @@ const Header = ({ sidebarOpen, setSidebarOpen, searchTerm, setSearchTerm, user, 
             </div>
           </div>
 
-          {/* Center - Search Bar */}
+          {/* Center - quick jump to an order by its number */}
           <div className="header-center">
-            <div className="header-search">
+            <form className="header-search" onSubmit={handleQuickJump} role="search">
               <Search className="header-search-icon" size={20} />
               <input
                 type="text"
-                placeholder="Search products, orders, users..."
+                inputMode="numeric"
+                placeholder="Go to order # (press Enter)"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
+                aria-label="Go to order number"
               />
-            </div>
+            </form>
           </div>
 
           {/* Right side - User info and actions */}
           <div className="header-right">
             <div className="header-actions">
               {/* Notifications */}
-              <button className="header-notification-btn">
+              <button
+                type="button"
+                className="header-notification-btn"
+                onClick={() => navigate('/notifications')}
+                title="Send notifications"
+                aria-label="Send notifications"
+              >
                 <Bell size={20} />
-                <span className="header-notification-indicator"></span>
               </button>
             </div>
 

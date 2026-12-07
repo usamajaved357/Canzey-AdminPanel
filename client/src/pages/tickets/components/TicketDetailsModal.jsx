@@ -21,6 +21,10 @@ const TicketDetailsModal = ({ ticket, onClose, onMarkWinner }) => {
   };
 
   const handleToggleWinner = async () => {
+    const question = ticket.is_winner
+      ? `Remove winner status from ticket ${ticket.ticket_number || ticket.id}? The customer will no longer show as the winner.`
+      : `Mark ticket ${ticket.ticket_number || ticket.id} as the winner?`;
+    if (!window.confirm(question)) return;
     setProcessing(true);
     await onMarkWinner(ticket.id, !ticket.is_winner);
     setProcessing(false);

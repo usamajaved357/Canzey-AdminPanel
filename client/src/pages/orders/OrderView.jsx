@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { 
   ArrowLeft, Package, User, MapPin, CreditCard, 
-  Calendar, Clock, CheckCircle, Truck, DollarSign, Mail, Phone, FlaskConical, Heart
+  Calendar, Clock, CheckCircle, Truck, DollarSign, Mail, Phone, FlaskConical, Heart, Ticket
 } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import Toast from '../../components/ui/Toast';
@@ -19,10 +19,39 @@ const OrderView = () => {
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
+  const [notesDraft, setNotesDraft] = useState('');
+  const [savingNotes, setSavingNotes] = useState(false);
 
   useEffect(() => {
     fetchOrderDetails();
   }, [id]);
+
+  useEffect(() => {
+    setNotesDraft(order?.admin_notes || '');
+  }, [order?.id, order?.admin_notes]);
+
+  const saveNotes = async () => {
+    setSavingNotes(true);
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(`${API_BASE_URL}/api/orders/admin/${id}/notes`, {
+        method: 'PATCH',
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ admin_notes: notesDraft })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data.success) {
+        setOrder(prev => ({ ...prev, admin_notes: data.admin_notes || '' }));
+        setToast({ type: 'success', message: 'Notes saved' });
+      } else {
+        setToast({ type: 'error', message: data.message || 'Could not save notes' });
+      }
+    } catch (error) {
+      setToast({ type: 'error', message: 'Could not save notes' });
+    } finally {
+      setSavingNotes(false);
+    }
+  };
 
   const fetchOrderDetails = async () => {
     setLoading(true);
@@ -309,11 +338,32 @@ const OrderView = () => {
             <div className="view-card shipping-card">
               <div className="card-title">
                 <Truck size={20} />
-                <h2>Al-Waseet Shipping</h2>
+                <h2>ZMC Cargo Shipping</h2>
               </div>
               <div className="shipping-inner">
                  <ShippingSection order={order} onUpdate={fetchOrderDetails} />
               </div>
+            </div>
+
+            {/* Tickets earned by this order */}
+            <div className="view-card">
+              <div className="card-title">
+                <Ticket size={20} />
+                <h2>Raffle Tickets ({order.campaign_entries?.length || 0})</h2>
+              </div>
+              {order.campaign_entries?.length ? (
+                <ul className="order-ticket-list">
+                  {order.campaign_entries.map((t) => (
+                    <li key={t.id || t.ticket_number}>
+                      <span className="order-ticket-number">{t.ticket_number}</span>
+                      <span className="order-ticket-campaign">{t.campaign_title || `Prize #${t.campaign_id}`}</span>
+                      {Number(t.is_winner) === 1 && <span className="order-ticket-winner">Winner</span>}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="no-data">No tickets — this order has no prize-linked T-shirts.</p>
+              )}
             </div>
 
             {/* Admin Notes */}
@@ -322,12 +372,23 @@ const OrderView = () => {
                 <Clock size={20} />
                 <h2>Admin Notes</h2>
               </div>
-              <textarea 
+              <textarea
                 className="admin-notes-area"
-                placeholder="Add private notes about this order..."
-                value={order.admin_notes || ''}
-                readOnly
+                placeholder="Add private notes about this order (only the admin team sees these)..."
+                value={notesDraft}
+                onChange={(e) => setNotesDraft(e.target.value)}
+                maxLength={5000}
               />
+              <div className="admin-notes-actions">
+                <button
+                  type="button"
+                  className="primary-btn"
+                  onClick={saveNotes}
+                  disabled={savingNotes || notesDraft === (order.admin_notes || '')}
+                >
+                  {savingNotes ? 'Saving...' : 'Save notes'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

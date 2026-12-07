@@ -21,11 +21,13 @@ const Notifications = () => {
   };
 
   const handleSelectAllCustomers = () => {
-    const customersWithTokens = getFilteredCustomers().filter(c => c.fcm_token);
-    if (selectedCustomers.length === customersWithTokens.length) {
+    // Every customer can be chosen: the in-app inbox always gets the message,
+    // the phone push only goes to customers with a device token.
+    const visible = getFilteredCustomers();
+    if (selectedCustomers.length === visible.length) {
       setSelectedCustomers([]);
     } else {
-      setSelectedCustomers(customersWithTokens.map(c => c.id));
+      setSelectedCustomers(visible.map(c => c.id));
     }
   };
 
@@ -100,19 +102,41 @@ const Notifications = () => {
     }
     
     // Add custom JSON data if provided
-    if (formData.data) {
+    if (formData.data && formData.data.trim()) {
+      let customData;
       try {
-        const customData = JSON.parse(formData.data);
-        Object.assign(data, customData);
-      } catch (error) {
-        console.error('Invalid JSON in data field:', error);
+        customData = JSON.parse(formData.data);
+      } catch {
+        throw new Error('Custom data is not valid JSON. Fix it or clear the field.');
       }
+      if (!customData || typeof customData !== 'object' || Array.isArray(customData)) {
+        throw new Error('Custom data must be a JSON object, for example {"key": "value"}.');
+      }
+      Object.assign(data, customData);
     }
     
     return Object.keys(data).length > 0 ? data : undefined;
   };
 
   const handleSendNotification = async (type) => {
+    let notificationData;
+    try {
+      notificationData = buildNotificationData();
+    } catch (err) {
+      setResult({ success: false, message: err.message });
+      return;
+    }
+    if (type === 'topic' && !window.confirm(
+      `Send "${formData.title}" to ALL customers?\n\nEvery phone subscribed to the app gets a push and every active customer gets it in their inbox. This cannot be undone.`
+    )) {
+      return;
+    }
+    if (type === 'customers' && !window.confirm(
+      `Send "${formData.title}" to ${selectedCustomers.length} selected customer(s)?`
+    )) {
+      return;
+    }
+
     setLoading(true);
     setResult(null);
 
@@ -126,7 +150,7 @@ const Notifications = () => {
             topic: formData.topic,
             title: formData.title,
             body: formData.body,
-            data: buildNotificationData(),
+            data: notificationData,
             image: formData.image || undefined
           };
           break;
@@ -146,7 +170,7 @@ const Notifications = () => {
             customerIds: selectedCustomers,
             title: formData.title,
             body: formData.body,
-            data: buildNotificationData(),
+            data: notificationData,
             image: formData.image || undefined
           };
           break;
@@ -167,8 +191,10 @@ const Notifications = () => {
       const data = await response.json();
 
       if (data.success) {
+        const noPush = type === 'customers' && Number(data.result?.pushDelivered) === 0;
         setResult({
           success: true,
+          warning: noPush,
           message: data.message,
           details: data.result
         });
@@ -215,7 +241,7 @@ const Notifications = () => {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          type: activeTab === 'topic' ? 'topic' : 'customer',
+          type: activeTab === 'topic' ? 'topic' : 'customer_id',
           target: activeTab === 'topic' ? formData.topic : (selectedCustomers[0] || null),
           title: 'Test Notification',
           body: 'This is a test notification from Canzey Admin Panel'
@@ -310,8 +336,8 @@ const Notifications = () => {
                         {getFilteredCustomers().filter(customer => !selectedCustomers.includes(customer.id)).map(customer => (
                           <div 
                             key={customer.id} 
-                            className={`dropdown-item ${!customer.fcm_token ? 'disabled' : 'clickable'}`}
-                            onClick={() => customer.fcm_token && handleCustomerSelect(customer.id)}
+                            className="dropdown-item clickable"
+                            onClick={() => handleCustomerSelect(customer.id)}
                           >
                             <div className="tile-content">
                               <div className="tile-header">
@@ -319,7 +345,7 @@ const Notifications = () => {
                                   {customer.first_name} {customer.last_name}
                                 </span>
                                 <span className={`fcm-badge ${customer.fcm_token ? 'has-token' : 'no-token'}`}>
-                                  {customer.fcm_token ? '✓ FCM' : '✗ No FCM'}
+                                  {customer.fcm_token ? '✓ Push + inbox' : 'Inbox only'}
                                 </span>
                               </div>
                               <div className="tile-details">
@@ -511,7 +537,11 @@ const Notifications = () => {
                   disabled={loading || !formData.title || !formData.body || (activeTab === 'customers' && selectedCustomers.length === 0)}
                 >
                   {loading ? <Loader size={16} className="animate-spin" /> : <Send size={16} />}
-                  {loading ? 'Sending...' : `Send to ${selectedCustomers.length} Customer${selectedCustomers.length !== 1 ? 's' : ''}`}
+                  {loading
+                    ? 'Sending...'
+                    : activeTab === 'topic'
+                      ? 'Send to All Customers'
+                      : `Send to ${selectedCustomers.length} Customer${selectedCustomers.length !== 1 ? 's' : ''}`}
                 </button>
               </div>
             </div>
@@ -524,7 +554,7 @@ const Notifications = () => {
                   <>
                     <CheckCircle size={24} className="result-icon success-icon" />
                     <div className="result-title-section">
-                      <h4>✓ Notification Sent Successfully!</h4>
+                      <h4>{result.warning ? 'Saved to inbox — no push delivered' : '✓ Notification sent'}</h4>
                       <p className="result-subtitle">{result.message}</p>
                     </div>
                   </>
@@ -547,10 +577,22 @@ const Notifications = () => {
                       {result.details.requestedCustomers || result.details.recipients || 'All subscribers'}
                     </span>
                   </div>
-                  {result.details.customersWithTokens && (
+                  {result.details.savedToInbox !== undefined && (
                     <div className="detail-row">
-                      <span className="detail-key">With FCM Tokens:</span>
-                      <span className="detail-value">{result.details.customersWithTokens}</span>
+                      <span className="detail-key">Saved to inbox:</span>
+                      <span className="detail-value">{result.details.savedToInbox}</span>
+                    </div>
+                  )}
+                  {result.details.pushDelivered !== undefined && (
+                    <div className="detail-row">
+                      <span className="detail-key">Push delivered:</span>
+                      <span className="detail-value">{result.details.pushDelivered}</span>
+                    </div>
+                  )}
+                  {Number(result.details.expiredTokensRemoved) > 0 && (
+                    <div className="detail-row">
+                      <span className="detail-key">Expired tokens removed:</span>
+                      <span className="detail-value">{result.details.expiredTokensRemoved}</span>
                     </div>
                   )}
                   {result.details.messageId && (

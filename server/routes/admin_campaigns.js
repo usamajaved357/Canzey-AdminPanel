@@ -97,11 +97,14 @@ router.put('/:id', authenticateToken, requireAdmin, upload.array('images', 5), a
  */
 router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
   const campaignId = parseInt(req.params.id);
-  const result = await deleteCampaign(campaignId);
+  const force = req.query.force === '1' || req.query.force === 'true';
+  const result = await deleteCampaign(campaignId, { force });
 
   if (!result.success) {
-    return res.status(400).json({
+    return res.status(result.code === 'HAS_TICKETS' ? 409 : 400).json({
       success: false,
+      code: result.code,
+      ticket_count: result.ticket_count,
       message: result.error,
     });
   }

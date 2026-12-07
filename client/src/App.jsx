@@ -16,6 +16,7 @@ import Tickets from './pages/tickets/Tickets'
 import Banners from './pages/banners/Banners'
 import Notifications from './pages/notifications/Notifications'
 import Draws from './pages/draws/Draws'
+import NotFound from './pages/notfound/NotFound'
 import Settings from './pages/settings/Settings'
 import { isTokenExpired } from './utils/session'
 
@@ -122,6 +123,11 @@ function App() {
             <Route path="/settings" element={
               <ProtectedRoute>
                 <Settings />
+              </ProtectedRoute>
+            } />
+            <Route path="*" element={
+              <ProtectedRoute>
+                <NotFound />
               </ProtectedRoute>
             } />
           </Routes>

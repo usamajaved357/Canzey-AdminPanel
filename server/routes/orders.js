@@ -6,7 +6,8 @@ import {
   getOrderById,
   getAllOrders,
   updateOrderStatus,
-  updatePaymentStatus
+  updatePaymentStatus,
+  updateAdminNotes
 } from '../controllers/orderController.js';
 
 const router = express.Router();
@@ -23,6 +24,9 @@ router.patch('/admin/:orderId/status', authenticateToken, requireAdmin, updateOr
 
 // Update payment status (admin)
 router.patch('/admin/:orderId/payment', authenticateToken, requireAdmin, updatePaymentStatus);
+
+// Save private admin notes (admin)
+router.patch('/admin/:orderId/notes', authenticateToken, requireAdmin, updateAdminNotes);
 
 /**
  * Public/Customer Routes

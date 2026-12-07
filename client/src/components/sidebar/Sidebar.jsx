@@ -44,7 +44,7 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen }) => {
             <Link
               key={index}
               to={item.path}
-              className={`sidebar-nav-item ${location.pathname === item.path ? 'active' : ''}`}
+              className={`sidebar-nav-item ${location.pathname === item.path || location.pathname.startsWith(`${item.path}/`) ? 'active' : ''}`}
               onClick={() => {
                 // Close sidebar on mobile after navigation
                 if (window.innerWidth < 1024) {

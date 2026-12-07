@@ -240,8 +240,10 @@ export async function updateCustomer(customerId, updateData) {
     
     const [customers] = await connection.execute('SELECT * FROM customers WHERE id = ?', [customerId]);
     connection.release();
-    
-    return { success: true, customer: customers[0], message: 'Customer updated successfully' };
+
+    // Never send password hashes or push tokens back to the admin panel.
+    const { password_hash, fcm_token, ...customer } = customers[0] || {};
+    return { success: true, customer, message: 'Customer updated successfully' };
   } catch (error) {
     console.error('Update customer error:', error);
     return { success: false, error: 'Server error while updating customer' };

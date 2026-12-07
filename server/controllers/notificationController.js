@@ -98,39 +98,39 @@ export async function sendCustomerNotification(req, res) {
       data: data || { route: '/notifications', type: 'direct' },
     });
 
-    const result = {
-      success: inboxResults.some((r) => r.success) || inboxResults.length > 0,
-      type: 'bulk',
-      recipients: {
-        total: customerIds.length,
-        success: inboxResults.filter((r) => r.success).length,
-        failed: inboxResults.filter((r) => !r.success).length,
-      },
-    };
+    const saved = inboxResults.filter((r) => r.success).length;
+    const pushed = inboxResults.filter((r) => r.pushed).length;
+    const cleared = inboxResults.filter((r) => r.tokenCleared).length;
 
-    // Keep FCM bulk path for tokens that notifyCustomer already attempted;
-    // avoid double-send. notifyCustomer already pushed.
-
-    if (result.success) {
-      console.log('✅ [NOTIFICATION API] Multiple customers notification sent successfully');
-      res.json({
-        success: true,
-        message: 'Multiple customers notification sent successfully',
-        result: {
-          ...result,
-          requestedCustomers: customerIds.length,
-          customersWithTokens: inboxResults.filter((r) => r.pushed).length,
-          customerIds
-        }
-      });
-    } else {
-      console.log('❌ [NOTIFICATION API] Multiple customers notification failed:', result.error);
-      res.status(500).json({
+    if (saved === 0) {
+      return res.status(500).json({
         success: false,
-        message: 'Failed to send multiple customers notification',
-        error: result.error
+        message: 'The notification could not be saved for any of the selected customers.',
       });
     }
+
+    // Be honest about delivery: the inbox always gets it, a phone push only
+    // when the customer has a working device token.
+    const parts = [`Saved to ${saved} customer inbox(es).`];
+    parts.push(pushed > 0
+      ? `Push delivered to ${pushed} phone(s).`
+      : 'No push was delivered (no working device token).');
+    if (cleared > 0) parts.push(`${cleared} expired device token(s) were removed.`);
+
+    res.json({
+      success: true,
+      message: parts.join(' '),
+      result: {
+        type: 'bulk',
+        requestedCustomers: customerIds.length,
+        savedToInbox: saved,
+        pushDelivered: pushed,
+        pushNotDelivered: saved - pushed,
+        expiredTokensRemoved: cleared,
+        customersWithTokens: pushed,
+        customerIds,
+      },
+    });
   } catch (error) {
     console.error('❌ [NOTIFICATION API] Error in multiple customers notification:', error);
     res.status(500).json({

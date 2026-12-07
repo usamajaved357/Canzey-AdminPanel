@@ -62,6 +62,10 @@ const ProductModal = ({
   allProducts = [],       // ← full products list to detect taken prizes
   editingProductId = null // ← id of product being edited (null when creating)
 }) => {
+  // The backend accepts a draw date only once a saved product's allocation is sold out.
+  const remainingRaw = formData.tickets_remaining;
+  const drawDateOpen = Boolean(isEditing) && remainingRaw !== '' && remainingRaw !== null &&
+    remainingRaw !== undefined && Number(remainingRaw) <= 0;
   const [newColorName, setNewColorName] = useState('');
   const [newColorCode, setNewColorCode] = useState('#000000');
   const [newSize, setNewSize] = useState('');
@@ -535,12 +539,14 @@ const ProductModal = ({
                     value={toIraqInputValue(formData.draw_date)}
                     onChange={onInputChange}
                     className="ticket-input"
-                    disabled={isLocked || Number(formData.tickets_remaining ?? formData.tickets_required) > 0}
+                    disabled={isLocked || !drawDateOpen}
                   />
                   <small>
-                    {Number(formData.tickets_remaining ?? formData.tickets_required) > 0
-                      ? 'Available after this campaign sells out.'
-                      : 'Set the draw date now that the allocation is sold out.'}
+                    {!isEditing
+                      ? 'Set after the product is saved and its allocation sells out.'
+                      : drawDateOpen
+                        ? 'Set the draw date now that the allocation is sold out.'
+                        : 'Available after this campaign sells out.'}
                   </small>
                 </div>
               </div>

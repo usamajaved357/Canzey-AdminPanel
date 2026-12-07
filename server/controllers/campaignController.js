@@ -411,12 +411,27 @@ export async function updateCampaign(campaignId, updateData) {
 /**
  * Delete campaign (admin only)
  */
-export async function deleteCampaign(campaignId) {
+export async function deleteCampaign(campaignId, { force = false } = {}) {
   try {
     console.log('📝 [DELETE CAMPAIGN] Request received');
     console.log('   Campaign ID:', campaignId);
     
     const connection = await pool.getConnection();
+    // Deleting a campaign cascades to every customer ticket for it. Refuse unless
+    // the admin has seen the count and confirmed.
+    const [[{ ticketCount }]] = await connection.execute(
+      'SELECT COUNT(*) AS ticketCount FROM campaign_tickets WHERE campaign_id = ?',
+      [campaignId]
+    );
+    if (Number(ticketCount) > 0 && !force) {
+      connection.release();
+      return {
+        success: false,
+        code: 'HAS_TICKETS',
+        ticket_count: Number(ticketCount),
+        error: `This prize has ${ticketCount} customer ticket(s). Deleting it also deletes those tickets.`,
+      };
+    }
     const [result] = await connection.execute('DELETE FROM campaigns WHERE id = ?', [campaignId]);
     connection.release();
     

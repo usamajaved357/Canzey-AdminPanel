@@ -157,6 +157,7 @@ const Campaigns = () => {
         setFormData({
           title: '',
           description: '',
+          category: 'featured',
           status: 'active',
           start_at: '',
           end_at: '',
@@ -195,19 +196,31 @@ const Campaigns = () => {
   };
 
   const handleDelete = async (campaignId) => {
-    if (!confirm('Are you sure you want to delete this campaign?')) {
+    if (!confirm('Are you sure you want to delete this prize?')) {
       return;
     }
 
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`/api/admin/campaigns/${campaignId}`, {
+      const send = (force) => fetch(`/api/admin/campaigns/${campaignId}${force ? '?force=1' : ''}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         }
       });
+      let response = await send(false);
+
+      if (response.status === 409) {
+        const info = await response.json();
+        const ok = confirm(
+          `This prize has ${info.ticket_count} customer ticket(s).\n\n` +
+          'Deleting it also deletes all of those tickets permanently. This cannot be undone.\n\n' +
+          'Delete the prize and its tickets?'
+        );
+        if (!ok) return;
+        response = await send(true);
+      }
 
       if (response.ok) {
         await fetchCampaigns();
@@ -226,6 +239,7 @@ const Campaigns = () => {
     setFormData({
       title: '',
       description: '',
+      category: 'featured',
       status: 'active',
       start_at: '',
       end_at: '',

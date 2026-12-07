@@ -3,12 +3,14 @@ import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { Truck, RefreshCw, Send, Download, FlaskConical, ExternalLink, MapPin, Package, Heart } from 'lucide-react';
 import { API_BASE_URL } from '../../../config/api';
+import { formatIQD } from '../../../utils/money';
 import '../../../components/ui/ToggleSwitch.css';
 
-const TEST_MODE_KEY = 'zmcOrderTestMode';
+// Sandbox is the default. Booking a live (real) ZMC shipment needs an explicit switch.
+const SANDBOX_KEY = 'zmcOrderSandbox';
 
 const isTestShipment = (order) =>
-  Boolean(order?.shipping_company?.includes('(Test)'));
+  /\(test\)/i.test(order?.shipping_company || '');
 
 const getDonatedCount = (order) =>
   (order?.items || []).reduce((sum, item) => sum + (Number(item.donated_quantity) || 0), 0);
@@ -28,28 +30,39 @@ const buildLocationLine = (addr) => {
   return parts.join(', ');
 };
 
+const norm = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+const formatWhen = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString();
+};
+
 const ShippingSection = ({ order, onUpdate }) => {
   const [loading, setLoading] = useState(false);
+  const [provinces, setProvinces] = useState([]);
   const [cities, setCities] = useState([]);
-  const [regions, setRegions] = useState([]);
+  const [listError, setListError] = useState('');
   const [trackingInfo, setTrackingInfo] = useState(null);
+  const [trackingError, setTrackingError] = useState('');
   const [showShipForm, setShowShipForm] = useState(false);
   const [prefilled, setPrefilled] = useState(false);
   const [testMode, setTestMode] = useState(() => {
     try {
-      return localStorage.getItem(TEST_MODE_KEY) === 'true';
+      return localStorage.getItem(SANDBOX_KEY) !== 'false';
     } catch {
-      return false;
+      return true;
     }
   });
 
   const [formData, setFormData] = useState({
+    province_id: '',
     city_id: '',
-    region_id: '',
     total_weight: '1',
     content_type: 'XPS',
     service_type: 'NCND',
     items_number: '1',
+    cod_amount: '',
     location: '',
     notes: ''
   });
@@ -57,120 +70,138 @@ const ShippingSection = ({ order, onUpdate }) => {
   const token = localStorage.getItem('token');
   const headers = { Authorization: `Bearer ${token}` };
   const hasShipment = Boolean(order?.shipping_track_id);
-  const showTestBadge = testMode || isTestShipment(order);
-  const labelEnv = showTestBadge ? 'sandbox' : 'prod';
+  const existingIsTest = isTestShipment(order);
+  const hasLiveShipment = hasShipment && !existingIsTest;
+  const listEnv = testMode ? 'sandbox' : 'prod';
   const itemCount = getTotalItemCount(order);
   const donatedCount = getDonatedCount(order);
   const isFullyDonated = (order?.items || []).length > 0 && getDeliverableCount(order) === 0;
 
-  const fetchCities = useCallback(async () => {
+  const fetchProvinces = useCallback(async () => {
     try {
-      const res = await axios.get(`${API_BASE_URL}/api/admin/shipping/cities`, { headers });
-      if (res.data.success) setCities(res.data.data || []);
+      setListError('');
+      const res = await axios.get(`${API_BASE_URL}/api/admin/shipping/provinces?env=${listEnv}`, { headers });
+      if (res.data.success) {
+        setProvinces(res.data.data || []);
+        return res.data.data || [];
+      }
     } catch (err) {
-      console.error('Error fetching cities:', err);
-    }
-  }, [token]);
-
-  const fetchRegionsForCity = useCallback(async (cityId) => {
-    if (!cityId) return [];
-    try {
-      const res = await axios.get(`${API_BASE_URL}/api/admin/shipping/regions/${cityId}`, { headers });
-      if (res.data.success) return res.data.data || [];
-    } catch (err) {
-      console.error('Error fetching regions:', err);
+      setListError(err.response?.data?.message || 'Could not load the ZMC province list.');
     }
     return [];
-  }, [token]);
+  }, [token, listEnv]);
 
-  const applyOrderPrefill = useCallback(async (cityList) => {
+  const fetchCitiesForProvince = useCallback(async (provinceId) => {
+    if (!provinceId) return [];
+    try {
+      const res = await axios.get(
+        `${API_BASE_URL}/api/admin/shipping/cities?provinceId=${provinceId}&env=${listEnv}`,
+        { headers }
+      );
+      if (res.data.success) return res.data.data || [];
+    } catch (err) {
+      setListError(err.response?.data?.message || 'Could not load the ZMC city list.');
+    }
+    return [];
+  }, [token, listEnv]);
+
+  // Match the customer's city against ZMC's provinces, then pick the city of the
+  // same name inside that province (e.g. Erbil -> Erbil). Anything else is manual.
+  const applyOrderPrefill = useCallback(async (provinceList) => {
     const addr = order?.shipping_address;
-    const count = getTotalItemCount(order);
     const base = {
-      total_weight: String(Math.max(1, count)),
-      items_number: String(count),
+      province_id: '',
+      city_id: '',
+      total_weight: String(Math.max(1, itemCount)),
+      items_number: String(itemCount),
+      cod_amount: String(Number(order?.total_amount) || 0),
       location: buildLocationLine(addr) || addr?.address || '',
       notes: order?.customer_notes || order?.notes || '',
       content_type: 'XPS',
       service_type: 'NCND',
     };
 
-    if (!addr?.city || !cityList.length) {
-      setFormData(prev => ({ ...prev, ...base }));
+    const wanted = norm(addr?.city);
+    const province = wanted
+      ? provinceList.find(p => norm(p.name) === wanted) ||
+        provinceList.find(p => norm(p.name).includes(wanted) || wanted.includes(norm(p.name)))
+      : null;
+
+    if (!province) {
+      setCities([]);
+      setFormData(base);
       setPrefilled(true);
       return;
     }
 
-    const orderCity = addr.city.toLowerCase().trim();
-    const matchedCity = cityList.find(c => {
-      const zmcCity = (c.city_name || c.name || '').toLowerCase().trim();
-      return zmcCity === orderCity || zmcCity.includes(orderCity) || orderCity.includes(zmcCity);
-    });
-
-    if (!matchedCity) {
-      setFormData(prev => ({ ...prev, ...base }));
-      setPrefilled(true);
-      return;
-    }
-
-    const cityId = String(matchedCity.id);
-    const regionList = await fetchRegionsForCity(matchedCity.id);
-    setRegions(regionList);
-
-    setFormData({
-      ...base,
-      city_id: cityId,
-      region_id: regionList.length ? String(regionList[0].id) : '',
-    });
+    const cityList = await fetchCitiesForProvince(province.id);
+    setCities(cityList);
+    const city = cityList.find(c => norm(c.name) === wanted) || cityList.find(c => norm(c.name) === norm(province.name));
+    setFormData({ ...base, province_id: String(province.id), city_id: city ? String(city.id) : '' });
     setPrefilled(true);
-  }, [order, fetchRegionsForCity]);
+  }, [order, itemCount, fetchCitiesForProvince]);
+
+  const fetchTrackingInfo = async () => {
+    if (!order?.shipping_track_id) return;
+    try {
+      setLoading(true);
+      setTrackingError('');
+      const res = await axios.get(
+        `${API_BASE_URL}/api/admin/shipping/status/${encodeURIComponent(order.shipping_track_id)}`,
+        { headers }
+      );
+      if (res.data.success) setTrackingInfo(res.data.data);
+    } catch (err) {
+      setTrackingInfo(null);
+      setTrackingError(err.response?.data?.message || 'Could not get the status from ZMC.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    if (order?.shipping_track_id) {
-      fetchTrackingInfo();
-    } else {
-      setTrackingInfo(null);
-    }
-    fetchCities();
+    setTrackingInfo(null);
+    setTrackingError('');
+    if (order?.shipping_track_id) fetchTrackingInfo();
+    setShowShipForm(false);
     setPrefilled(false);
   }, [order?.id, order?.shipping_track_id]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(TEST_MODE_KEY, testMode ? 'true' : 'false');
+      localStorage.setItem(SANDBOX_KEY, testMode ? 'true' : 'false');
     } catch {
       /* ignore */
     }
   }, [testMode]);
 
   useEffect(() => {
-    if (showShipForm && cities.length > 0 && !prefilled) {
-      applyOrderPrefill(cities);
-    }
-  }, [showShipForm, cities, prefilled, applyOrderPrefill]);
+    if (!showShipForm || prefilled) return;
+    (async () => {
+      const list = provinces.length ? provinces : await fetchProvinces();
+      if (list.length) await applyOrderPrefill(list);
+    })();
+  }, [showShipForm, prefilled, provinces, fetchProvinces, applyOrderPrefill]);
 
-  const fetchTrackingInfo = async () => {
-    if (!order?.shipping_track_id) return;
-    try {
-      setLoading(true);
-      const res = await axios.get(
-        `${API_BASE_URL}/api/admin/shipping/status/${order.shipping_track_id}?env=${labelEnv}`,
-        { headers }
+  const handleTestModeChange = (checked) => {
+    if (!checked) {
+      const ok = window.confirm(
+        'Switch to LIVE ZMC?\n\nThe next shipment you create will be a real booking: ZMC will collect the parcel, ' +
+        'the order will be marked shipped and the customer will be notified.'
       );
-      if (res.data.success) setTrackingInfo(res.data.data);
-    } catch (err) {
-      console.error('Error fetching tracking:', err);
-    } finally {
-      setLoading(false);
+      if (!ok) return;
     }
+    setTestMode(checked);
+    setProvinces([]);
+    setPrefilled(false);
   };
 
-  const downloadLabel = async (trackId, env = labelEnv) => {
+  const downloadLabel = async (trackId) => {
     const response = await axios.get(
-      `${API_BASE_URL}/api/admin/shipping/label/${trackId}?env=${env}&orderId=${order.id}`,
+      `${API_BASE_URL}/api/admin/shipping/label/${encodeURIComponent(trackId)}?env=${listEnv}&orderId=${order.id}`,
       { headers, responseType: 'blob' }
     );
-    const url = window.URL.createObjectURL(new Blob([response.data]));
+    const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
     const link = document.createElement('a');
     link.href = url;
     link.setAttribute('download', `ZMC-Label-${trackId}.pdf`);
@@ -185,24 +216,27 @@ const ShippingSection = ({ order, onUpdate }) => {
     setShowShipForm(true);
   };
 
-  const handleCityChange = async (e) => {
-    const cityId = e.target.value;
-    setFormData(prev => ({ ...prev, city_id: cityId, region_id: '' }));
-    if (cityId) {
-      const regionList = await fetchRegionsForCity(cityId);
-      setRegions(regionList);
-      if (regionList.length > 0) {
-        setFormData(prev => ({ ...prev, city_id: cityId, region_id: String(regionList[0].id) }));
-      }
-    } else {
-      setRegions([]);
-    }
+  const handleProvinceChange = async (e) => {
+    const provinceId = e.target.value;
+    setFormData(prev => ({ ...prev, province_id: provinceId, city_id: '' }));
+    setCities(provinceId ? await fetchCitiesForProvince(provinceId) : []);
   };
 
   const handleCreateShipment = async (e) => {
     e.preventDefault();
-    if (!formData.city_id || !formData.region_id) {
-      alert('Please select City and Region');
+    if (!formData.province_id || !formData.city_id) {
+      alert('Please choose the ZMC province and city.');
+      return;
+    }
+    const cod = Number(formData.cod_amount);
+    if (formData.cod_amount === '' || !Number.isFinite(cod) || cod < 0) {
+      alert('Amount to collect must be 0 or more.');
+      return;
+    }
+    if (!testMode && !window.confirm(
+      `Book a REAL ZMC shipment?\n\nThe courier will collect ${formatIQD(cod)} from the customer. ` +
+      'The order will be marked shipped and the customer notified.'
+    )) {
       return;
     }
 
@@ -213,10 +247,10 @@ const ShippingSection = ({ order, onUpdate }) => {
         isTest: testMode,
         shippingData: {
           ...formData,
-          env: testMode ? 'sandbox' : 'prod',
-          client_name: order.shipping_address?.name || `${order.first_name} ${order.last_name}`.trim(),
+          env: listEnv,
+          client_name: order.shipping_address?.name || `${order.first_name || ''} ${order.last_name || ''}`.trim(),
           client_mobile: order.shipping_address?.phone || order.phone_number || '0000000000',
-          price: order.total_amount,
+          cod_amount: cod,
           location: formData.location || buildLocationLine(order.shipping_address) || '',
           notes: formData.notes || order.customer_notes || ''
         }
@@ -224,21 +258,15 @@ const ShippingSection = ({ order, onUpdate }) => {
 
       const res = await axios.post(`${API_BASE_URL}/api/admin/shipping/create`, payload, { headers });
       if (res.data.success) {
-        let labelDownloaded = false;
+        let labelNote = '';
         if (res.data.labelAvailable && res.data.trackId) {
           try {
-            await downloadLabel(res.data.trackId, res.data.env || labelEnv);
-            labelDownloaded = true;
+            await downloadLabel(res.data.trackId);
           } catch (downloadErr) {
-            console.error('Auto label download failed:', downloadErr);
+            labelNote = '\n\nThe label could not be downloaded yet. Use "Download / Print Label" later.';
           }
         }
-
-        const statusMsg = labelDownloaded || res.data.orderStatus === 'shipped'
-          ? 'Shipment created — label ready. Order marked as SHIPPED.'
-          : res.data.message || 'Shipment created successfully!';
-
-        alert(statusMsg);
+        alert(`${res.data.message}${labelNote}`);
         setShowShipForm(false);
         if (onUpdate) await onUpdate();
       }
@@ -253,11 +281,15 @@ const ShippingSection = ({ order, onUpdate }) => {
     if (!order?.shipping_track_id) return;
     try {
       setLoading(true);
-      await downloadLabel(order.shipping_track_id, labelEnv);
-      alert('Label downloaded — order marked as shipped.');
-      if (onUpdate) await onUpdate();
+      await downloadLabel(order.shipping_track_id);
+      if (!existingIsTest && onUpdate) await onUpdate();
     } catch (err) {
-      alert('Failed to download label. It might not be available yet.');
+      let message = 'It might not be available yet.';
+      try {
+        const body = JSON.parse(await err.response?.data?.text());
+        if (body?.message) message = body.message;
+      } catch { /* ignore */ }
+      alert(`Failed to download the label. ${message}`);
     } finally {
       setLoading(false);
     }
@@ -266,23 +298,25 @@ const ShippingSection = ({ order, onUpdate }) => {
   const renderTestModeRow = () => (
     <div className="shipping-test-row">
       <div className="shipping-test-toggle">
-        <label className="toggle-switch" title="Use ZMC sandbox for this order">
+        <label className="toggle-switch" title="Book in the ZMC sandbox (no real shipment)">
           <input
             type="checkbox"
             checked={testMode}
-            onChange={(e) => setTestMode(e.target.checked)}
-            disabled={hasShipment}
+            onChange={(e) => handleTestModeChange(e.target.checked)}
+            disabled={hasLiveShipment}
           />
           <span className="slider" />
         </label>
         <div>
-          <span className="shipping-test-label">Test Mode (Sandbox)</span>
+          <span className="shipping-test-label">
+            {testMode ? 'Sandbox (test) — no real shipment' : 'LIVE — real ZMC shipment'}
+          </span>
           <Link to="/settings" className="shipping-test-link">
             Open full testing page <ExternalLink size={12} />
           </Link>
         </div>
       </div>
-      {showTestBadge && (
+      {(existingIsTest || (!hasShipment && testMode)) && (
         <span className="testing-shipment-tag">
           <FlaskConical size={12} />
           Testing Shipment
@@ -311,6 +345,150 @@ const ShippingSection = ({ order, onUpdate }) => {
     );
   };
 
+  const renderTracking = () => {
+    if (trackingError) {
+      return <div className="ship-form-autofill-warning">{trackingError}</div>;
+    }
+    if (!trackingInfo) return null;
+    return (
+      <div className="ship-tracking">
+        <div className="track-details-row">
+          <span>ZMC status: {trackingInfo.status_name || '—'}</span>
+          <span>{formatWhen(trackingInfo.status_date)}</span>
+        </div>
+        {trackingInfo.reject_reason && (
+          <div className="ship-form-autofill-warning">Rejected: {trackingInfo.reject_reason}</div>
+        )}
+        {trackingInfo.history?.length > 0 && (
+          <ol className="ship-history">
+            {trackingInfo.history.map((h, i) => (
+              <li key={`${h.statusCode}-${h.date}-${i}`}>
+                <span className="ship-history-status">{h.status}</span>
+                <span className="ship-history-date">{formatWhen(h.date)}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    );
+  };
+
+  const renderForm = () => (
+    <form className="ship-form" onSubmit={handleCreateShipment}>
+      <div className="form-header">
+        <h4>{testMode ? 'Create ZMC Sandbox Test Shipment' : 'Create ZMC Cargo Shipment'}</h4>
+        <button type="button" className="close-form" onClick={() => setShowShipForm(false)} aria-label="Close">×</button>
+      </div>
+
+      {renderPrefillSummary()}
+
+      {testMode ? (
+        <div className="ship-form-test-notice">
+          Sandbox booking — nothing is shipped, the order status stays as it is and the customer is not notified.
+        </div>
+      ) : (
+        <div className="ship-form-autofill-warning">
+          LIVE booking — ZMC will collect this parcel and the customer will be notified.
+        </div>
+      )}
+
+      {listError && <div className="ship-form-autofill-warning">{listError}</div>}
+
+      {prefilled && formData.city_id && (
+        <div className="ship-form-autofill-notice">
+          Auto-filled province, city, items ({formData.items_number}) and delivery address. Check them before booking.
+        </div>
+      )}
+
+      {prefilled && order?.shipping_address?.city && !formData.city_id && (
+        <div className="ship-form-autofill-warning">
+          City &quot;{order.shipping_address.city}&quot; did not match the ZMC list — choose the province and city.
+        </div>
+      )}
+
+      <div className="form-grid">
+        <div className="form-group">
+          <label>Province</label>
+          <select value={formData.province_id} onChange={handleProvinceChange} required>
+            <option value="">Select province</option>
+            {provinces.map(p => (
+              <option key={p.id} value={String(p.id)}>{p.name}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="form-group">
+          <label>City / district</label>
+          <select
+            value={formData.city_id}
+            onChange={(e) => setFormData({ ...formData, city_id: e.target.value })}
+            required
+            disabled={!formData.province_id}
+          >
+            <option value="">Select city</option>
+            {cities.map(c => (
+              <option key={c.id} value={String(c.id)}>{c.name}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="form-group">
+          <label>Total Weight (kg)</label>
+          <input
+            type="number"
+            value={formData.total_weight}
+            onChange={(e) => setFormData({ ...formData, total_weight: e.target.value })}
+            min="0.1"
+            step="0.1"
+          />
+        </div>
+
+        <div className="form-group">
+          <label>No. of Items</label>
+          <input
+            type="number"
+            value={formData.items_number}
+            onChange={(e) => setFormData({ ...formData, items_number: e.target.value })}
+            min="1"
+          />
+        </div>
+
+        <div className="form-group">
+          <label>Amount to collect (IQD)</label>
+          <input
+            type="number"
+            value={formData.cod_amount}
+            onChange={(e) => setFormData({ ...formData, cod_amount: e.target.value })}
+            min="0"
+            step="1"
+            required
+          />
+          <small className="ship-field-hint">
+            Cash the courier collects on delivery. Order total: {formatIQD(order?.total_amount)}.
+            Set 0 if the customer already paid.
+          </small>
+        </div>
+      </div>
+
+      <div className="form-group full-width">
+        <label>Delivery Location</label>
+        <textarea
+          rows={3}
+          placeholder="Street, city, postal code..."
+          value={formData.location}
+          onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+        />
+      </div>
+
+      <div className="form-actions">
+        <button type="button" className="secondary-btn" onClick={() => setShowShipForm(false)}>Cancel</button>
+        <button type="submit" className="primary-btn" disabled={loading}>
+          {loading ? 'Processing...' : testMode ? 'Create Test Shipment' : 'Book Live Shipment & Print Label'}
+        </button>
+      </div>
+    </form>
+  );
+
   if (hasShipment) {
     return (
       <div className="shipping-section-container embedded">
@@ -329,25 +507,40 @@ const ShippingSection = ({ order, onUpdate }) => {
 
           <div className="tracking-main">
             <div className="track-id">
-              <span className="label">ZMC Tracking Ref</span>
+              <span className="label">ZMC Tracking No.</span>
               <span className="value">#{order.shipping_track_id}</span>
             </div>
             <div className="track-status">
               <span className="label">Order Status</span>
-              <span className={`status-text ${order.order_status === 'shipped' ? 'shipped' : 'pending'}`}>
+              <span className={`status-text ${order.order_status === 'delivered' ? 'delivered' : order.order_status === 'shipped' ? 'shipped' : 'pending'}`}>
                 {order.order_status?.toUpperCase() || 'PENDING'}
               </span>
             </div>
           </div>
 
+          {renderTracking()}
+
           <div className="track-footer">
             <button type="button" className="label-download-btn" onClick={handleManualLabelDownload} disabled={loading}>
               <Download size={14} />
-              {loading ? 'Downloading...' : 'Download / Print Label'}
+              {loading ? 'Working...' : 'Download / Print Label'}
             </button>
-            <span className="label-hint">Label download marks this order as shipped.</span>
+            <span className="label-hint">
+              {existingIsTest
+                ? 'Sandbox test — the label does not change the order.'
+                : 'Label download marks this order as shipped.'}
+            </span>
           </div>
         </div>
+
+        {existingIsTest && !showShipForm && (
+          <div className="ship-rebook-row">
+            <button type="button" className="secondary-btn" onClick={handleOpenShipForm}>
+              <Send size={14} /> Replace test shipment
+            </button>
+          </div>
+        )}
+        {existingIsTest && showShipForm && renderForm()}
       </div>
     );
   }
@@ -394,102 +587,10 @@ const ShippingSection = ({ order, onUpdate }) => {
             </div>
           )}
           <button type="button" className="primary-btn ship-cta" onClick={handleOpenShipForm}>
-            <Send size={16} /> Create Shipment
+            <Send size={16} /> {testMode ? 'Create Test Shipment' : 'Create Shipment'}
           </button>
         </div>
-      ) : (
-        <form className="ship-form" onSubmit={handleCreateShipment}>
-          <div className="form-header">
-            <h4>Create ZMC Cargo Shipment</h4>
-            <button type="button" className="close-form" onClick={() => setShowShipForm(false)} aria-label="Close">×</button>
-          </div>
-
-          {renderPrefillSummary()}
-
-          {testMode && (
-            <div className="ship-form-test-notice">
-              Sandbox booking — reference prefixed with <strong>TEST-ORDER</strong>.
-            </div>
-          )}
-
-          {prefilled && formData.city_id && (
-            <div className="ship-form-autofill-notice">
-              Auto-filled city, region, items ({formData.items_number}), and delivery address.
-            </div>
-          )}
-
-          {prefilled && order?.shipping_address?.city && !formData.city_id && (
-            <div className="ship-form-autofill-warning">
-              City &quot;{order.shipping_address.city}&quot; did not match ZMC list — select manually.
-            </div>
-          )}
-
-          <div className="form-grid">
-            <div className="form-group">
-              <label>City</label>
-              <select value={formData.city_id} onChange={handleCityChange} required>
-                <option value="">Select City</option>
-                {cities.map(c => (
-                  <option key={c.id} value={String(c.id)}>{c.city_name || c.name}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="form-group">
-              <label>Region</label>
-              <select
-                value={formData.region_id}
-                onChange={(e) => setFormData({ ...formData, region_id: e.target.value })}
-                required
-                disabled={!formData.city_id}
-              >
-                <option value="">Select Region</option>
-                {regions.map(r => (
-                  <option key={r.id} value={String(r.id)}>{r.region_name || r.name}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="form-group">
-              <label>Total Weight (kg)</label>
-              <input
-                type="number"
-                value={formData.total_weight}
-                onChange={(e) => setFormData({ ...formData, total_weight: e.target.value })}
-                min="0.1"
-                step="0.1"
-              />
-            </div>
-
-            <div className="form-group">
-              <label>No. of Items</label>
-              <input
-                type="number"
-                value={formData.items_number}
-                onChange={(e) => setFormData({ ...formData, items_number: e.target.value })}
-                min="1"
-              />
-            </div>
-          </div>
-
-          <div className="form-group full-width">
-            <label>Delivery Location</label>
-            <textarea
-              rows={3}
-              placeholder="Street, city, postal code..."
-              value={formData.location}
-              onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-            />
-          </div>
-
-          <div className="form-actions">
-            <button type="button" className="secondary-btn" onClick={() => setShowShipForm(false)}>Cancel</button>
-            <button type="submit" className="primary-btn" disabled={loading}>
-              {loading ? 'Processing...' : testMode ? 'Create Test Shipment' : 'Create & Print Label'}
-            </button>
-          </div>
-        </form>
-      )}
+      ) : renderForm()}
     </div>
   );
 };

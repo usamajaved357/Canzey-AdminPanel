@@ -11,15 +11,15 @@ const Settings = () => {
   const [zmcStatus, setZmcStatus] = useState(null);
 
   // For the test booking form
+  const [provinces, setProvinces] = useState([]);
   const [cities, setCities] = useState([]);
-  const [regions, setRegions] = useState([]);
   const [bookingStatus, setBookingStatus] = useState(null);
   const [isBooking, setIsBooking] = useState(false);
   const [formData, setFormData] = useState({
     client_name: 'Ahmed Erbil Test',
     client_mobile: '07501112233',
+    province_id: '',
     city_id: '',
-    region_id: '',
     location: 'Erbil, English Village, Villa 100',
     price: '1500',
     total_weight: '2'
@@ -34,7 +34,7 @@ const Settings = () => {
   const [donateStatus, setDonateStatus] = useState(null);
 
   useEffect(() => {
-    fetchCities();
+    fetchProvinces();
     fetchAppSettings();
   }, []);
 
@@ -81,31 +81,32 @@ const Settings = () => {
     }
   };
 
-  const fetchCities = async () => {
+  // Test bookings always go to the ZMC sandbox, so the lists come from there too.
+  const fetchProvinces = async () => {
     try {
-      const res = await axios.get(`${API_BASE_URL}/api/admin/shipping/cities`, { headers });
-      setCities(Array.isArray(res.data) ? res.data : (res.data.data || []));
+      const res = await axios.get(`${API_BASE_URL}/api/admin/shipping/provinces?env=sandbox`, { headers });
+      setProvinces(res.data.data || []);
+    } catch (err) {
+      console.error('Error fetching provinces:', err);
+      setProvinces([]);
+    }
+  };
+
+  const fetchCities = async (provinceId) => {
+    try {
+      const res = await axios.get(`${API_BASE_URL}/api/admin/shipping/cities?provinceId=${provinceId}&env=sandbox`, { headers });
+      setCities(res.data.data || []);
     } catch (err) {
       console.error('Error fetching cities:', err);
       setCities([]);
     }
   };
 
-  const fetchRegions = async (cityId) => {
-    try {
-      const res = await axios.get(`${API_BASE_URL}/api/admin/shipping/regions/${cityId}`, { headers });
-      setRegions(Array.isArray(res.data) ? res.data : (res.data.data || []));
-    } catch (err) {
-      console.error('Error fetching regions:', err);
-      setRegions([]);
-    }
-  };
-
-  const handleCityChange = (e) => {
-    const cityId = e.target.value;
-    setFormData({ ...formData, city_id: cityId, region_id: '' });
-    if (cityId) fetchRegions(cityId);
-    else setRegions([]);
+  const handleProvinceChange = (e) => {
+    const provinceId = e.target.value;
+    setFormData({ ...formData, province_id: provinceId, city_id: '' });
+    if (provinceId) fetchCities(provinceId);
+    else setCities([]);
   };
 
   const testZmcConnection = async () => {
@@ -127,8 +128,8 @@ const Settings = () => {
 
   const handleTestBook = async (e) => {
     e.preventDefault();
-    if (!formData.city_id || !formData.region_id) {
-      alert('Please select City and Region');
+    if (!formData.province_id || !formData.city_id) {
+      alert('Please choose the province and city');
       return;
     }
     
@@ -139,7 +140,7 @@ const Settings = () => {
       const payload = {
         shippingData: {
           ...formData,
-          env: testEnv,
+          env: 'sandbox',
           content_type: 'XPS',
           service_type: 'NCND',
           items_number: '1'
@@ -163,7 +164,7 @@ const Settings = () => {
   const handleDownloadLabel = async () => {
     if (!bookingStatus?.trackId) return;
     try {
-      const response = await axios.get(`${API_BASE_URL}/api/admin/shipping/label/${bookingStatus.trackId}?env=${testEnv}`, { 
+      const response = await axios.get(`${API_BASE_URL}/api/admin/shipping/label/${encodeURIComponent(bookingStatus.trackId)}?env=sandbox`, { 
         headers,
         responseType: 'blob' 
       });
@@ -188,7 +189,7 @@ const Settings = () => {
             <h1 className="settings-title">Testing & Settings</h1>
             <p className="settings-subtitle">Manage application configuration and integrations.</p>
             <div className="settings-env-row">
-              <label>ZMC Target Environment:</label>
+              <label>ZMC environment for the connection test:</label>
               <select value={testEnv} onChange={e => setTestEnv(e.target.value)}>
                 <option value="prod">Production (Live)</option>
                 <option value="sandbox">Sandbox (Testing)</option>
@@ -234,7 +235,7 @@ const Settings = () => {
                 <h2>Shipping Integration</h2>
                 <span className="badge active">ZMC Cargo</span>
               </div>
-              <p className="settings-card-text">Test your connection to the ZMC Cargo API endpoint.</p>
+              <p className="settings-card-text">Checks that ZMC accepts our credentials for the environment chosen above. It only reads data.</p>
               
               <button 
                 className="zmc-test-btn"
@@ -255,22 +256,22 @@ const Settings = () => {
               <div className="settings-card-header">
                 <h2>Test Shipment Booking</h2>
               </div>
-              <p className="settings-card-text">Book a dummy shipment to the ZMC sandbox to verify it works end-to-end.</p>
+              <p className="settings-card-text">Books a dummy shipment in the ZMC sandbox (always sandbox, never a real shipment) to check booking and labels end to end.</p>
               
               <form className="settings-form" onSubmit={handleTestBook}>
                 <div className="form-group-row">
                   <div className="form-group">
-                    <label>City</label>
-                    <select value={formData.city_id} onChange={handleCityChange} required>
-                      <option value="">Select City</option>
-                      {cities.map(c => <option key={c.id} value={c.id}>{c.city_name || c.name}</option>)}
+                    <label>Province</label>
+                    <select value={formData.province_id} onChange={handleProvinceChange} required>
+                      <option value="">Select province</option>
+                      {provinces.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                   </div>
                   <div className="form-group">
-                    <label>Region</label>
-                    <select value={formData.region_id} onChange={(e) => setFormData({...formData, region_id: e.target.value})} required disabled={!formData.city_id}>
-                      <option value="">Select Region</option>
-                      {regions.map(r => <option key={r.id} value={r.id}>{r.region_name || r.name}</option>)}
+                    <label>City / district</label>
+                    <select value={formData.city_id} onChange={(e) => setFormData({...formData, city_id: e.target.value})} required disabled={!formData.province_id}>
+                      <option value="">Select city</option>
+                      {cities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
                   </div>
                 </div>

@@ -3,6 +3,7 @@ import { validateProductPurchase } from '../utils/prizeAvailability.js';
 import { splitOrderLine } from '../utils/donation.js';
 import { isDonateEnabled } from './settingsController.js';
 import { notifyCustomer } from '../services/notificationService.js';
+import { adminInputToDb } from '../utils/time.js';
 
 const ORDER_STATUS_COPY = {
   pending: {
@@ -535,8 +536,9 @@ export async function getCustomerOrders(req, res) {
       }
     }
 
-    const ordersWithParsedAddress = orders.map(order => withDonationCounts({
+    const ordersWithParsedAddress = orders.map(({ admin_notes, ...order }) => withDonationCounts({
       ...order,
+      ...(!isCustomerToken(req) && { admin_notes }),
       shipping_address: parseShippingAddress(order.shipping_address),
       items: itemsByOrder.get(order.id) || [],
       campaign_entries: ticketsByOrder.get(order.id) || [],
@@ -584,6 +586,8 @@ export async function getOrderById(req, res) {
     }
 
     const order = orders[0];
+    // Admin notes are private to the team.
+    if (isCustomerToken(req)) delete order.admin_notes;
 
     // Get order items
     const [orderItems] = await pool.execute(
@@ -598,14 +602,19 @@ export async function getOrderById(req, res) {
 
     // Get campaign entries (tickets)
     const [campaignEntries] = await pool.execute(
-      `SELECT 
+      `SELECT
+        ct.id,
         ct.ticket_number,
         ct.campaign_id,
+        ct.product_id,
         ct.status,
+        ct.is_winner,
+        ct.created_at,
         c.title as campaign_title
       FROM campaign_tickets ct
       LEFT JOIN campaigns c ON ct.campaign_id = c.id
-      WHERE ct.order_id = ?`,
+      WHERE ct.order_id = ?
+      ORDER BY ct.id`,
       [orderId]
     );
 
@@ -645,9 +654,12 @@ export async function getOrderById(req, res) {
  */
 export async function getAllOrders(req, res) {
   try {
-    const { status, customer_id, start_date, end_date, include_items, page = 1, limit = 20 } = req.query;
-
-    const offset = (parseInt(page) - 1) * parseInt(limit);
+    const { status, customer_id, start_date, end_date, include_items, search } = req.query;
+    const pageNum = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const isExportRequest = include_items === 'true';
+    const maxLimit = isExportRequest ? 5000 : 200;
+    const limitNum = Math.min(maxLimit, Math.max(1, parseInt(req.query.limit, 10) || 20));
+    const offset = (pageNum - 1) * limitNum;
 
     let query = '';
     const isExport = include_items === 'true';
@@ -688,39 +700,66 @@ export async function getAllOrders(req, res) {
         WHERE 1=1
       `;
     }
+    // Shared filters for the page, the total count and the stats.
+    // Dates are Iraq calendar days (YYYY-MM-DD); the DB stores UTC.
+    let where = '';
     const params = [];
 
     if (status) {
-      query += ` AND o.order_status = ?`;
+      where += ` AND o.order_status = ?`;
       params.push(status);
     }
 
     if (customer_id) {
-      query += ` AND o.customer_id = ?`;
+      where += ` AND o.customer_id = ?`;
       params.push(customer_id);
     }
 
-    if (start_date) {
-      query += ` AND o.created_at >= ?`;
-      params.push(start_date);
+    const startUtc = start_date ? adminInputToDb(String(start_date).slice(0, 10)) : null;
+    if (startUtc) {
+      where += ` AND o.created_at >= ?`;
+      params.push(startUtc);
     }
 
-    if (end_date) {
-      // Add 23:59:59 to include the whole end day
-      const endDateTime = end_date.includes(' ') ? end_date : `${end_date} 23:59:59`;
-      query += ` AND o.created_at <= ?`;
-      params.push(endDateTime);
+    const endUtc = end_date ? adminInputToDb(`${String(end_date).slice(0, 10)} 23:59:59`) : null;
+    if (endUtc) {
+      where += ` AND o.created_at <= ?`;
+      params.push(endUtc);
     }
 
-    query += ` ORDER BY o.created_at DESC LIMIT ? OFFSET ?`;
-    params.push(parseInt(limit));
-    params.push(offset);
+    const term = String(search || '').trim();
+    if (term) {
+      const like = `%${term}%`;
+      where += ` AND (o.order_number LIKE ? OR CAST(o.id AS CHAR) = ? OR c.email LIKE ?
+                 OR CONCAT(COALESCE(c.first_name, ''), ' ', COALESCE(c.last_name, '')) LIKE ?)`;
+      params.push(like, term, like, like);
+    }
 
-    console.log('📊 [GET ALL ORDERS] Query params:', params);
-    console.log('📊 [GET ALL ORDERS] Limit:', parseInt(limit), 'Offset:', offset);
-    console.log('📊 [GET ALL ORDERS] Params length:', params.length);
+    query += where + ` ORDER BY o.created_at DESC LIMIT ? OFFSET ?`;
 
-    const [orders] = await pool.query(query, params);
+    const [orders] = await pool.query(query, [...params, limitNum, offset]);
+
+    let total = null;
+    let stats = null;
+    if (!isExport) {
+      const [[summary]] = await pool.query(
+        `SELECT COUNT(*) AS total_orders,
+                COUNT(DISTINCT o.customer_id) AS total_customers,
+                COALESCE(SUM(CASE WHEN o.payment_status = 'paid' THEN o.total_amount ELSE 0 END), 0) AS paid_revenue,
+                COALESCE(SUM(o.total_amount), 0) AS order_value,
+                SUM(o.order_status = 'pending') AS pending_orders,
+                SUM(o.order_status = 'processing') AS processing_orders,
+                SUM(o.order_status = 'shipped') AS shipped_orders,
+                SUM(o.order_status = 'delivered') AS delivered_orders,
+                SUM(o.order_status = 'cancelled') AS cancelled_orders
+         FROM orders o
+         LEFT JOIN customers c ON o.customer_id = c.id
+         WHERE 1=1 ${where}`,
+        params
+      );
+      total = Number(summary.total_orders) || 0;
+      stats = Object.fromEntries(Object.entries(summary).map(([k, v]) => [k, Number(v) || 0]));
+    }
 
     // Parse shipping_address JSON
     const ordersWithParsedAddress = orders.map(order => {
@@ -732,9 +771,11 @@ export async function getAllOrders(req, res) {
       success: true,
       orders: ordersWithParsedAddress,
       pagination: {
-        page: parseInt(page),
-        limit: parseInt(limit)
-      }
+        page: pageNum,
+        limit: limitNum,
+        ...(total !== null && { total, pages: Math.max(1, Math.ceil(total / limitNum)) }),
+      },
+      ...(stats && { stats }),
     });
 
   } catch (error) {
@@ -809,6 +850,32 @@ export async function updateOrderStatus(req, res) {
       success: false,
       message: 'Server error'
     });
+  }
+}
+
+/**
+ * Save the private admin notes on an order (Admin). Customers never see them.
+ */
+export async function updateAdminNotes(req, res) {
+  try {
+    const { orderId } = req.params;
+    const notes = req.body?.admin_notes;
+    if (notes !== null && notes !== undefined && typeof notes !== 'string') {
+      return res.status(400).json({ success: false, message: 'admin_notes must be text' });
+    }
+    const value = notes && notes.trim() ? notes.slice(0, 5000) : null;
+
+    const [result] = await pool.execute(
+      `UPDATE orders SET admin_notes = ? WHERE id = ?`,
+      [value, orderId]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+    res.json({ success: true, message: 'Notes saved', admin_notes: value });
+  } catch (error) {
+    console.error('Error saving admin notes:', error);
+    res.status(500).json({ success: false, message: 'Server error' });
   }
 }
 

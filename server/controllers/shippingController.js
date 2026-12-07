@@ -27,31 +27,52 @@ async function notifyOrderShipped(whereSql, params) {
   }
 }
 
-export const getCities = async (req, res) => {
+export const getProvinces = async (req, res) => {
   try {
-    const cities = await zmcCargoService.getCities();
-    res.json({ success: true, data: cities });
+    const provinces = await zmcCargoService.getProvinces(req.query.env);
+    res.json({ success: true, data: provinces });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(502).json({ success: false, message: `Could not load ZMC provinces: ${error.message}` });
   }
 };
 
-export const getRegions = async (req, res) => {
+export const getCities = async (req, res) => {
   try {
-    const { cityId } = req.params;
-    const regions = await zmcCargoService.getRegions(cityId);
-    res.json({ success: true, data: regions });
+    const cities = await zmcCargoService.getCities(req.query.provinceId, req.query.env);
+    res.json({ success: true, data: cities });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(502).json({ success: false, message: `Could not load ZMC cities: ${error.message}` });
   }
 };
+
+const isTestCompany = (company) => /\(test\)/i.test(String(company || ''));
 
 export const createShipment = async (req, res) => {
   const { orderId, shippingData, isTest } = req.body;
-  
+
   try {
     if (!orderId || !shippingData) {
       return res.status(400).json({ success: false, message: 'orderId and shippingData are required' });
+    }
+
+    const [[order]] = await db.query(
+      `SELECT id, total_amount, order_status, shipping_track_id, shipping_company
+       FROM orders WHERE id = ? LIMIT 1`,
+      [orderId]
+    );
+    if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+
+    const testMode = Boolean(isTest || shippingData?.isTest);
+
+    // One live shipment per order. A sandbox (test) booking can be replaced.
+    if (order.shipping_track_id && !isTestCompany(order.shipping_company)) {
+      return res.status(409).json({
+        success: false,
+        message: `This order already has a live ZMC shipment (${order.shipping_track_id}).`,
+      });
+    }
+    if (!testMode && ['cancelled', 'delivered'].includes(order.order_status)) {
+      return res.status(400).json({ success: false, message: `Cannot ship an order that is ${order.order_status}.` });
     }
 
     const [[counts]] = await db.query(
@@ -77,131 +98,179 @@ export const createShipment = async (req, res) => {
       }
     }
 
-    const testMode = Boolean(isTest || shippingData?.isTest);
+    if (!Number(shippingData.city_id)) {
+      return res.status(400).json({ success: false, message: 'Choose the ZMC province and city.' });
+    }
+
+    // Declared value is the order total. The amount the courier collects is
+    // chosen by the admin (defaults to the order total until the COD rule is set).
+    const orderTotal = Number(order.total_amount) || 0;
+    const codRaw = shippingData.cod_amount;
+    const codAmount = codRaw === undefined || codRaw === null || codRaw === '' ? orderTotal : Number(codRaw);
+    if (!Number.isFinite(codAmount) || codAmount < 0) {
+      return res.status(400).json({ success: false, message: 'Amount to collect must be 0 or more.' });
+    }
+    shippingData.price = orderTotal;
+    shippingData.cod_amount = codAmount;
+
     shippingData.env = resolveZmcEnvironment(testMode ? 'sandbox' : shippingData?.env);
     shippingData.referenceNo = testMode
       ? `TEST-ORDER-${orderId}-${Date.now()}`
       : orderId.toString();
 
     const result = await zmcCargoService.bookLocalShipment(shippingData);
-    
-    if (result && result.status === '200') {
-      const trackId = result.data.ZMC_ReferenceNo;
-      const companyLabel = testMode ? 'ZMC Cargo (Test)' : 'ZMC Cargo';
 
-      // Try to fetch label — mark shipped only when label is available
-      let labelAvailable = false;
-      try {
-        const labelResult = await zmcCargoService.downloadLabel(trackId, 5, shippingData.env);
-        labelAvailable = Boolean(labelResult.success && labelResult.pdfBuffer);
-      } catch (labelErr) {
-        console.warn('Label download failed after booking:', labelErr.message);
-      }
+    if (!(result && String(result.status) === '200' && result.data?.ZMC_ReferenceNo)) {
+      return res.status(400).json({ success: false, message: result?.message || 'Failed to create shipment' });
+    }
 
-      const orderStatus = labelAvailable ? 'shipped' : 'processing';
-      const shippingStatus = labelAvailable ? 'Label Printed' : 'Pending';
+    const trackId = result.data.ZMC_ReferenceNo;
 
+    if (testMode) {
+      // Sandbox booking: remember the tracking number so the label and status
+      // can be checked, but never touch the order status or notify the customer.
       await db.execute(
-        `UPDATE orders SET 
-         shipping_track_id = ?, 
-         shipping_company = ?, 
-         shipping_status = ?,
-         order_status = ?
-         WHERE id = ?`,
-        [trackId, companyLabel, shippingStatus, orderStatus, orderId]
+        `UPDATE orders SET shipping_track_id = ?, shipping_company = 'ZMC Cargo (Test)',
+         shipping_status = 'Test booking' WHERE id = ?`,
+        [trackId, orderId]
       );
-
-      res.json({ 
-        success: true, 
-        message: labelAvailable
-          ? 'Shipment created and label ready — order marked as shipped.'
-          : 'Shipment created. Label not ready yet — order stays processing until label prints.',
+      return res.json({
+        success: true,
+        message: 'Sandbox test shipment booked. The order status and the customer were not changed.',
         trackId,
-        labelAvailable,
-        isTest: testMode,
-        orderStatus,
-        env: shippingData.env
+        labelAvailable: true,
+        isTest: true,
+        orderStatus: order.order_status,
+        env: shippingData.env,
       });
+    }
 
-      if (labelAvailable) {
-        await notifyOrderShipped('id = ?', [orderId]);
-      } else {
-        try {
-          const [orders] = await db.execute(
-            `SELECT id, customer_id, order_number FROM orders WHERE id = ? LIMIT 1`,
-            [orderId]
-          );
-          const order = orders[0];
-          if (order) {
-            notifyCustomer(order.customer_id, {
-              title: 'Order in progress',
-              body: `${order.order_number || `Order #${order.id}`} is being prepared for shipping.`,
+    let labelAvailable = false;
+    try {
+      const labelResult = await zmcCargoService.downloadLabel(trackId, shippingData.env);
+      labelAvailable = Boolean(labelResult.success);
+    } catch (labelErr) {
+      console.warn('Label download failed after booking:', labelErr.message);
+    }
+
+    const shippingStatus = labelAvailable ? 'Label Printed' : 'Pending';
+    await db.execute(
+      `UPDATE orders SET shipping_track_id = ?, shipping_company = 'ZMC Cargo', shipping_status = ?
+       WHERE id = ?`,
+      [trackId, shippingStatus, orderId]
+    );
+    const [update] = await db.execute(
+      `UPDATE orders SET order_status = ?
+       WHERE id = ? AND order_status NOT IN ('shipped', 'delivered', 'cancelled')`,
+      [labelAvailable ? 'shipped' : 'processing', orderId]
+    );
+    const orderStatus = update.affectedRows > 0
+      ? (labelAvailable ? 'shipped' : 'processing')
+      : order.order_status;
+
+    res.json({
+      success: true,
+      message: labelAvailable
+        ? 'Shipment created and label ready — order marked as shipped.'
+        : 'Shipment created. Label not ready yet — order stays processing until label prints.',
+      trackId,
+      labelAvailable,
+      isTest: false,
+      orderStatus,
+      env: shippingData.env,
+    });
+
+    if (update.affectedRows === 0) return;
+    if (labelAvailable) {
+      await notifyOrderShipped('id = ?', [orderId]);
+    } else {
+      try {
+        const [orders] = await db.execute(
+          `SELECT id, customer_id, order_number FROM orders WHERE id = ? LIMIT 1`,
+          [orderId]
+        );
+        const row = orders[0];
+        if (row) {
+          notifyCustomer(row.customer_id, {
+            title: 'Order in progress',
+            body: `${row.order_number || `Order #${row.id}`} is being prepared for shipping.`,
+            type: 'order_processing',
+            route: '/order-details',
+            data: {
               type: 'order_processing',
               route: '/order-details',
-              data: {
-                type: 'order_processing',
-                route: '/order-details',
-                order_id: String(order.id),
-              },
-            }).catch(() => {});
-          }
-        } catch (notifyErr) {
-          console.error('❌ [SHIPPING] notify processing:', notifyErr.message);
+              order_id: String(row.id),
+            },
+          }).catch(() => {});
         }
+      } catch (notifyErr) {
+        console.error('❌ [SHIPPING] notify processing:', notifyErr.message);
       }
-    } else {
-      res.status(400).json({ success: false, message: result.message || 'Failed to create shipment' });
     }
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    if (!res.headersSent) res.status(500).json({ success: false, message: error.message });
+    else console.error('❌ [SHIPPING] after booking:', error.message);
   }
 };
+
+const isDeliveredStatus = (text) =>
+  /\bdelivered\b/i.test(text) && !/\b(not|un|return|pending|failed)\b/i.test(text);
 
 export const getShipmentStatus = async (req, res) => {
   try {
     const { trackId } = req.params;
-    const env = resolveZmcEnvironment(req.query.env);
-    const statusResult = await zmcCargoService.getShipmentStatus(trackId, env);
-    
-    if (statusResult && statusResult.status === '200') {
-      const currentStatus = statusResult.data.Current_Status || 'Pending';
-      // Update our database status
-      await db.execute(
-        `UPDATE orders SET shipping_status = ? WHERE shipping_track_id = ?`,
-        [currentStatus, trackId]
-      );
+    const [[order]] = await db.query(
+      `SELECT id, customer_id, order_number, order_status, shipping_company
+       FROM orders WHERE shipping_track_id = ? LIMIT 1`,
+      [trackId]
+    );
+    const isTest = order ? isTestCompany(order.shipping_company) : resolveZmcEnvironment(req.query.env) === 'sandbox';
+    const env = order ? (isTest ? 'sandbox' : 'prod') : resolveZmcEnvironment(req.query.env);
 
-      const lowered = String(currentStatus).toLowerCase();
-      if (lowered.includes('deliver')) {
-        const [orders] = await db.execute(
-          `SELECT id, customer_id, order_number FROM orders WHERE shipping_track_id = ? LIMIT 1`,
-          [trackId]
+    const [current, history] = await Promise.all([
+      zmcCargoService.getShipmentStatus(trackId, env),
+      zmcCargoService.getShipmentTracking(trackId, env).catch(() => []),
+    ]);
+    if (!current.found) {
+      return res.status(404).json({ success: false, message: current.message });
+    }
+
+    if (order) {
+      await db.execute(`UPDATE orders SET shipping_status = ? WHERE id = ?`, [current.status, order.id]);
+
+      // Only a live shipment may move the order to delivered and notify the customer.
+      if (!isTest && isDeliveredStatus(current.status)) {
+        const [update] = await db.execute(
+          `UPDATE orders SET order_status = 'delivered'
+           WHERE id = ? AND order_status NOT IN ('delivered', 'cancelled')`,
+          [order.id]
         );
-        const order = orders[0];
-        if (order) {
-          const [update] = await db.execute(
-            `UPDATE orders SET order_status = 'delivered' WHERE id = ? AND order_status != 'delivered'`,
-            [order.id]
-          );
-          // Notify only on the first status check that flips the order to delivered.
-          if (update.affectedRows > 0) notifyCustomer(order.customer_id, {
-            title: 'Order delivered',
-            body: `${order.order_number || `Order #${order.id}`} has been delivered.`,
+        if (update.affectedRows > 0) notifyCustomer(order.customer_id, {
+          title: 'Order delivered',
+          body: `${order.order_number || `Order #${order.id}`} has been delivered.`,
+          type: 'order_delivered',
+          route: '/order-details',
+          data: {
             type: 'order_delivered',
             route: '/order-details',
-            data: {
-              type: 'order_delivered',
-              route: '/order-details',
-              order_id: String(order.id),
-            },
-          }).catch(() => {});
-        }
+            order_id: String(order.id),
+          },
+        }).catch(() => {});
       }
-      
-      res.json({ success: true, data: { status_name: currentStatus } });
-    } else {
-       res.json({ success: false, message: 'Could not fetch status' });
     }
+
+    res.json({
+      success: true,
+      data: {
+        status_name: current.status,
+        status_code: current.statusCode,
+        status_date: current.statusDate,
+        reject_reason: current.rejectReason,
+        history,
+        env,
+        is_test: isTest,
+      },
+    });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -222,7 +291,8 @@ export const testBookShipment = async (req, res) => {
   
   try {
     shippingData.referenceNo = `TEST-${Date.now()}`;
-    shippingData.env = resolveZmcEnvironment(shippingData.env);
+    // The Settings test booking is a sandbox-only tool: it must never create a real shipment.
+    shippingData.env = 'sandbox';
 
     const result = await zmcCargoService.bookLocalShipment(shippingData);
     
@@ -232,11 +302,11 @@ export const testBookShipment = async (req, res) => {
     console.log('----------------------------\n');
     
     // ZMC returns status "200" string on success
-    if (result && result.status === '200') {
+    if (result && String(result.status) === '200') {
       const trackId = result.data.ZMC_ReferenceNo;
       res.json({ 
         success: true, 
-        message: 'Test shipment created successfully!', 
+        message: 'Sandbox test shipment created.', 
         trackId 
       });
     } else {
@@ -254,33 +324,39 @@ export const downloadLabel = async (req, res) => {
   const { trackId } = req.params;
   const { env, orderId } = req.query;
   try {
-    const resolvedEnv = resolveZmcEnvironment(env);
-    const result = await zmcCargoService.downloadLabel(trackId, 5, resolvedEnv);
-    if (result.success && result.pdfBuffer) {
-      // Mark order shipped when label is successfully retrieved
-      // Label printed: mark shipped, but never move a delivered/cancelled order back,
-      // and only notify the customer the first time it becomes shipped.
-      const whereSql = orderId ? 'id = ?' : 'shipping_track_id = ?';
-      const whereValue = orderId || trackId;
+    const [[order]] = await db.query(
+      `SELECT id, shipping_company FROM orders WHERE ${orderId ? 'id = ?' : 'shipping_track_id = ?'} LIMIT 1`,
+      [orderId || trackId]
+    );
+    // A test booking always lives in the sandbox; otherwise use what was asked.
+    const isTest = order ? isTestCompany(order.shipping_company) : true;
+    const resolvedEnv = order ? (isTest ? 'sandbox' : resolveZmcEnvironment(env)) : resolveZmcEnvironment(env);
+
+    const result = await zmcCargoService.downloadLabel(trackId, resolvedEnv);
+    if (!result.success) return res.status(404).json(result);
+
+    // Printing a live label marks the order shipped (never a delivered/cancelled
+    // one, never for a sandbox test), and notifies only the first time.
+    if (order && !isTest) {
       await db.execute(
         `UPDATE orders SET shipping_status = 'Label Printed'
-         WHERE ${whereSql} AND order_status NOT IN ('delivered', 'cancelled')`,
-        [whereValue]
+         WHERE id = ? AND order_status NOT IN ('delivered', 'cancelled')`,
+        [order.id]
       );
       const [update] = await db.execute(
         `UPDATE orders SET order_status = 'shipped'
-         WHERE ${whereSql} AND order_status NOT IN ('shipped', 'delivered', 'cancelled')`,
-        [whereValue]
+         WHERE id = ? AND order_status NOT IN ('shipped', 'delivered', 'cancelled')`,
+        [order.id]
       );
       if (update.affectedRows > 0) {
-        await notifyOrderShipped(whereSql, [whereValue]);
+        await notifyOrderShipped('id = ?', [order.id]);
       }
-
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename=ZMC-Label-${trackId}.pdf`);
-      return res.send(Buffer.from(result.pdfBuffer));
     }
-    return res.status(404).json(result);
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename=ZMC-Label-${trackId}.pdf`);
+    res.setHeader('X-Label-Version', String(result.version));
+    return res.send(result.pdfBuffer);
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
