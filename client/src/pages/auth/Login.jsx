@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, Lock, AlertCircle, LogIn, Eye, EyeOff, ShoppingBag } from 'lucide-react';
+import { Mail, Lock, AlertCircle, LogIn, Eye, EyeOff, Trophy, Ticket } from 'lucide-react';
 import { useUser } from '../../context/UserContext';
 import { API_ENDPOINTS } from '../../config/api';
 import { offerToSaveLogin, getSavedLogin } from '../../utils/savedLogin';
+import ConfettiCanvas from './ConfettiCanvas';
 import './Auth.css';
 
 const Login = () => {
@@ -98,49 +99,30 @@ const Login = () => {
         <div className="auth-brand-top">
           <img src="/favicon.svg" alt="" className="auth-brand-mark" />
           <span className="auth-brand-name">Canzey</span>
-          <span className="auth-brand-tag">Admin</span>
         </div>
-        <div className="auth-stage" aria-hidden="true">
+        <div className="auth-sky" aria-hidden="true">
           <span className="auth-orb auth-orb-1" />
           <span className="auth-orb auth-orb-2" />
           <span className="auth-orb auth-orb-3" />
-
-          <div className="auth-card-float auth-product">
-            <img src="/login/classic-tee.jpg" alt="" />
-            <div className="auth-product-body">
-              <strong>Canzey Classic Tee</strong>
-              <span>IQD 25,000 · Black, S–XL</span>
-              <span className="auth-chip">Enters the iPhone 17 Pro draw</span>
-            </div>
-          </div>
-
-          <div className="auth-card-float auth-order">
-            <span className="auth-order-icon"><ShoppingBag size={16} /></span>
-            <div>
-              <strong>New order #1048</strong>
-              <span>Hawre Aziz · Erbil</span>
-            </div>
-            <div className="auth-order-right">
-              <strong>IQD 25,000</strong>
-              <span className="auth-pill-paid">Paid</span>
-            </div>
-          </div>
-
-          <div className="auth-card-float auth-prize">
-            <div className="auth-prize-top">
-              <strong>iPhone 17 Pro</strong>
-              <span>96 / 100 sold</span>
-            </div>
-            <div className="auth-prize-bar"><span /></div>
-            <span className="auth-prize-sub">4 shirts left · draw on 10 Dec, 20:00</span>
-          </div>
-
-          <div className="auth-card-float auth-ticket-card">
-            <span className="auth-ticket-label">Ticket</span>
-            <strong>TKT-501-RN95FK</strong>
-            <span className="auth-ticket-note">Donated shirt · 2 tickets</span>
-          </div>
+          <ConfettiCanvas />
         </div>
+        <figure className="auth-prize" aria-hidden="true">
+          <div className="auth-prize-photo">
+            <img src="/login/tee.jpg" alt="" />
+          </div>
+          <figcaption className="auth-prize-info">
+            <span className="auth-prize-kicker">New drop</span>
+            <strong>Canzey Classic Tee</strong>
+            <span className="auth-prize-price">IQD 25,000</span>
+            <span className="auth-prize-chip"><Ticket size={13} /> 1 shirt = 1 ticket</span>
+          </figcaption>
+          <div className="auth-prize-stub">
+            <span className="auth-stub-label">Ticket</span>
+            <strong>0128</strong>
+            <span className="auth-stub-draw"><Trophy size={12} /> Prize draw</span>
+          </div>
+        </figure>
+
         <div className="auth-brand-copy">
           <h2>Run every drop from one place.</h2>
           <p>Orders, prizes, draws and shipping for the Canzey app.</p>
