@@ -1,5 +1,5 @@
 import React from 'react'
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { UserProvider } from './context/UserContext'
 import ErrorBoundary from './components/ErrorBoundary'
 import Login from './pages/auth/Login'
@@ -19,10 +19,13 @@ import Draws from './pages/draws/Draws'
 import NotFound from './pages/notfound/NotFound'
 import Settings from './pages/settings/Settings'
 import { isTokenExpired } from './utils/session'
+import { canOpenPath } from './utils/roles'
+import NoAccess from './pages/notfound/NoAccess'
 
 // Protected Route Component
 const ProtectedRoute = ({ children }) => {
   const token = localStorage.getItem('token');
+  const location = useLocation();
 
   if (!token) {
     return <Navigate to="/signin" replace />;
@@ -30,6 +33,14 @@ const ProtectedRoute = ({ children }) => {
   // A token past its 24h expiry: sign in again (the login page clears it).
   if (isTokenExpired(token)) {
     return <Navigate to="/login?session=expired" replace />;
+  }
+  // Manager and staff only have their own profile; send them there instead of
+  // pages whose data the backend would refuse.
+  if (!canOpenPath(location.pathname)) {
+    if (['/dashboard', '/home'].includes(location.pathname)) {
+      return <Navigate to="/profile" replace />;
+    }
+    return <NoAccess />;
   }
 
   return children;

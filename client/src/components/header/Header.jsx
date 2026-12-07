@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { User, LogOut, Users, Shield, Menu, X, Bell, Search } from 'lucide-react';
 import './Header.css';
 import { getImageUrl } from '../../config/api';
+import { hasFullAccess } from '../../utils/roles';
 
 const Header = ({ sidebarOpen, setSidebarOpen, searchTerm, setSearchTerm, user, onLogout }) => {
   const navigate = useNavigate();
@@ -54,6 +55,7 @@ const Header = ({ sidebarOpen, setSidebarOpen, searchTerm, setSearchTerm, user, 
 
           {/* Center - quick jump to an order by its number */}
           <div className="header-center">
+            {hasFullAccess(user?.role) && (
             <form className="header-search" onSubmit={handleQuickJump} role="search">
               <Search className="header-search-icon" size={20} />
               <input
@@ -65,12 +67,14 @@ const Header = ({ sidebarOpen, setSidebarOpen, searchTerm, setSearchTerm, user, 
                 aria-label="Go to order number"
               />
             </form>
+            )}
           </div>
 
           {/* Right side - User info and actions */}
           <div className="header-right">
             <div className="header-actions">
               {/* Notifications */}
+              {hasFullAccess(user?.role) && (
               <button
                 type="button"
                 className="header-notification-btn"
@@ -80,6 +84,7 @@ const Header = ({ sidebarOpen, setSidebarOpen, searchTerm, setSearchTerm, user, 
               >
                 <Bell size={20} />
               </button>
+              )}
             </div>
 
             <div className="user-section">

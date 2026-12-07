@@ -1,6 +1,7 @@
 import React from 'react';
 import { Home, Package, Settings, User, Menu, X, ShoppingCart, Ticket, Users, Trophy, Tag, Image, Bell } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
+import { canOpenPath } from '../../utils/roles';
 import './Sidebar.css';
 
 const Sidebar = ({ sidebarOpen, setSidebarOpen }) => {
@@ -40,7 +41,7 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen }) => {
 
         {/* Navigation */}
         <nav className="sidebar-nav">
-          {menuItems.map((item, index) => (
+          {menuItems.filter(item => canOpenPath(item.path)).map((item, index) => (
             <Link
               key={index}
               to={item.path}
