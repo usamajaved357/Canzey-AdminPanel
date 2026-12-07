@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { KeyRound } from 'lucide-react';
 import { API_ENDPOINTS, getJsonHeaders } from '../../../config/api';
 
 const EMPTY = { current_password: '', new_password: '', confirm_password: '' };
@@ -39,46 +40,41 @@ const ChangePassword = () => {
     }
   };
 
-  const input = {
-    width: '100%', padding: '10px 12px', border: '1px solid #e5e7eb',
-    borderRadius: 10, fontSize: 14, background: '#fff',
-  };
-
   return (
-    <form
-      onSubmit={onSubmit}
-      style={{ marginTop: 24, background: '#fff', border: '1px solid #f1e4e4', borderRadius: 16, padding: 24, maxWidth: 520 }}
-    >
-      <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Change password</h3>
-      <p style={{ fontSize: 13, color: '#6b7280', marginBottom: 16 }}>At least 8 characters.</p>
-      {[
-        ['current_password', 'Current password', 'current-password'],
-        ['new_password', 'New password', 'new-password'],
-        ['confirm_password', 'Repeat new password', 'new-password'],
-      ].map(([field, label, autoComplete]) => (
-        <label key={field} style={{ display: 'block', marginBottom: 12, fontSize: 13, fontWeight: 600 }}>
-          {label}
-          <input
-            type="password"
-            required
-            minLength={field === 'current_password' ? undefined : 8}
-            autoComplete={autoComplete}
-            value={form[field]}
-            onChange={onChange(field)}
-            style={{ ...input, marginTop: 6 }}
-          />
-        </label>
-      ))}
-      {message && (
-        <p style={{ fontSize: 13, marginBottom: 12, color: message.ok ? '#047857' : '#dc2626' }}>{message.text}</p>
-      )}
-      <button
-        type="submit"
-        disabled={saving}
-        style={{ padding: '10px 18px', borderRadius: 10, background: '#e88e8e', color: '#fff', fontWeight: 700, border: 'none', cursor: 'pointer' }}
-      >
-        {saving ? 'Saving...' : 'Change password'}
-      </button>
+    <form onSubmit={onSubmit} className="cz-card">
+      <div className="cz-card-head">
+        <h2 className="cz-card-title"><KeyRound size={16} /> Change password</h2>
+      </div>
+      <div className="cz-card-body cz-stack profile-password">
+        {[
+          ['current_password', 'Current password', 'current-password'],
+          ['new_password', 'New password', 'new-password'],
+          ['confirm_password', 'Repeat new password', 'new-password'],
+        ].map(([field, label, autoComplete]) => (
+          <div className="cz-field" key={field}>
+            <label className="cz-label" htmlFor={`cp-${field}`}>{label}</label>
+            <input
+              id={`cp-${field}`}
+              className="cz-input"
+              type="password"
+              required
+              minLength={field === 'current_password' ? undefined : 8}
+              autoComplete={autoComplete}
+              value={form[field]}
+              onChange={onChange(field)}
+            />
+            {field === 'new_password' && <span className="cz-hint">At least 8 characters.</span>}
+          </div>
+        ))}
+        {message && (
+          <div className={`cz-alert ${message.ok ? 'tone-green' : 'tone-red'}`}>{message.text}</div>
+        )}
+        <div>
+          <button type="submit" disabled={saving} className="cz-btn cz-btn-primary">
+            {saving ? 'Saving...' : 'Change password'}
+          </button>
+        </div>
+      </div>
     </form>
   );
 };

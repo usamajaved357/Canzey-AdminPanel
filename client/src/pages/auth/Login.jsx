@@ -94,19 +94,48 @@ const Login = () => {
 
   return (
     <div className="auth-container">
-      <div className="auth-card">
-        {/* Logo/Header */}
-        <div className="auth-header">
-          <div className="auth-logo">
-            <h1 className="auth-wordmark">Canzey</h1>
-          </div>
-          <p className="auth-subtitle">Sign in to manage your dashboard</p>
+      <aside className="auth-brand" aria-hidden="true">
+        <div className="auth-brand-top">
+          <img src="/favicon.svg" alt="" className="auth-brand-mark" />
+          <span className="auth-brand-name">Canzey</span>
         </div>
+        <svg className="auth-ticket" viewBox="0 0 420 220" role="presentation">
+          <defs>
+            <mask id="stub">
+              <rect width="420" height="220" rx="18" fill="#fff" />
+              <circle cx="300" cy="0" r="16" fill="#000" />
+              <circle cx="300" cy="220" r="16" fill="#000" />
+            </mask>
+          </defs>
+          <g transform="rotate(-6 210 110)">
+            <rect width="420" height="220" rx="18" fill="#ea948a" mask="url(#stub)" />
+            <line x1="300" y1="26" x2="300" y2="194" stroke="#191919" strokeWidth="2" strokeDasharray="6 8" opacity=".55" />
+            <path d="M92 70l26-16h24c4 10 16 16 28 16s24-6 28-16h24l26 16-14 26-16-8v76H122V88l-16 8z" fill="#191919" />
+            <text x="40" y="196" fill="#191919" fontFamily="Unbounded, sans-serif" fontWeight="600" fontSize="15">ONE SHIRT · ONE TICKET</text>
+            <text x="320" y="92" fill="#191919" fontFamily="Manrope, sans-serif" fontWeight="700" fontSize="12">TICKET</text>
+            <text x="320" y="128" fill="#191919" fontFamily="Unbounded, sans-serif" fontWeight="600" fontSize="26">0128</text>
+          </g>
+        </svg>
+        <div className="auth-brand-copy">
+          <h2>Run every drop from one place.</h2>
+          <p>Orders, prizes, draws and shipping for the Canzey app.</p>
+        </div>
+      </aside>
 
-        {/* Login Form */}
+      <main className="auth-panel">
+        <div className="auth-card">
+          <div className="auth-header">
+            <div className="auth-mobile-brand">
+              <img src="/favicon.svg" alt="" />
+              <span>Canzey</span>
+            </div>
+            <h1 className="auth-title">Sign in</h1>
+            <p className="auth-subtitle">Use your Canzey admin account.</p>
+          </div>
+
         <form onSubmit={handleSubmit} className="auth-form" autoComplete="on" method="post" action="#">
           {error && (
-            <div className="error-message">
+            <div className="cz-alert tone-red">
               <AlertCircle size={18} />
               <span>{error}</span>
             </div>
@@ -114,9 +143,9 @@ const Login = () => {
 
           {/* Email Input */}
           <div className="form-group">
-            <label htmlFor="email">Email Address</label>
+            <label htmlFor="email">Email</label>
             <div className="input-wrapper">
-              <Mail className="input-icon" size={20} />
+              <Mail className="input-icon" size={18} />
               <input
                 type="email"
                 id="email"
@@ -137,7 +166,7 @@ const Login = () => {
           <div className="form-group">
             <label htmlFor="password">Password</label>
             <div className="input-wrapper">
-              <Lock className="input-icon" size={20} />
+              <Lock className="input-icon" size={18} />
               <input
                 type={showPassword ? 'text' : 'password'}
                 id="password"
@@ -157,49 +186,23 @@ const Login = () => {
                 aria-pressed={showPassword}
                 title={showPassword ? 'Hide password' : 'Show password'}
               >
-                {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </div>
           </div>
 
-          <p className="auth-password-hint" style={{ fontSize: 12, color: '#6b7280', margin: '-4px 0 12px' }}>
+          <p className="auth-password-hint">
             {filledFromManager
               ? 'Filled from your saved password.'
-              : 'Tip: let Google Password Manager or the Passwords app save this login, and it fills in automatically next time.'}
+              : 'Your browser can save this login and fill it in next time.'}
           </p>
 
-          {/* Remember Me */}
-          <div className="form-options">
-            <label className="checkbox-label">
-              <input type="checkbox" />
-              <span>Remember me</span>
-            </label>
-          </div>
-
-          {/* Submit Button */}
-          <button 
-            type="submit" 
-            className="auth-btn"
-            disabled={loading}
-          >
-            {loading ? (
-              <span>Signing in...</span>
-            ) : (
-              <>
-                <LogIn size={20} />
-                <span>Sign In</span>
-              </>
-            )}
+          <button type="submit" className="cz-btn cz-btn-primary cz-btn-block auth-submit" disabled={loading}>
+            {loading ? 'Signing in…' : (<><LogIn size={18} /> Sign in</>)}
           </button>
         </form>
-      </div>
-
-      {/* Background Design */}
-      <div className="auth-bg">
-        <div className="bg-circle bg-circle-1"></div>
-        <div className="bg-circle bg-circle-2"></div>
-        <div className="bg-circle bg-circle-3"></div>
-      </div>
+        </div>
+      </main>
     </div>
   );
 };

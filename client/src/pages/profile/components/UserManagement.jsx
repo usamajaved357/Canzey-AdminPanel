@@ -1,7 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Users, Eye, AlertTriangle, ChevronDown } from 'lucide-react';
+import { Users, Eye, AlertTriangle, ChevronDown, Check } from 'lucide-react';
 import UserDetailsModal from './UserDetailsModal';
-import './UserManagement.css';
+import Modal from '../../../components/ui/Modal';
+import StatusBadge from '../../../components/ui/StatusBadge';
+
+const ROLE_LABEL = { super_admin: 'Super admin', admin: 'Admin', manager: 'Manager', staff: 'Staff' };
+const ROLE_TONE = { super_admin: 'rose', admin: 'violet', manager: 'blue', staff: 'grey' };
 
 const UserManagement = ({ 
   allUsers = [], 
@@ -16,9 +20,9 @@ const UserManagement = ({
   const [showConfirmDialog, setShowConfirmDialog] = useState(null);
 
   const statusOptions = [
-    { value: 'approved', label: 'Approved', color: '#10b981' },
-    { value: 'pending', label: 'Pending', color: '#f59e0b' },
-    { value: 'hold', label: 'Hold', color: '#ef4444' }
+    { value: 'approved', label: 'Approved', tone: 'green' },
+    { value: 'pending', label: 'Pending', tone: 'amber' },
+    { value: 'hold', label: 'Hold', tone: 'red' }
   ];
 
   // Add error boundary and debugging
@@ -99,95 +103,95 @@ const UserManagement = ({
     setShowDetailsModal(false);
   };
 
+  const userName = (u) => u.display_name || [u.first_name, u.last_name].filter(Boolean).join(' ');
+  const visibleUsers = Array.isArray(allUsers) ? allUsers.filter(u => u && u.role !== 'admin') : [];
+
   return (
-    <div className="user-management-content">
-      <div className="user-management-header">
-        <h2 className="user-management-title">
-          <Users size={24} />
-          User Management
-        </h2>
-        <p className="user-management-subtitle">
-          Manage staff and manager accounts
-        </p>
+    <section className="cz-card">
+      <div className="cz-card-head">
+        <div>
+          <h2 className="cz-card-title"><Users size={16} /> User management</h2>
+          <div className="cz-cell-sub">Manage staff and manager accounts</div>
+        </div>
       </div>
 
       {loadingUsers ? (
-        <div className="loading-users">Loading users...</div>
+        <div className="cz-loading"><span className="cz-spinner" /> Loading users</div>
+      ) : (!Array.isArray(allUsers) || visibleUsers.length === 0) ? (
+        <div className="cz-empty">
+          <Users />
+          <span className="cz-empty-title">No users found</span>
+          Staff and manager accounts appear here.
+        </div>
       ) : (
-        <div className="users-table-container">
-          <table className="users-table">
+        <div className="cz-table-wrap">
+          <table className="cz-table">
             <thead>
               <tr>
                 <th>User</th>
                 <th>Role</th>
                 <th>Status</th>
-                <th>Details</th>
-                <th>Actions</th>
+                <th className="actions">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {Array.isArray(allUsers) && allUsers.filter(u => u && u.role !== 'admin').map((userData) => (
-                <tr key={userData.id} className="user-row">
-                  <td className="user-cell">
-                    <div className="user-info-cell">
-                      <div className="user-avatar-small">
+              {visibleUsers.map((userData) => (
+                <tr key={userData.id}>
+                  <td>
+                    <div className="cz-cell-media">
+                      <span className="cz-avatar">
                         {userData.avatar ? (
                           <img src={userData.avatar} alt="Avatar" />
                         ) : (
-                          <div className="avatar-placeholder-small">
-                            {getUserInitials(userData.display_name || [userData.first_name, userData.last_name].filter(Boolean).join(' '))}
-                          </div>
+                          getUserInitials(userName(userData))
                         )}
-                      </div>
-                      <span className="user-name-cell">
-                        {userData.display_name || [userData.first_name, userData.last_name].filter(Boolean).join(' ') || 'Unknown User'}
+                      </span>
+                      <span className="cz-cell-main">
+                        {userName(userData) || 'Unknown User'}
                       </span>
                     </div>
                   </td>
-                  <td className="role-cell">
-                    <span className={`role-badge-small ${userData.role}`}>
-                      {userData.role}
-                    </span>
+                  <td>
+                    <StatusBadge tone={ROLE_TONE[userData.role] || 'grey'} label={ROLE_LABEL[userData.role] || userData.role} noDot />
                   </td>
-                  <td className="status-cell">
-                    <span 
-                      className="status-badge-display" 
-                      style={{ backgroundColor: getStatusInfo(userData.status).color }}
-                    >
-                      {getStatusInfo(userData.status).label}
-                    </span>
+                  <td>
+                    <StatusBadge tone={getStatusInfo(userData.status).tone} label={getStatusInfo(userData.status).label} />
                   </td>
-                  <td className="details-cell">
+                  <td className="actions">
                     <button
-                      className="detail-btn"
+                      type="button"
+                      className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm"
                       onClick={() => handleViewDetails(userData)}
-                      title="View Details"
+                      title="View details"
+                      aria-label="View details"
                     >
-                      <Eye size={16} />
+                      <Eye />
                     </button>
-                  </td>
-                  <td className="actions-cell">
-                    <div className="status-dropdown-container">
+                    <div className="status-dropdown-container profile-dropdown">
                       <button
-                        className="status-dropdown-trigger"
+                        type="button"
+                        className="cz-btn cz-btn-secondary cz-btn-sm"
+                        aria-haspopup="menu"
+                        aria-expanded={showStatusDropdown === userData.id}
                         onClick={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
                           console.log('Status dropdown clicked for user:', userData.id, 'Current dropdown:', showStatusDropdown);
                           setShowStatusDropdown(showStatusDropdown === userData.id ? null : userData.id);
                         }}
-                        style={{ backgroundColor: getStatusInfo(userData.status).color }}
                       >
-                        <span>{getStatusInfo(userData.status).label}</span>
-                        <ChevronDown size={14} />
+                        <span>Set status</span>
+                        <ChevronDown />
                       </button>
-                      
+
                       {showStatusDropdown === userData.id && (
-                        <div className="status-dropdown-menu">
+                        <div className="profile-dropdown-menu" role="menu">
                           {statusOptions.map((option) => (
                             <button
+                              type="button"
+                              role="menuitem"
                               key={option.value}
-                              className={`status-dropdown-item ${userData.status === option.value ? 'active' : ''}`}
+                              className={`profile-dropdown-item${userData.status === option.value ? ' is-active' : ''}`}
                               onClick={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
@@ -199,13 +203,9 @@ const UserManagement = ({
                                 });
                                 handleStatusChange(userData, option.value);
                               }}
-                              style={{ 
-                                color: option.color,
-                                backgroundColor: userData.status === option.value ? `${option.color}15` : 'transparent'
-                              }}
                             >
                               {option.label}
-                              {userData.status === option.value && <span className="checkmark">✓</span>}
+                              {userData.status === option.value && <Check />}
                             </button>
                           ))}
                         </div>
@@ -216,43 +216,39 @@ const UserManagement = ({
               ))}
             </tbody>
           </table>
-          
-          {(!Array.isArray(allUsers) || allUsers.filter(u => u && u.role !== 'admin').length === 0) && (
-            <div className="no-users">
-              <Users size={48} />
-              <p>No users found</p>
-            </div>
-          )}
         </div>
       )}
 
       {/* Confirmation Dialog */}
       {showConfirmDialog && (
-        <div className="confirmation-overlay" onClick={() => setShowConfirmDialog(null)}>
-          <div className="confirmation-dialog" onClick={e => e.stopPropagation()}>
-            <div className="confirmation-header">
-              <AlertTriangle size={24} className="warning-icon" />
-              <h3>{showConfirmDialog.title}</h3>
-            </div>
-            <div className="confirmation-body">
-              <p>{showConfirmDialog.message}</p>
-            </div>
-            <div className="confirmation-actions">
-              <button 
+        <Modal
+          title={showConfirmDialog.title}
+          size="narrow"
+          onClose={() => setShowConfirmDialog(null)}
+          footer={
+            <>
+              <button
+                type="button"
                 onClick={() => setShowConfirmDialog(null)}
-                className="btn-cancel-confirm"
+                className="cz-btn cz-btn-secondary"
               >
                 Cancel
               </button>
-              <button 
+              <button
+                type="button"
                 onClick={confirmAction}
-                className="btn-confirm"
+                className="cz-btn cz-btn-primary"
               >
                 Confirm
               </button>
-            </div>
+            </>
+          }
+        >
+          <div className="cz-alert tone-amber">
+            <AlertTriangle />
+            <span>{showConfirmDialog.message}</span>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* User Details Modal */}
@@ -262,7 +258,7 @@ const UserManagement = ({
         onClose={() => setShowDetailsModal(false)}
         onUpdateUser={handleUpdateUser}
       />
-    </div>
+    </section>
   );
 };
 

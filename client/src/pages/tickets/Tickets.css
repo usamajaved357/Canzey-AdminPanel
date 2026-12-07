@@ -1,19 +1,14 @@
-.status-active {
-    background: #d1fae5;
-    color: #065f46;
-}
+/* Tickets page (2026-12 redesign). Every rule is scoped under .tickets-page. */
+.tickets-page .tickets-filter { width: auto; min-width: 160px; }
+.tickets-page .tickets-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.status-used {
-    background: #dbeafe;
-    color: #1e40af;
-}
-
-.status-expired {
-    background: #fee2e2;
-    color: #991b1b;
-}
-
-.status-won {
-    background: #fef3c7;
-    color: #92400e;
-}
+/* details modal (rendered inside .tickets-page) */
+.tickets-page .tickets-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--cz-line); }
+.tickets-page .tickets-summary-number { font-size: 18px; font-weight: 700; color: var(--cz-ink); }
+.tickets-page .tickets-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px; }
+@media (max-width: 640px) { .tickets-page .tickets-sections { grid-template-columns: minmax(0, 1fr); } }
+.tickets-page .tickets-section { display: flex; flex-direction: column; gap: 10px; }
+.tickets-page .tickets-section .cz-kv { grid-template-columns: max-content minmax(0, 1fr); gap: 8px 14px; font-size: 13px; }
+.tickets-page .tickets-cap { text-transform: capitalize; }
+.tickets-page .tickets-btn-spinner { width: 14px; height: 14px; }
+.tickets-page .tickets-btn-spinner.is-light { border-color: rgba(255, 255, 255, 0.35); border-top-color: #fff; }

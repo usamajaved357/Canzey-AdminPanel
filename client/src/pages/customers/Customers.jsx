@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import Layout from '../../components/layout/Layout';
-import { CheckCircle, XCircle, Search, Filter, Eye, Plus } from 'lucide-react';
+import PageHeader from '../../components/ui/PageHeader';
+import StatusBadge from '../../components/ui/StatusBadge';
+import { Search, Plus, Users } from 'lucide-react';
 import { API_ENDPOINTS, getAuthHeaders, API_BASE_URL } from '../../config/api';
+import { IRAQ_TZ } from '../../utils/time';
 import CustomerModal from './components/CustomerModal';
 import './Customers.css';
 
@@ -83,120 +86,133 @@ const Customers = () => {
     setCustomers(prev => prev.map(c => c.id === updatedCustomer.id ? updatedCustomer : c));
   };
 
+  const isFiltering = Boolean(searchTerm) || statusFilter !== 'all';
+  const subtitle = loading
+    ? 'Customer accounts from the app.'
+    : isFiltering
+      ? `${filtered.length} of ${customers.length} customers match.`
+      : `${customers.length} customer accounts from the app.`;
+
+  const formatJoined = (value) =>
+    value
+      ? new Date(value).toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, day: 'numeric', month: 'short', year: 'numeric' })
+      : '—';
+
   return (
     <Layout>
-      <div className="customers-container">
-        <div className="customers-header">
-          <div className="header-title">
-            <h1>Canzey Customers</h1>
-            <p>Manage your customer base</p>
-          </div>
-          <button className="btn-primary" onClick={handleAddCustomer}>
-            <Plus size={16} />
-            Add Customer
-          </button>
-        </div>
+      <div className="cz-page customers-page">
+        <PageHeader
+          title="Customers"
+          subtitle={subtitle}
+          actions={
+            <button type="button" className="cz-btn cz-btn-primary" onClick={handleAddCustomer}>
+              <Plus /> Add customer
+            </button>
+          }
+        />
 
-        <div className="customers-filters">
-          <div className="search-box">
-            <Search size={20} />
-            <input
-              type="text"
-              placeholder="Search by name or email..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-          
-          <div className="filter-group">
-            <Filter size={20} />
-            <select 
-              value={statusFilter} 
+        <section className="cz-card">
+          <div className="cz-toolbar">
+            <div className="cz-input-icon cz-grow">
+              <Search />
+              <input
+                type="text"
+                className="cz-input"
+                placeholder="Search by name or email"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                aria-label="Search customers"
+              />
+            </div>
+            <select
+              className="cz-select customers-status-filter"
+              value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter by status"
             >
-              <option value="all">All Status</option>
+              <option value="all">All statuses</option>
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
               <option value="suspended">Suspended</option>
             </select>
           </div>
-        </div>
 
-        <div className="customers-table-container">
           {loading ? (
-            <div className="loading-state">Loading customers...</div>
+            <div className="cz-loading"><span className="cz-spinner" /> Loading customers</div>
           ) : filtered.length === 0 ? (
-            <div className="empty-state">No customers found</div>
+            <div className="cz-empty">
+              <Users />
+              <span className="cz-empty-title">No customers found</span>
+              {isFiltering ? 'Try a different search or status.' : 'Customers who sign up in the app appear here.'}
+            </div>
           ) : (
-            <table className="customers-table">
-              <thead>
-                <tr>
-                  <th>Customer</th>
-                  <th>Email</th>
-                  <th>Phone</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((customer) => {
-                  const imgUrl = customer.profile_url 
-                    ? (customer.profile_url.startsWith('http') ? customer.profile_url : `${API_BASE_URL}${customer.profile_url}`)
-                    : null;
-                  console.log(`[Customer ${customer.id}] profile_url:`, customer.profile_url, '-> Full URL:', imgUrl);
-                  return (
-                  <tr key={customer.id}>
-                    <td>
-                      <div className="customer-cell">
-                        <div className="customer-avatar">
-                          <div className="avatar-placeholder">
-                            {customer.first_name?.[0]}{customer.last_name?.[0]}
-                          </div>
-                          {imgUrl && (
-                            <img 
-                              src={imgUrl} 
-                              alt={customer.first_name}
-                              onError={(e) => console.error(`[Customer ${customer.id}] Image failed to load:`, imgUrl)}
-                            />
-                          )}
-                        </div>
-                        <span className="customer-name">
-                          {customer.first_name} {customer.last_name}
-                        </span>
-                      </div>
-                    </td>
-                    <td>{customer.email}</td>
-                    <td>{customer.phone_number || '-'}</td>
-                    <td>
-                      <span className={`c-status-badge c-status-${customer.status}`}>
-                        {customer.status}
-                      </span>
-                    </td>
-                    <td>
-                      <button 
-                        className="c-btn-details" 
-                        onClick={() => handleViewDetails(customer)}
-                      >
-                        Details
-                      </button>
-                    </td>
+            <div className="cz-table-wrap">
+              <table className="cz-table">
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Phone</th>
+                    <th>Status</th>
+                    <th>Joined</th>
+                    <th className="actions"><span className="customers-sr">Actions</span></th>
                   </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {filtered.map((customer) => {
+                    const imgUrl = customer.profile_url
+                      ? (customer.profile_url.startsWith('http') ? customer.profile_url : `${API_BASE_URL}${customer.profile_url}`)
+                      : null;
+                    console.log(`[Customer ${customer.id}] profile_url:`, customer.profile_url, '-> Full URL:', imgUrl);
+                    return (
+                      <tr key={customer.id} className="is-clickable" onClick={() => handleViewDetails(customer)}>
+                        <td>
+                          <div className="cz-cell-media">
+                            <span className="cz-avatar customers-avatar">
+                              {customer.first_name?.[0]}{customer.last_name?.[0]}
+                              {imgUrl && (
+                                <img
+                                  src={imgUrl}
+                                  alt={customer.first_name}
+                                  onError={(e) => console.error(`[Customer ${customer.id}] Image failed to load:`, imgUrl)}
+                                />
+                              )}
+                            </span>
+                            <div>
+                              <div className="cz-cell-main">{customer.first_name} {customer.last_name}</div>
+                              <div className="cz-cell-sub">{customer.email}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="cz-num">{customer.phone_number || '—'}</td>
+                        <td><StatusBadge status={customer.status} /></td>
+                        <td className="cz-num">{formatJoined(customer.created_at)}</td>
+                        <td className="actions">
+                          <button
+                            type="button"
+                            className="cz-btn cz-btn-secondary cz-btn-sm"
+                            onClick={(e) => { e.stopPropagation(); handleViewDetails(customer); }}
+                          >
+                            Details
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
-        </div>
-      </div>
+        </section>
 
-      {showModal && (
-        <CustomerModal
-          customer={selectedCustomer}
-          onClose={() => setShowModal(false)}
-          onUpdate={handleUpdateCustomer}
-          onCreate={handleCreateCustomer}
-        />
-      )}
+        {showModal && (
+          <CustomerModal
+            customer={selectedCustomer}
+            onClose={() => setShowModal(false)}
+            onUpdate={handleUpdateCustomer}
+            onCreate={handleCreateCustomer}
+          />
+        )}
+      </div>
     </Layout>
   );
 };

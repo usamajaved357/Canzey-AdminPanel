@@ -1,8 +1,29 @@
 import React, { useState, useEffect } from 'react';
 import Layout from '../../components/layout/Layout';
-import { Bell, Send, Users, Globe, CheckCircle, XCircle, AlertCircle, Loader, Search } from 'lucide-react';
+import PageHeader from '../../components/ui/PageHeader';
+import StatusBadge from '../../components/ui/StatusBadge';
+import { Bell, Send, Users, Globe, CheckCircle, XCircle, AlertCircle, AlertTriangle, Loader2, Search, X, Smartphone } from 'lucide-react';
 import { API_ENDPOINTS, getAuthHeaders } from '../../config/api';
 import './Notifications.css';
+
+// App routes a notification can open (values are what the app expects).
+const ROUTE_OPTIONS = [
+  { value: '', label: 'Default (notifications inbox)' },
+  { value: '/notifications', label: 'Notifications' },
+  { value: '/bottom-ecom', label: 'Home / shop' },
+  { value: '/bottom-prize', label: 'Prize' },
+  { value: '/draws-past', label: 'Past results' },
+  { value: '/tickets', label: 'My tickets' },
+  { value: '/prize-draw', label: 'Draws' },
+  { value: '/shop', label: 'Shop page' },
+  { value: '/product-detail', label: 'Product details' },
+  { value: '/ecom-cart', label: 'Shopping cart' },
+  { value: '/ecom-favorites', label: 'Favorites' },
+  { value: '/orders', label: 'Orders list' },
+  { value: '/order-details', label: 'Order details' },
+  { value: '/account', label: 'Profile / account' },
+  { value: '/settings', label: 'Settings' },
+];
 
 const Notifications = () => {
   const [activeTab, setActiveTab] = useState('topic');
@@ -266,352 +287,394 @@ const Notifications = () => {
     }
   };
 
+  const filteredCustomers = getFilteredCustomers();
+  const routeLabel = (ROUTE_OPTIONS.find(o => o.value === (formData.route || '')) || ROUTE_OPTIONS[0]).label;
+  const resultTone = !result ? '' : !result.success ? 'red' : result.warning ? 'amber' : 'green';
+
   return (
     <Layout>
-      <div className="notifications-container">
-        <div className="notifications-header">
-          <div className="header-title">
-            <h1>Notifications Sender</h1>
-            <p>Send push notifications to customers</p>
+      <div className="cz-page nt-page">
+        <PageHeader
+          title="Notifications"
+          subtitle="Send a push and inbox message to every customer, or to the customers you pick."
+        />
+
+        <div className="nt-tabs-row">
+          <div className="cz-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'topic'}
+              className={`cz-tab${activeTab === 'topic' ? ' is-active' : ''}`}
+              onClick={() => setActiveTab('topic')}
+            >
+              <Globe size={15} />
+              All customers
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'customers'}
+              className={`cz-tab${activeTab === 'customers' ? ' is-active' : ''}`}
+              onClick={() => setActiveTab('customers')}
+            >
+              <Users size={15} />
+              Selected customers
+              {selectedCustomers.length > 0 && <span className="cz-count">{selectedCustomers.length}</span>}
+            </button>
           </div>
         </div>
 
-        <div className="notifications-tabs">
-          <button
-            className={`tab-btn ${activeTab === 'topic' ? 'active' : ''}`}
-            onClick={() => setActiveTab('topic')}
-          >
-            <Globe size={18} />
-            Topic Notification
-          </button>
-          <button
-            className={`tab-btn ${activeTab === 'customers' ? 'active' : ''}`}
-            onClick={() => setActiveTab('customers')}
-          >
-            <Users size={18} />
-            Multiple Customers
-          </button>
-        </div>
+        <div className="cz-split nt-compose">
+          <section className="cz-card">
+            <div className="cz-card-head">
+              <h2 className="cz-card-title">
+                <Bell size={16} />
+                {activeTab === 'topic' && 'Broadcast to all customers'}
+                {activeTab === 'customers' && 'Send to selected customers'}
+              </h2>
+            </div>
 
-        <div className="notifications-content">
-          <div className="notification-form">
-            <div className="form-section">
-              <h3>
-                {activeTab === 'topic' && 'Topic Notification'}
-                {activeTab === 'customers' && 'Multiple Customers Notification'}
-              </h3>
-
+            <div className="cz-card-body cz-stack">
               {activeTab === 'topic' && (
-                <div className="form-group">
-                  <label>Topic Name</label>
+                <div className="cz-field">
+                  <label className="cz-label" htmlFor="nt-topic">Topic</label>
                   <input
+                    id="nt-topic"
                     type="text"
                     name="topic"
+                    className="cz-input cz-mono"
                     value={formData.topic}
                     onChange={handleInputChange}
                     placeholder="canzey-topic"
                     readOnly
                   />
-                  <small>Default topic for all app users</small>
+                  <span className="cz-hint">Default topic every app install subscribes to.</span>
                 </div>
               )}
 
               {activeTab === 'customers' && (
-                <div className="form-group">
-                  <label>Search & Select Customers</label>
-                  <div className="search-dropdown-container">
-                    <div className="search-input-wrapper">
-                      <Search size={16} className="search-icon" />
-                      <input
-                        type="text"
-                        placeholder="Search by name, email, or phone..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="search-input"
-                      />
-                    </div>
-                    
-                    {searchTerm && getFilteredCustomers().length > 0 && (
-                      <div className="dropdown-results">
-                        {getFilteredCustomers().filter(customer => !selectedCustomers.includes(customer.id)).map(customer => (
-                          <div 
-                            key={customer.id} 
-                            className="dropdown-item clickable"
-                            onClick={() => handleCustomerSelect(customer.id)}
-                          >
-                            <div className="tile-content">
-                              <div className="tile-header">
-                                <span className="customer-name">
-                                  {customer.first_name} {customer.last_name}
-                                </span>
-                                <span className={`fcm-badge ${customer.fcm_token ? 'has-token' : 'no-token'}`}>
-                                  {customer.fcm_token ? '✓ Push + inbox' : 'Inbox only'}
-                                </span>
-                              </div>
-                              <div className="tile-details">
-                                <div className="detail-item">
-                                  <span className="detail-label">Email:</span>
-                                  <span className="detail-value">{customer.email}</span>
-                                </div>
-                                {customer.phone_number && (
-                                  <div className="detail-item">
-                                    <span className="detail-label">Phone:</span>
-                                    <span className="detail-value">{customer.phone_number}</span>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {searchTerm && getFilteredCustomers().length === 0 && (
-                      <div className="dropdown-empty">
-                        No customers found
-                      </div>
-                    )}
+                <div className="cz-field">
+                  <label className="cz-label" htmlFor="nt-search">Recipients</label>
+                  <div className="cz-input-icon">
+                    <Search />
+                    <input
+                      id="nt-search"
+                      type="text"
+                      className="cz-input"
+                      placeholder="Search by name, email or phone"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                    />
                   </div>
 
+                  {searchTerm && filteredCustomers.length > 0 && (
+                    <ul className="cz-list nt-results">
+                      {filteredCustomers.filter(customer => !selectedCustomers.includes(customer.id)).map(customer => (
+                        <li key={customer.id}>
+                          <button
+                            type="button"
+                            className="nt-result"
+                            onClick={() => handleCustomerSelect(customer.id)}
+                          >
+                            <span className="nt-result-text">
+                              <span className="cz-cell-main">{customer.first_name} {customer.last_name}</span>
+                              <span className="cz-cell-sub">
+                                {customer.email}
+                                {customer.phone_number && <> · {customer.phone_number}</>}
+                              </span>
+                            </span>
+                            <StatusBadge
+                              tone={customer.fcm_token ? 'green' : 'grey'}
+                              label={customer.fcm_token ? 'Push + inbox' : 'Inbox only'}
+                            />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {searchTerm && filteredCustomers.length === 0 && (
+                    <div className="nt-results nt-results-empty">No customers found</div>
+                  )}
+
                   {selectedCustomers.length > 0 && (
-                    <div className="receivers-section">
-                      <div className="receivers-header">
-                        <h4>📬 Recipients ({selectedCustomers.length})</h4>
+                    <div className="nt-recipients">
+                      <div className="nt-recipients-head">
+                        <span className="cz-label">Selected ({selectedCustomers.length})</span>
                         <button
                           type="button"
-                          className="btn-clear-all"
+                          className="cz-btn cz-btn-ghost cz-btn-sm"
                           onClick={() => setSelectedCustomers([])}
                         >
-                          Clear All
+                          Clear all
                         </button>
                       </div>
-                      <div className="receivers-list">
+                      <ul className="cz-list">
                         {selectedCustomers.map(customerId => {
                           const customer = customers.find(c => c.id === customerId);
                           return customer ? (
-                            <div key={customerId} className="receiver-card">
-                              <div className="receiver-info">
-                                <div className="receiver-name">
-                                  {customer.first_name} {customer.last_name}
-                                </div>
-                                <div className="receiver-details">
-                                  <span className="receiver-email">{customer.email}</span>
-                                  {customer.phone_number && (
-                                    <span className="receiver-phone">{customer.phone_number}</span>
-                                  )}
-                                </div>
-                              </div>
+                            <li key={customerId}>
+                              <span className="nt-result-text">
+                                <span className="cz-cell-main">{customer.first_name} {customer.last_name}</span>
+                                <span className="cz-cell-sub">
+                                  {customer.email}
+                                  {customer.phone_number && <> · {customer.phone_number}</>}
+                                </span>
+                              </span>
                               <button
                                 type="button"
-                                className="btn-remove-receiver"
+                                className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm"
                                 onClick={() => handleCustomerSelect(customerId)}
                                 title="Remove from recipients"
+                                aria-label="Remove from recipients"
                               >
-                                ✕
+                                <X />
                               </button>
-                            </div>
+                            </li>
                           ) : null;
                         })}
-                      </div>
+                      </ul>
                     </div>
                   )}
                 </div>
               )}
 
-              <div className="form-group">
-                <label>Title *</label>
-                <input
-                  type="text"
-                  name="title"
-                  value={formData.title}
-                  onChange={handleInputChange}
-                  placeholder="Enter notification title"
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Message *</label>
-                <textarea
-                  name="body"
-                  value={formData.body}
-                  onChange={handleInputChange}
-                  placeholder="Enter notification message"
-                  rows={4}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Image URL (Optional)</label>
-                <input
-                  type="url"
-                  name="image"
-                  value={formData.image}
-                  onChange={handleInputChange}
-                  placeholder="https://example.com/image.jpg"
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Route (Optional)</label>
-                <select
-                  name="route"
-                  value={formData.route || ''}
-                  onChange={handleInputChange}
-                  className="route-select"
-                >
-                  <option value="">Default (Notifications inbox)</option>
-                  <option value="/notifications">🔔 Notifications</option>
-                  <option value="/bottom-ecom">🏠 Home/Shop</option>
-                  <option value="/bottom-prize">🎁 Prize</option>
-                  <option value="/draws-past">🏆 Past Results</option>
-                  <option value="/tickets">🎫 My Tickets</option>
-                  <option value="/prize-draw">🎁 Draws</option>
-                  <option value="/shop">🛍️ Shop Page</option>
-                  <option value="/product-detail">📦 Product Details</option>
-                  <option value="/ecom-cart">🛒 Shopping Cart</option>
-                  <option value="/ecom-favorites">❤️ Favorites</option>
-                  <option value="/orders">📋 Orders List</option>
-                  <option value="/order-details">📄 Order Details</option>
-                  <option value="/account">👤 Profile/Account</option>
-                  <option value="/settings">⚙️ Settings</option>
-                </select>
-                <small>Choose where user goes when they tap the notification</small>
-              </div>
-
-              {formData.route === '/product-detail' && (
-                <div className="form-group">
-                  <label>Product ID (Required for Product Details)</label>
+              <div className="cz-form-grid">
+                <div className="cz-field span-2">
+                  <label className="cz-label" htmlFor="nt-title">Title<span className="req">*</span></label>
                   <input
+                    id="nt-title"
                     type="text"
-                    name="product_id"
-                    value={formData.product_id || ''}
+                    name="title"
+                    className="cz-input"
+                    value={formData.title}
                     onChange={handleInputChange}
-                    placeholder="Enter product ID"
+                    placeholder="Notification title"
+                    required
                   />
-                  <small>The specific product to show</small>
                 </div>
-              )}
 
-              {formData.route === '/order-details' && (
-                <div className="form-group">
-                  <label>Order ID (Required for Order Details)</label>
+                <div className="cz-field span-2">
+                  <label className="cz-label" htmlFor="nt-body">Message<span className="req">*</span></label>
+                  <textarea
+                    id="nt-body"
+                    name="body"
+                    className="cz-textarea"
+                    value={formData.body}
+                    onChange={handleInputChange}
+                    placeholder="Notification message"
+                    rows={4}
+                    required
+                  />
+                </div>
+
+                <div className="cz-field span-2">
+                  <label className="cz-label" htmlFor="nt-image">Image URL</label>
                   <input
-                    type="text"
-                    name="order_id"
-                    value={formData.order_id || ''}
+                    id="nt-image"
+                    type="url"
+                    name="image"
+                    className="cz-input"
+                    value={formData.image}
                     onChange={handleInputChange}
-                    placeholder="Enter order ID"
+                    placeholder="https://example.com/image.jpg"
                   />
-                  <small>The specific order to show</small>
+                  <span className="cz-hint">Optional.</span>
                 </div>
-              )}
 
-              <div className="form-group">
-                <label>Data (JSON - Optional)</label>
-                <textarea
-                  name="data"
-                  value={formData.data}
-                  onChange={handleInputChange}
-                  placeholder='{"key": "value"}'
-                  rows="3"
-                />
-                <small>Optional custom data in JSON format</small>
+                <div className={`cz-field${formData.route === '/product-detail' || formData.route === '/order-details' ? '' : ' span-2'}`}>
+                  <label className="cz-label" htmlFor="nt-route">Opens</label>
+                  <select
+                    id="nt-route"
+                    name="route"
+                    className="cz-select"
+                    value={formData.route || ''}
+                    onChange={handleInputChange}
+                  >
+                    {ROUTE_OPTIONS.map(o => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
+                    ))}
+                  </select>
+                  <span className="cz-hint">Where the customer goes when they tap it.</span>
+                </div>
+
+                {formData.route === '/product-detail' && (
+                  <div className="cz-field">
+                    <label className="cz-label" htmlFor="nt-product">Product ID</label>
+                    <input
+                      id="nt-product"
+                      type="text"
+                      name="product_id"
+                      className="cz-input"
+                      value={formData.product_id || ''}
+                      onChange={handleInputChange}
+                      placeholder="Product ID"
+                    />
+                    <span className="cz-hint">Required for product details.</span>
+                  </div>
+                )}
+
+                {formData.route === '/order-details' && (
+                  <div className="cz-field">
+                    <label className="cz-label" htmlFor="nt-order">Order ID</label>
+                    <input
+                      id="nt-order"
+                      type="text"
+                      name="order_id"
+                      className="cz-input"
+                      value={formData.order_id || ''}
+                      onChange={handleInputChange}
+                      placeholder="Order ID"
+                    />
+                    <span className="cz-hint">Required for order details.</span>
+                  </div>
+                )}
+
+                <div className="cz-field span-2">
+                  <label className="cz-label" htmlFor="nt-data">Custom data (JSON)</label>
+                  <textarea
+                    id="nt-data"
+                    name="data"
+                    className="cz-textarea cz-mono nt-json"
+                    value={formData.data}
+                    onChange={handleInputChange}
+                    placeholder='{"key": "value"}'
+                    rows="3"
+                  />
+                  <span className="cz-hint">Optional. A JSON object merged into the notification data.</span>
+                </div>
               </div>
+            </div>
 
-              <div className="form-actions">
+            <div className="cz-card-foot">
+              <span>
+                {activeTab === 'topic'
+                  ? 'Goes to every customer.'
+                  : `${selectedCustomers.length} customer${selectedCustomers.length !== 1 ? 's' : ''} selected.`}
+              </span>
+              <div className="cz-row">
                 <button
                   type="button"
-                  className="btn-secondary"
+                  className="cz-btn cz-btn-secondary"
                   onClick={handleTestNotification}
                   disabled={loading || (activeTab === 'customers' && selectedCustomers.length === 0)}
                 >
-                  {loading ? <Loader size={16} className="animate-spin" /> : <AlertCircle size={16} />}
-                  Test Send
+                  {loading ? <Loader2 className="nt-spin" /> : <AlertCircle />}
+                  Test send
                 </button>
                 <button
                   type="button"
-                  className="btn-primary"
+                  className="cz-btn cz-btn-primary"
                   onClick={() => handleSendNotification(activeTab)}
                   disabled={loading || !formData.title || !formData.body || (activeTab === 'customers' && selectedCustomers.length === 0)}
                 >
-                  {loading ? <Loader size={16} className="animate-spin" /> : <Send size={16} />}
+                  {loading ? <Loader2 className="nt-spin" /> : <Send />}
                   {loading
                     ? 'Sending...'
                     : activeTab === 'topic'
-                      ? 'Send to All Customers'
-                      : `Send to ${selectedCustomers.length} Customer${selectedCustomers.length !== 1 ? 's' : ''}`}
+                      ? 'Send to all customers'
+                      : `Send to ${selectedCustomers.length} customer${selectedCustomers.length !== 1 ? 's' : ''}`}
                 </button>
               </div>
             </div>
-          </div>
+          </section>
 
-          {result && (
-            <div className={`result-box ${result.success ? 'success' : 'error'}`}>
-              <div className="result-header">
-                {result.success ? (
-                  <>
-                    <CheckCircle size={24} className="result-icon success-icon" />
-                    <div className="result-title-section">
-                      <h4>{result.warning ? 'Saved to inbox — no push delivered' : '✓ Notification sent'}</h4>
-                      <p className="result-subtitle">{result.message}</p>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <XCircle size={24} className="result-icon error-icon" />
-                    <div className="result-title-section">
-                      <h4>✗ Failed to Send Notification</h4>
-                      <p className="result-subtitle">{result.message}</p>
-                    </div>
-                  </>
-                )}
+          <aside className="cz-stack nt-side">
+            <section className="cz-card">
+              <div className="cz-card-head">
+                <h2 className="cz-card-title"><Smartphone size={16} /> Preview</h2>
               </div>
-              
-              {result.success && result.details && (
-                <div className="result-details success-details">
-                  <div className="detail-row">
-                    <span className="detail-key">Recipients:</span>
-                    <span className="detail-value">
-                      {result.details.requestedCustomers || result.details.recipients || 'All subscribers'}
-                    </span>
+              <div className="cz-card-body">
+                <div className="nt-phone" aria-label="Notification preview">
+                  <div className="nt-notif">
+                    <div className="nt-notif-top">
+                      <span className="nt-app-icon">C</span>
+                      <span className="nt-app-name">Canzey</span>
+                      <span className="nt-notif-time">now</span>
+                    </div>
+                    <div className="nt-notif-title">{formData.title || 'Notification title'}</div>
+                    <div className={`nt-notif-body${formData.body ? '' : ' is-placeholder'}`}>
+                      {formData.body || 'Your message shows here.'}
+                    </div>
+                    {formData.image && (
+                      <img
+                        key={formData.image}
+                        className="nt-notif-image"
+                        src={formData.image}
+                        alt=""
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                      />
+                    )}
                   </div>
-                  {result.details.savedToInbox !== undefined && (
-                    <div className="detail-row">
-                      <span className="detail-key">Saved to inbox:</span>
-                      <span className="detail-value">{result.details.savedToInbox}</span>
-                    </div>
-                  )}
-                  {result.details.pushDelivered !== undefined && (
-                    <div className="detail-row">
-                      <span className="detail-key">Push delivered:</span>
-                      <span className="detail-value">{result.details.pushDelivered}</span>
-                    </div>
-                  )}
-                  {Number(result.details.expiredTokensRemoved) > 0 && (
-                    <div className="detail-row">
-                      <span className="detail-key">Expired tokens removed:</span>
-                      <span className="detail-value">{result.details.expiredTokensRemoved}</span>
-                    </div>
-                  )}
-                  {result.details.messageId && (
-                    <div className="detail-row">
-                      <span className="detail-key">Message ID:</span>
-                      <span className="detail-value detail-mono">{result.details.messageId}</span>
-                    </div>
-                  )}
                 </div>
-              )}
+                <dl className="cz-kv nt-preview-kv">
+                  <dt>To</dt>
+                  <dd>
+                    {activeTab === 'topic'
+                      ? 'All customers'
+                      : `${selectedCustomers.length} selected customer${selectedCustomers.length !== 1 ? 's' : ''}`}
+                  </dd>
+                  <dt>Opens</dt>
+                  <dd>{routeLabel}</dd>
+                </dl>
+              </div>
+            </section>
 
-              {!result.success && result.error && (
-                <div className="result-error">
-                  <strong>Error Details:</strong>
-                  <p>{result.error}</p>
+            {result && (
+              <section className="cz-card nt-result-card" role="status">
+                <div className={`cz-alert tone-${resultTone} nt-result-alert`}>
+                  {!result.success ? <XCircle /> : result.warning ? <AlertTriangle /> : <CheckCircle />}
+                  <div>
+                    <div>
+                      {result.success
+                        ? (result.warning ? 'Saved to inbox — no push delivered' : 'Notification sent')
+                        : 'Failed to send notification'}
+                    </div>
+                    {result.message && <div className="nt-result-msg">{result.message}</div>}
+                  </div>
                 </div>
-              )}
-            </div>
-          )}
+
+                {result.success && result.details && (
+                  <dl className="cz-kv nt-result-kv">
+                    <dt>Recipients</dt>
+                    <dd>{result.details.requestedCustomers || result.details.recipients || 'All subscribers'}</dd>
+                    {result.details.savedToInbox !== undefined && (
+                      <>
+                        <dt>Saved to inbox</dt>
+                        <dd className="cz-num">{result.details.savedToInbox}</dd>
+                      </>
+                    )}
+                    {result.details.pushDelivered !== undefined && (
+                      <>
+                        <dt>Push delivered</dt>
+                        <dd className="cz-num">{result.details.pushDelivered}</dd>
+                      </>
+                    )}
+                    {Number(result.details.expiredTokensRemoved) > 0 && (
+                      <>
+                        <dt>Expired tokens removed</dt>
+                        <dd className="cz-num">{result.details.expiredTokensRemoved}</dd>
+                      </>
+                    )}
+                    {result.details.messageId && (
+                      <>
+                        <dt>Message ID</dt>
+                        <dd className="cz-mono">{result.details.messageId}</dd>
+                      </>
+                    )}
+                  </dl>
+                )}
+
+                {!result.success && result.error && (
+                  <dl className="cz-kv nt-result-kv">
+                    <dt>Error details</dt>
+                    <dd className="cz-mono">{result.error}</dd>
+                  </dl>
+                )}
+              </section>
+            )}
+          </aside>
         </div>
       </div>
     </Layout>

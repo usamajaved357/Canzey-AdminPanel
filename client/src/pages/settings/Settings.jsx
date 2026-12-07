@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { Heart, Plug, Truck, Package, Download, CheckCircle, XCircle } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
+import PageHeader from '../../components/ui/PageHeader';
+import StatusBadge from '../../components/ui/StatusBadge';
 import { API_BASE_URL } from '../../config/api';
 import './Settings.css';
 import '../../components/ui/ToggleSwitch.css';
@@ -183,141 +186,155 @@ const Settings = () => {
 
   return (
     <Layout>
-      <div className="settings-page">
-        <div className="settings-container">
-          <div className="settings-header">
-            <h1 className="settings-title">Testing & Settings</h1>
-            <p className="settings-subtitle">Manage application configuration and integrations.</p>
-            <div className="settings-env-row">
-              <label>ZMC environment for the connection test:</label>
-              <select value={testEnv} onChange={e => setTestEnv(e.target.value)}>
-                <option value="prod">Production (Live)</option>
-                <option value="sandbox">Sandbox (Testing)</option>
-              </select>
+      <div className="cz-page st-page">
+        <PageHeader
+          title="Testing"
+          subtitle="Feature switches and sandbox checks for the shipping integration."
+        />
+
+        <div className="st-grid">
+          <section className="cz-card">
+            <div className="cz-card-head">
+              <h2 className="cz-card-title"><Heart size={16} /> T-shirt donation</h2>
+              <StatusBadge
+                tone={donateLoading ? 'grey' : donateEnabled ? 'green' : 'grey'}
+                label={donateLoading ? '…' : donateEnabled ? 'On' : 'Off'}
+              />
             </div>
-          </div>
-          
-          <div className="settings-grid">
-            <div className="settings-card">
-              <div className="settings-card-header">
-                <h2>Donate T-shirt to Charity</h2>
-                <span className={`badge ${donateEnabled ? 'active' : ''}`}>
-                  {donateLoading ? '…' : donateEnabled ? 'ON' : 'OFF'}
-                </span>
-              </div>
-              <p className="settings-card-text">
-                When ON, customers can mark any T-shirt at checkout as donated. Donated T-shirts give
+            <div className="cz-card-body cz-stack st-body">
+              <p className="cz-muted st-text">
+                When on, customers can mark any T-shirt at checkout as donated. Donated T-shirts give
                 2 raffle tickets instead of 1, are not shipped, and do not reduce stock.
               </p>
-              <div className="donate-toggle-row">
+              <div className="st-toggle-row">
                 <label className="toggle-switch" title="Enable or disable T-shirt donation">
                   <input
                     type="checkbox"
                     checked={donateEnabled}
                     onChange={handleDonateToggle}
                     disabled={donateLoading || donateSaving}
+                    aria-label="T-shirt donation"
                   />
                   <span className="slider" />
                 </label>
-                <span className="donate-toggle-label">
+                <span className="st-toggle-label">
                   {donateSaving ? 'Saving…' : donateEnabled ? 'Donation enabled' : 'Donation disabled'}
                 </span>
               </div>
               {donateStatus && (
-                <div className={`zmc-status-message ${donateStatus.success ? 'success' : 'error'}`}>
-                  {donateStatus.message}
+                <div className={`cz-alert ${donateStatus.success ? 'tone-green' : 'tone-red'}`}>
+                  {donateStatus.success ? <CheckCircle /> : <XCircle />}
+                  <span>{donateStatus.message}</span>
                 </div>
               )}
             </div>
+          </section>
 
-            <div className="settings-card">
-              <div className="settings-card-header">
-                <h2>Shipping Integration</h2>
-                <span className="badge active">ZMC Cargo</span>
-              </div>
-              <p className="settings-card-text">Checks that ZMC accepts our credentials for the environment chosen above. It only reads data.</p>
-              
-              <button 
-                className="zmc-test-btn"
-                onClick={testZmcConnection}
-                disabled={testingZmc}
-              >
-                {testingZmc ? 'Testing...' : 'Test ZMC Connection'}
-              </button>
-              
-              {zmcStatus && (
-                <div className={`zmc-status-message ${zmcStatus.success ? 'success' : 'error'}`}>
-                  {zmcStatus.message}
-                </div>
-              )}
+          <section className="cz-card">
+            <div className="cz-card-head">
+              <h2 className="cz-card-title"><Plug size={16} /> ZMC connection</h2>
+              <span className="cz-chip">ZMC Cargo</span>
             </div>
+            <div className="cz-card-body cz-stack st-body">
+              <p className="cz-muted st-text">Checks that ZMC accepts our credentials for the chosen environment. It only reads data.</p>
 
-            <div className="settings-card" style={{ gridColumn: '1 / -1' }}>
-              <div className="settings-card-header">
-                <h2>Test Shipment Booking</h2>
+              <div className="cz-field">
+                <label className="cz-label" htmlFor="st-env">Environment for the connection test</label>
+                <select id="st-env" className="cz-select" value={testEnv} onChange={e => setTestEnv(e.target.value)}>
+                  <option value="prod">Production (live)</option>
+                  <option value="sandbox">Sandbox (testing)</option>
+                </select>
               </div>
-              <p className="settings-card-text">Books a dummy shipment in the ZMC sandbox (always sandbox, never a real shipment) to check booking and labels end to end.</p>
-              
-              <form className="settings-form" onSubmit={handleTestBook}>
-                <div className="form-group-row">
-                  <div className="form-group">
-                    <label>Province</label>
-                    <select value={formData.province_id} onChange={handleProvinceChange} required>
-                      <option value="">Select province</option>
-                      {provinces.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label>City / district</label>
-                    <select value={formData.city_id} onChange={(e) => setFormData({...formData, city_id: e.target.value})} required disabled={!formData.province_id}>
-                      <option value="">Select city</option>
-                      {cities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                  </div>
-                </div>
-                
-                <div className="form-group">
-                  <label>Specific Address / Location</label>
-                  <input type="text" value={formData.location} onChange={e => setFormData({...formData, location: e.target.value})} required />
-                </div>
-                
-                <div className="form-group-row">
-                  <div className="form-group">
-                    <label>Client Name</label>
-                    <input type="text" value={formData.client_name} onChange={e => setFormData({...formData, client_name: e.target.value})} required />
-                  </div>
-                  <div className="form-group">
-                    <label>Client Phone</label>
-                    <input type="text" value={formData.client_mobile} onChange={e => setFormData({...formData, client_mobile: e.target.value})} required />
-                  </div>
-                </div>
-                
-                <button type="submit" className="action-btn" disabled={isBooking}>
-                  {isBooking ? 'Booking...' : 'Create Test Shipment'}
+
+              <div>
+                <button
+                  type="button"
+                  className="cz-btn cz-btn-secondary"
+                  onClick={testZmcConnection}
+                  disabled={testingZmc}
+                >
+                  {testingZmc ? <span className="cz-spinner st-btn-spinner" /> : <Plug />}
+                  {testingZmc ? 'Testing...' : 'Test ZMC connection'}
                 </button>
+              </div>
+
+              {zmcStatus && (
+                <div className={`cz-alert ${zmcStatus.success ? 'tone-green' : 'tone-red'}`}>
+                  {zmcStatus.success ? <CheckCircle /> : <XCircle />}
+                  <span>{zmcStatus.message}</span>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section className="cz-card st-wide">
+            <div className="cz-card-head">
+              <h2 className="cz-card-title"><Truck size={16} /> Test shipment booking</h2>
+              <StatusBadge tone="amber" label="Sandbox only" />
+            </div>
+            <div className="cz-card-body cz-stack st-body">
+              <p className="cz-muted st-text">Books a dummy shipment in the ZMC sandbox (always sandbox, never a real shipment) to check booking and labels end to end.</p>
+
+              <form className="cz-form-grid" onSubmit={handleTestBook}>
+                <div className="cz-field">
+                  <label className="cz-label" htmlFor="st-province">Province</label>
+                  <select id="st-province" className="cz-select" value={formData.province_id} onChange={handleProvinceChange} required>
+                    <option value="">Select province</option>
+                    {provinces.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </div>
+                <div className="cz-field">
+                  <label className="cz-label" htmlFor="st-city">City / district</label>
+                  <select id="st-city" className="cz-select" value={formData.city_id} onChange={(e) => setFormData({...formData, city_id: e.target.value})} required disabled={!formData.province_id}>
+                    <option value="">Select city</option>
+                    {cities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </div>
+
+                <div className="cz-field span-2">
+                  <label className="cz-label" htmlFor="st-location">Address / location</label>
+                  <input id="st-location" type="text" className="cz-input" value={formData.location} onChange={e => setFormData({...formData, location: e.target.value})} required />
+                </div>
+
+                <div className="cz-field">
+                  <label className="cz-label" htmlFor="st-client-name">Client name</label>
+                  <input id="st-client-name" type="text" className="cz-input" value={formData.client_name} onChange={e => setFormData({...formData, client_name: e.target.value})} required />
+                </div>
+                <div className="cz-field">
+                  <label className="cz-label" htmlFor="st-client-phone">Client phone</label>
+                  <input id="st-client-phone" type="text" className="cz-input" value={formData.client_mobile} onChange={e => setFormData({...formData, client_mobile: e.target.value})} required />
+                </div>
+
+                <div className="span-2">
+                  <button type="submit" className="cz-btn cz-btn-primary" disabled={isBooking}>
+                    {isBooking ? <span className="cz-spinner st-btn-spinner" /> : <Package />}
+                    {isBooking ? 'Booking...' : 'Create test shipment'}
+                  </button>
+                </div>
               </form>
 
               {bookingStatus && (
-                <div className={`booking-status-message ${bookingStatus.success ? 'success' : 'error'}`}>
-                  {bookingStatus.message}
-                  {bookingStatus.trackId && (
-                    <div style={{ marginTop: '15px' }}>
-                      <p><strong>Tracking ID:</strong> {bookingStatus.trackId}</p>
-                      <button 
-                        type="button" 
-                        className="action-btn" 
-                        style={{ marginTop: '10px', backgroundColor: '#28a745' }}
-                        onClick={handleDownloadLabel}
-                      >
-                        Download Waybill Label
-                      </button>
-                    </div>
-                  )}
+                <div className={`cz-alert ${bookingStatus.success ? 'tone-green' : 'tone-red'}`}>
+                  {bookingStatus.success ? <CheckCircle /> : <XCircle />}
+                  <div className="st-booking-result">
+                    <span>{bookingStatus.message}</span>
+                    {bookingStatus.trackId && (
+                      <div className="st-track">
+                        <span>Tracking ID <span className="cz-mono">{bookingStatus.trackId}</span></span>
+                        <button
+                          type="button"
+                          className="cz-btn cz-btn-secondary cz-btn-sm"
+                          onClick={handleDownloadLabel}
+                        >
+                          <Download /> Download waybill label
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
-
-          </div>
+          </section>
         </div>
       </div>
     </Layout>

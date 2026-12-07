@@ -1,5 +1,7 @@
-import { X, Trophy, User, Mail, Phone, Calendar, Hash, CheckCircle, Loader, Download } from 'lucide-react';
+import { Trophy, CheckCircle, Download } from 'lucide-react';
 import { IRAQ_TZ } from '../../../utils/time';
+import Modal from '../../../components/ui/Modal';
+import StatusBadge from '../../../components/ui/StatusBadge';
 
 const ParticipantModal = ({ isOpen, onClose, draw, participants, loading, pickingWinner, onPickWinner, activeTab, formatDate }) => {
   if (!isOpen) return null;
@@ -34,112 +36,89 @@ const ParticipantModal = ({ isOpen, onClose, draw, participants, loading, pickin
   };
 
   return (
-    <div className="pool-modal">
-      <div className="pool-modal-content">
-        <div className="pool-modal-header">
-          <div>
-            <h2>Participants List</h2>
-            <p className="pool-subtitle">{draw?.product_name} — {draw?.campaign_title}</p>
-            {participants.length > 0 && (
-              <p className="pool-count">{participants.length} ticket{participants.length !== 1 ? 's' : ''} in the pool</p>
-            )}
-          </div>
-          <button className="close-btn" onClick={onClose}>
-            <X size={24} />
-          </button>
+    <Modal
+      title="Participants"
+      size="wide"
+      onClose={onClose}
+      footer={
+        <>
+          {participants.length > 0 && (
+            <button type="button" className="cz-btn cz-btn-secondary" onClick={exportCSV} title="Download all participants as CSV">
+              <Download />
+              Export CSV ({participants.length} tickets)
+            </button>
+          )}
+          <button type="button" className="cz-btn cz-btn-secondary" onClick={onClose}>Close</button>
+        </>
+      }
+    >
+      <p className="draws-pool-meta">
+        <span className="cz-cell-main">{draw?.product_name}</span> — {draw?.campaign_title}
+        {participants.length > 0 && (
+          <> · {participants.length} ticket{participants.length !== 1 ? 's' : ''} in the pool</>
+        )}
+      </p>
+
+      {loading ? (
+        <div className="cz-loading"><span className="cz-spinner" /> Loading participants</div>
+      ) : participants.length === 0 ? (
+        <div className="cz-empty">
+          <Trophy />
+          <span className="cz-empty-title">No tickets yet</span>
+          No tickets sold for this prize yet.
         </div>
-
-        <div className="pool-modal-body">
-          {loading ? (
-            <div className="modal-loader-container">
-              <div className="modal-loader"></div>
-              <p>Loading participants...</p>
-            </div>
-          ) : participants.length === 0 ? (
-            <div className="empty-state">
-              <Trophy size={48} className="empty-icon" />
-              <p>No tickets sold for this prize yet.</p>
-            </div>
-          ) : (
-            <div className="ticket-pool-list">
-              <div className="pool-table-header">
-                <div>Ticket INFO</div>
-                <div>Customer</div>
-                <div>Phone &amp; Email</div>
-                <div>Purchase Date</div>
-                {activeTab === 'upcoming' && <div>Action</div>}
-              </div>
+      ) : (
+        <div className="cz-table-wrap draws-pool">
+          <table className="cz-table">
+            <thead>
+              <tr>
+                <th>Ticket</th>
+                <th>Customer</th>
+                <th>Contact</th>
+                <th>Purchased</th>
+                {activeTab === 'upcoming' && <th className="actions">Action</th>}
+              </tr>
+            </thead>
+            <tbody>
               {participants.map((t) => (
-                <div key={t.id} className="pool-participant-row">
-                  <div className="participant-id">
-                    <div className="ticket-pill">
-                      <Hash size={12} />
-                      {t.ticket_number}
-                    </div>
-                    <small className="order-link">Order #{t.order_number}</small>
+                <tr key={t.id}>
+                  <td>
+                    <div className="cz-cell-main cz-mono">{t.ticket_number}</div>
+                    <div className="cz-cell-sub">Order #{t.order_number}</div>
                     {t.source === 'donation' && (
-                      <span className="donation-ticket-badge">💝 Donation</span>
+                      <div className="draws-pool-badge"><StatusBadge status="donation" label="Donation" /></div>
                     )}
-                  </div>
-
-                  <div className="participant-main">
-                    <div className="info-with-icon">
-                      <User size={14} />
-                      <p className="participant-name">{t.customer_name}</p>
-                    </div>
-                  </div>
-
-                  <div className="participant-contact">
-                    <div className="info-with-icon">
-                      <Mail size={14} />
-                      <p>{t.customer_email}</p>
-                    </div>
-                    <div className="info-with-icon">
-                      <Phone size={14} />
-                      <p>{t.customer_phone || 'No Phone'}</p>
-                    </div>
-                  </div>
-
-                  <div className="participant-date">
-                    <div className="info-with-icon">
-                      <Calendar size={14} />
-                      <p>{formatDate(t.created_at)}</p>
-                    </div>
-                  </div>
-
+                  </td>
+                  <td><span className="cz-cell-main">{t.customer_name}</span></td>
+                  <td>
+                    <div>{t.customer_email}</div>
+                    <div className="cz-cell-sub">{t.customer_phone || 'No phone'}</div>
+                  </td>
+                  <td className="cz-num">{formatDate(t.created_at)}</td>
                   {activeTab === 'upcoming' && (
-                    <div className="participant-action">
+                    <td className="actions">
                       <button
-                        className="row-mark-winner-btn"
+                        type="button"
+                        className="cz-btn cz-btn-primary cz-btn-sm"
                         onClick={() => onPickWinner(draw, t)}
                         disabled={pickingWinner}
                         title="Mark this ticket as winner"
                       >
                         {pickingWinner ? (
-                          <Loader size={14} className="spin-icon" />
+                          <span className="cz-spinner draws-btn-spinner" aria-label="Saving" />
                         ) : (
-                          <><CheckCircle size={14} /> Pick as Winner</>
+                          <><CheckCircle /> Pick as winner</>
                         )}
                       </button>
-                    </div>
+                    </td>
                   )}
-                </div>
+                </tr>
               ))}
-            </div>
-          )}
+            </tbody>
+          </table>
         </div>
-
-        <div className="pool-modal-footer">
-          {participants.length > 0 && (
-            <button className="csv-export-btn" onClick={exportCSV} title="Download all participants as CSV">
-              <Download size={16} />
-              Export CSV ({participants.length} tickets)
-            </button>
-          )}
-          <button className="cancel-btn" onClick={onClose}>Close</button>
-        </div>
-      </div>
-    </div>
+      )}
+    </Modal>
   );
 };
 

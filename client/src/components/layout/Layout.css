@@ -1,78 +1,15 @@
-/* Layout — dark Canzey shell */
-.layout {
-  min-height: 100vh;
-  background: var(--bg-primary);
-  position: relative;
-  color: var(--text-primary);
-}
-
-.layout-mobile-overlay {
-  position: fixed;
-  inset: 0;
-  background-color: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(4px);
-  z-index: 45;
-  opacity: 0;
-  visibility: hidden;
-  transition: all 0.3s ease-in-out;
-}
-
-.layout-mobile-overlay.active {
-  opacity: 1;
-  visibility: visible;
-}
-
-.layout-main-content {
-  transition: all 0.3s ease-in-out;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-primary);
-}
-
-.layout-main-content.sidebar-expanded {
-  margin-left: 16rem;
-  width: calc(100% - 16rem);
-}
-
-.layout-main-content.sidebar-collapsed {
-  margin-left: 0;
-  width: 100%;
-}
-
-.layout-content {
-  padding-top: 5rem;
-  flex: 1;
-  padding-left: 1.5rem;
-  padding-right: 1.5rem;
-  padding-bottom: 2rem;
-}
+/* App frame (2026-12 redesign) */
+.layout { min-height: 100vh; background: var(--cz-canvas); color: var(--cz-ink); }
+.layout-mobile-overlay { position: fixed; inset: 0; z-index: 90; background: rgba(25, 25, 25, 0.45); opacity: 0; visibility: hidden; transition: opacity .2s ease; }
+.layout-mobile-overlay.active { opacity: 1; visibility: visible; }
+.layout-main-content { min-height: 100vh; display: flex; flex-direction: column; background: var(--cz-canvas); transition: margin-left .25s ease; }
+.layout-main-content.sidebar-expanded { margin-left: 248px; }
+.layout-main-content.sidebar-collapsed { margin-left: 0; }
+.layout-content { flex: 1; padding-top: 60px; }
 
 @media (max-width: 1024px) {
-  .layout-main-content.sidebar-expanded,
-  .layout-main-content.sidebar-collapsed {
-    margin-left: 0 !important;
-    width: 100% !important;
-  }
-
-  .layout-content {
-    padding-left: 1rem;
-    padding-right: 1rem;
-    padding-top: 4.75rem;
-  }
+  .layout-main-content.sidebar-expanded, .layout-main-content.sidebar-collapsed { margin-left: 0; }
 }
-
-@media (max-width: 640px) {
-  .layout-content {
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
-    padding-top: 4.5rem;
-    padding-bottom: 1.5rem;
-  }
-}
-
 @media (min-width: 1025px) {
-  .layout-mobile-overlay {
-    display: none;
-  }
+  .layout-mobile-overlay { display: none; }
 }

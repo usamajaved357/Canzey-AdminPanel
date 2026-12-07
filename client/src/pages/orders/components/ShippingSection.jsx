@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { Truck, RefreshCw, Send, Download, FlaskConical, ExternalLink, MapPin, Package, Heart } from 'lucide-react';
 import { API_BASE_URL } from '../../../config/api';
+import StatusBadge from '../../../components/ui/StatusBadge';
 import { formatIQD } from '../../../utils/money';
 import '../../../components/ui/ToggleSwitch.css';
 
@@ -317,7 +318,7 @@ const ShippingSection = ({ order, onUpdate }) => {
         </div>
       </div>
       {(existingIsTest || (!hasShipment && testMode)) && (
-        <span className="testing-shipment-tag">
+        <span className="cz-badge tone-amber no-dot">
           <FlaskConical size={12} />
           Testing Shipment
         </span>
@@ -347,7 +348,7 @@ const ShippingSection = ({ order, onUpdate }) => {
 
   const renderTracking = () => {
     if (trackingError) {
-      return <div className="ship-form-autofill-warning">{trackingError}</div>;
+      return <div className="cz-alert tone-red">{trackingError}</div>;
     }
     if (!trackingInfo) return null;
     return (
@@ -357,7 +358,7 @@ const ShippingSection = ({ order, onUpdate }) => {
           <span>{formatWhen(trackingInfo.status_date)}</span>
         </div>
         {trackingInfo.reject_reason && (
-          <div className="ship-form-autofill-warning">Rejected: {trackingInfo.reject_reason}</div>
+          <div className="cz-alert tone-red">Rejected: {trackingInfo.reject_reason}</div>
         )}
         {trackingInfo.history?.length > 0 && (
           <ol className="ship-history">
@@ -377,39 +378,39 @@ const ShippingSection = ({ order, onUpdate }) => {
     <form className="ship-form" onSubmit={handleCreateShipment}>
       <div className="form-header">
         <h4>{testMode ? 'Create ZMC Sandbox Test Shipment' : 'Create ZMC Cargo Shipment'}</h4>
-        <button type="button" className="close-form" onClick={() => setShowShipForm(false)} aria-label="Close">×</button>
+        <button type="button" className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm" onClick={() => setShowShipForm(false)} aria-label="Close">×</button>
       </div>
 
       {renderPrefillSummary()}
 
       {testMode ? (
-        <div className="ship-form-test-notice">
+        <div className="cz-alert tone-amber">
           Sandbox booking — nothing is shipped, the order status stays as it is and the customer is not notified.
         </div>
       ) : (
-        <div className="ship-form-autofill-warning">
+        <div className="cz-alert tone-red">
           LIVE booking — ZMC will collect this parcel and the customer will be notified.
         </div>
       )}
 
-      {listError && <div className="ship-form-autofill-warning">{listError}</div>}
+      {listError && <div className="cz-alert tone-red">{listError}</div>}
 
       {prefilled && formData.city_id && (
-        <div className="ship-form-autofill-notice">
+        <div className="cz-alert tone-green">
           Auto-filled province, city, items ({formData.items_number}) and delivery address. Check them before booking.
         </div>
       )}
 
       {prefilled && order?.shipping_address?.city && !formData.city_id && (
-        <div className="ship-form-autofill-warning">
+        <div className="cz-alert tone-red">
           City &quot;{order.shipping_address.city}&quot; did not match the ZMC list — choose the province and city.
         </div>
       )}
 
-      <div className="form-grid">
-        <div className="form-group">
-          <label>Province</label>
-          <select value={formData.province_id} onChange={handleProvinceChange} required>
+      <div className="cz-form-grid">
+        <div className="cz-field">
+          <label className="cz-label">Province</label>
+          <select className="cz-select" value={formData.province_id} onChange={handleProvinceChange} required>
             <option value="">Select province</option>
             {provinces.map(p => (
               <option key={p.id} value={String(p.id)}>{p.name}</option>
@@ -417,9 +418,9 @@ const ShippingSection = ({ order, onUpdate }) => {
           </select>
         </div>
 
-        <div className="form-group">
-          <label>City / district</label>
-          <select
+        <div className="cz-field">
+          <label className="cz-label">City / district</label>
+          <select className="cz-select"
             value={formData.city_id}
             onChange={(e) => setFormData({ ...formData, city_id: e.target.value })}
             required
@@ -432,9 +433,9 @@ const ShippingSection = ({ order, onUpdate }) => {
           </select>
         </div>
 
-        <div className="form-group">
-          <label>Total Weight (kg)</label>
-          <input
+        <div className="cz-field">
+          <label className="cz-label">Total Weight (kg)</label>
+          <input className="cz-input"
             type="number"
             value={formData.total_weight}
             onChange={(e) => setFormData({ ...formData, total_weight: e.target.value })}
@@ -443,9 +444,9 @@ const ShippingSection = ({ order, onUpdate }) => {
           />
         </div>
 
-        <div className="form-group">
-          <label>No. of Items</label>
-          <input
+        <div className="cz-field">
+          <label className="cz-label">No. of Items</label>
+          <input className="cz-input"
             type="number"
             value={formData.items_number}
             onChange={(e) => setFormData({ ...formData, items_number: e.target.value })}
@@ -453,9 +454,9 @@ const ShippingSection = ({ order, onUpdate }) => {
           />
         </div>
 
-        <div className="form-group">
-          <label>Amount to collect (IQD)</label>
-          <input
+        <div className="cz-field">
+          <label className="cz-label">Amount to collect (IQD)</label>
+          <input className="cz-input"
             type="number"
             value={formData.cod_amount}
             onChange={(e) => setFormData({ ...formData, cod_amount: e.target.value })}
@@ -463,16 +464,16 @@ const ShippingSection = ({ order, onUpdate }) => {
             step="1"
             required
           />
-          <small className="ship-field-hint">
+          <small className="cz-hint">
             Cash the courier collects on delivery. Order total: {formatIQD(order?.total_amount)}.
             Set 0 if the customer already paid.
           </small>
         </div>
       </div>
 
-      <div className="form-group full-width">
-        <label>Delivery Location</label>
-        <textarea
+      <div className="cz-field span-2">
+        <label className="cz-label">Delivery Location</label>
+        <textarea className="cz-textarea"
           rows={3}
           placeholder="Street, city, postal code..."
           value={formData.location}
@@ -481,8 +482,8 @@ const ShippingSection = ({ order, onUpdate }) => {
       </div>
 
       <div className="form-actions">
-        <button type="button" className="secondary-btn" onClick={() => setShowShipForm(false)}>Cancel</button>
-        <button type="submit" className="primary-btn" disabled={loading}>
+        <button type="button" className="cz-btn cz-btn-secondary" onClick={() => setShowShipForm(false)}>Cancel</button>
+        <button type="submit" className="cz-btn cz-btn-primary" disabled={loading}>
           {loading ? 'Processing...' : testMode ? 'Create Test Shipment' : 'Book Live Shipment & Print Label'}
         </button>
       </div>
@@ -499,7 +500,7 @@ const ShippingSection = ({ order, onUpdate }) => {
               <Truck size={20} />
               <span>{order.shipping_company || 'ZMC Cargo'}</span>
             </div>
-            <button type="button" className="refresh-btn" onClick={fetchTrackingInfo} disabled={loading}>
+            <button type="button" className="cz-btn cz-btn-secondary cz-btn-sm" onClick={fetchTrackingInfo} disabled={loading}>
               <RefreshCw size={14} className={loading ? 'spin' : ''} />
               Update Status
             </button>
@@ -512,16 +513,14 @@ const ShippingSection = ({ order, onUpdate }) => {
             </div>
             <div className="track-status">
               <span className="label">Order Status</span>
-              <span className={`status-text ${order.order_status === 'delivered' ? 'delivered' : order.order_status === 'shipped' ? 'shipped' : 'pending'}`}>
-                {order.order_status?.toUpperCase() || 'PENDING'}
-              </span>
+              <StatusBadge status={order.order_status || 'pending'} />
             </div>
           </div>
 
           {renderTracking()}
 
           <div className="track-footer">
-            <button type="button" className="label-download-btn" onClick={handleManualLabelDownload} disabled={loading}>
+            <button type="button" className="cz-btn cz-btn-primary cz-btn-sm" onClick={handleManualLabelDownload} disabled={loading}>
               <Download size={14} />
               {loading ? 'Working...' : 'Download / Print Label'}
             </button>
@@ -535,7 +534,7 @@ const ShippingSection = ({ order, onUpdate }) => {
 
         {existingIsTest && !showShipForm && (
           <div className="ship-rebook-row">
-            <button type="button" className="secondary-btn" onClick={handleOpenShipForm}>
+            <button type="button" className="cz-btn cz-btn-secondary" onClick={handleOpenShipForm}>
               <Send size={14} /> Replace test shipment
             </button>
           </div>
@@ -567,7 +566,7 @@ const ShippingSection = ({ order, onUpdate }) => {
       {renderTestModeRow()}
 
       {donatedCount > 0 && (
-        <div className="ship-donated-notice">
+        <div className="cz-alert tone-rose">
           <Heart size={14} />
           Ship only {itemCount} item(s). {donatedCount} item(s) were donated to charity and must not be shipped.
         </div>
@@ -586,7 +585,7 @@ const ShippingSection = ({ order, onUpdate }) => {
               {itemCount} item(s) → {order.shipping_address.city}, {order.shipping_address.country}
             </div>
           )}
-          <button type="button" className="primary-btn ship-cta" onClick={handleOpenShipForm}>
+          <button type="button" className="cz-btn cz-btn-primary ship-cta" onClick={handleOpenShipForm}>
             <Send size={16} /> {testMode ? 'Create Test Shipment' : 'Create Shipment'}
           </button>
         </div>

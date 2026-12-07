@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Filter, Eye, Package, Clock, CheckCircle, XCircle, Truck, DollarSign, ShoppingCart, Users, Calendar, Download, Heart } from 'lucide-react';
+import { Search, Eye, Package, Clock, XCircle, DollarSign, ShoppingCart, Users, Download, Heart } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import Toast from '../../components/ui/Toast';
+import PageHeader from '../../components/ui/PageHeader';
+import StatusBadge from '../../components/ui/StatusBadge';
 import { API_BASE_URL } from '../../config/api';
 import './Orders.css';
 import { IRAQ_TZ } from '../../utils/time';
@@ -159,252 +161,207 @@ const Orders = () => {
     navigate(`/orders/${orderId}`);
   };
 
-  const getStatusIcon = (status) => {
-    switch (status) {
-      case 'delivered': return <CheckCircle size={20} />;
-      case 'pending': return <Clock size={20} />;
-      case 'processing': return <Package size={20} />;
-      case 'shipped': return <Truck size={20} />;
-      case 'cancelled': return <XCircle size={20} />;
-      default: return <Clock size={20} />;
-    }
-  };
-
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'delivered': return 'bg-green-100 text-green-700 border-green-200';
-      case 'pending': return 'bg-amber-100 text-amber-700 border-amber-200';
-      case 'processing': return 'bg-blue-100 text-blue-700 border-blue-200';
-      case 'shipped': return 'bg-rose-100 text-rose-700 border-rose-200';
-      case 'cancelled': return 'bg-red-100 text-red-700 border-red-200';
-      default: return 'bg-gray-100 text-gray-700 border-gray-200';
-    }
-  };
-
   // Filtering and search happen on the server.
   const filteredOrders = orders;
 
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString('en-US', { timeZone: IRAQ_TZ });
-  };
+  const formatDate = (dateString) =>
+    new Date(dateString).toLocaleString('en-GB', { timeZone: IRAQ_TZ, day: 'numeric', month: 'short', year: 'numeric' });
+  const formatTime = (dateString) =>
+    new Date(dateString).toLocaleTimeString('en-GB', { timeZone: IRAQ_TZ, hour: '2-digit', minute: '2-digit' });
+
+  const STATUS_TABS = [
+    ['all', 'All', stats?.total_orders],
+    ['pending', 'Pending', stats?.pending_orders],
+    ['processing', 'Processing', stats?.processing_orders],
+    ['shipped', 'Shipped', stats?.shipped_orders],
+    ['delivered', 'Delivered', stats?.delivered_orders],
+    ['cancelled', 'Cancelled', stats?.cancelled_orders],
+  ];
+  const hasFilters = Boolean(startDate || endDate || filterStatus !== 'all' || searchTerm);
 
   return (
     <Layout>
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 pb-12">
-        <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
-          {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+      <div className="cz-page orders-page">
+        {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
-          {/* Header */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
-            <div>
-              <h1 className="text-3xl font-extrabold bg-gradient-to-r from-rose-600 to-rose-600 bg-clip-text text-transparent mb-2">
-                Orders Management
-              </h1>
-              <p className="text-gray-500">Track and manage all customer orders</p>
-            </div>
-            
-            <button
-              onClick={handleExportCSV}
-              disabled={exporting || orders.length === 0}
-              className="flex items-center gap-2 px-6 py-3 bg-rose-600 text-white rounded-xl font-bold hover:bg-rose-700 shadow-lg transition-all"
-            >
-              {exporting ? 'Exporting...' : 'Export CSV'}
+        <PageHeader
+          title="Orders"
+          subtitle="Every order from the app. Dates are Iraq time."
+          actions={(
+            <button onClick={handleExportCSV} disabled={exporting || orders.length === 0} className="cz-btn cz-btn-secondary">
+              <Download /> {exporting ? 'Exporting…' : 'Export CSV'}
             </button>
-          </div>
+          )}
+        />
 
-          {/* Search/Filter Bar */}
-          <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 mb-8 flex flex-wrap items-center gap-4">
-            <div className="flex-1 min-w-[220px] relative">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+        {stats && (
+          <div className="cz-stats">
+            <div className="cz-stat is-accent">
+              <span className="cz-stat-label"><DollarSign /> Paid revenue</span>
+              <span className="cz-stat-value">{formatIQD(stats.paid_revenue)}</span>
+              <span className="cz-stat-meta">{formatIQD(stats.order_value)} total order value</span>
+            </div>
+            <div className="cz-stat">
+              <span className="cz-stat-label"><ShoppingCart /> Orders</span>
+              <span className="cz-stat-value">{stats.total_orders}</span>
+              <span className="cz-stat-meta">{hasFilters ? 'Matching these filters' : 'All time'}</span>
+            </div>
+            <div className="cz-stat">
+              <span className="cz-stat-label"><Clock /> Need action</span>
+              <span className="cz-stat-value">{stats.pending_orders + stats.processing_orders}</span>
+              <span className="cz-stat-meta">{stats.pending_orders} pending · {stats.processing_orders} processing</span>
+            </div>
+            <div className="cz-stat">
+              <span className="cz-stat-label"><Users /> Customers</span>
+              <span className="cz-stat-value">{stats.total_customers}</span>
+              <span className="cz-stat-meta">Who placed these orders</span>
+            </div>
+          </div>
+        )}
+
+        <div className="cz-card">
+          <div className="cz-toolbar">
+            <div className="cz-tabs" role="tablist" aria-label="Filter by status">
+              {STATUS_TABS.map(([value, label, count]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={filterStatus === value}
+                  className={`cz-tab${filterStatus === value ? ' is-active' : ''}`}
+                  onClick={() => setFilterStatus(value)}
+                >
+                  {label}
+                  {filterStatus === 'all' && count !== undefined && <span className="cz-count">{count}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="cz-toolbar">
+            <div className="cz-input-icon cz-grow">
+              <Search />
               <input
                 type="text"
-                placeholder="Search by name, email or order #..."
+                className="cz-input"
+                placeholder="Search name, email or order #"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-11 pr-4 py-3 bg-gray-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500"
               />
             </div>
-            <select
-                value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
-                className="px-6 py-3 bg-gray-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500 font-medium"
-            >
-                <option value="all">All Status</option>
-                <option value="pending">Pending</option>
-                <option value="processing">Processing</option>
-                <option value="shipped">Shipped</option>
-                <option value="delivered">Delivered</option>
-                <option value="cancelled">Cancelled</option>
-            </select>
-            <label className="flex items-center gap-2 text-sm font-medium text-gray-500">
+            <label className="cz-toolbar-label">
               From
-              <input
-                type="date"
-                value={startDate}
-                max={endDate || undefined}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="px-3 py-3 bg-gray-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500"
-              />
+              <input type="date" className="cz-input" value={startDate} max={endDate || undefined} onChange={(e) => setStartDate(e.target.value)} />
             </label>
-            <label className="flex items-center gap-2 text-sm font-medium text-gray-500">
+            <label className="cz-toolbar-label">
               To
-              <input
-                type="date"
-                value={endDate}
-                min={startDate || undefined}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="px-3 py-3 bg-gray-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500"
-              />
+              <input type="date" className="cz-input" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} />
             </label>
-            {(startDate || endDate || filterStatus !== 'all' || searchTerm) && (
+            {hasFilters && (
               <button
                 type="button"
+                className="cz-btn cz-btn-ghost cz-btn-sm"
                 onClick={() => { setStartDate(''); setEndDate(''); setFilterStatus('all'); setSearchTerm(''); }}
-                className="px-4 py-3 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100"
               >
-                Clear
+                <XCircle /> Clear
               </button>
             )}
           </div>
 
-          {/* Stats for the current filters (all pages, not just this one) */}
-          {stats && (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-              {[
-                ['Orders', stats.total_orders, ShoppingCart],
-                ['Paid revenue', formatIQD(stats.paid_revenue), DollarSign],
-                ['Customers', stats.total_customers, Users],
-                ['Pending', stats.pending_orders, Clock],
-              ].map(([label, value, Icon]) => (
-                <div key={label} className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 flex items-center gap-4">
-                  <div className="p-3 rounded-xl bg-rose-50 text-rose-600"><Icon size={20} /></div>
-                  <div>
-                    <div className="text-xs font-bold uppercase tracking-wide text-gray-400">{label}</div>
-                    <div className="text-xl font-black text-gray-900">{value}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Orders Table */}
-          <div className="bg-white rounded-3xl shadow-xl overflow-hidden border border-gray-100">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead>
-                  <tr className="bg-gray-50 border-b border-gray-100">
-                    <th className="px-6 py-5 font-bold text-gray-700">Order ID</th>
-                    <th className="px-6 py-5 font-bold text-gray-700">Customer</th>
-                    <th className="px-6 py-5 font-bold text-gray-700">Status</th>
-                    <th className="px-6 py-5 font-bold text-gray-700">Date</th>
-                    <th className="px-6 py-5 font-bold text-gray-700">Amount</th>
-                    <th className="px-6 py-5 font-bold text-gray-700">Payment</th>
-                    <th className="px-6 py-5 font-bold text-gray-700 text-center">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {loading ? (
-                    <tr><td colSpan="7" className="py-20 text-center text-gray-500">Loading...</td></tr>
-                  ) : filteredOrders.length === 0 ? (
-                    <tr><td colSpan="7" className="py-20 text-center text-gray-500">No orders match these filters.</td></tr>
-                  ) : filteredOrders.map((order) => (
-                    <tr key={order.id} className="hover:bg-gray-50/50 transition-colors">
-                      <td className="px-6 py-4">
-                        <div className="font-mono font-bold text-rose-600">{order.order_number}</div>
-                        {Number(order.donated_items) > 0 && (
-                          <span
-                            className="mt-1 inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-bold text-rose-700"
+          <div className="cz-table-wrap">
+            <table className="cz-table">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Customer</th>
+                  <th>Placed</th>
+                  <th>Status</th>
+                  <th>Payment</th>
+                  <th className="num">Total</th>
+                  <th className="actions">Update</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr><td colSpan="7"><div className="cz-loading"><span className="cz-spinner" /> Loading orders</div></td></tr>
+                ) : filteredOrders.length === 0 ? (
+                  <tr><td colSpan="7"><div className="cz-empty"><Package /><span className="cz-empty-title">No orders match these filters</span>Try another status or date range.</div></td></tr>
+                ) : filteredOrders.map((order) => (
+                  <tr key={order.id} className="is-clickable" onClick={() => handleViewOrder(order.id)}>
+                    <td>
+                      <div className="cz-cell-main cz-mono">#{order.id}</div>
+                      <div className="cz-cell-sub cz-mono">{order.order_number}</div>
+                      {Number(order.donated_items) > 0 && (
+                        <div className="orders-donation">
+                          <StatusBadge
+                            tone="rose"
+                            icon={Heart}
+                            label={order.is_fully_donated ? 'Fully donated' : `${order.donated_items} donated · ${order.deliverable_items ?? 0} to ship`}
                             title={`${order.deliverable_items ?? 0} to deliver, ${order.donated_items} donated`}
-                          >
-                            <Heart size={11} />
-                            {order.is_fully_donated
-                              ? 'Donated to charity — no shipping'
-                              : `${order.donated_items} donated · ${order.deliverable_items ?? 0} to ship`}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="font-bold text-gray-900">{order.first_name} {order.last_name}</div>
-                        <div className="text-sm text-gray-500">{order.email}</div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border font-bold text-sm ${getStatusColor(order.order_status)}`}>
-                          {getStatusIcon(order.order_status)}
-                          {order.order_status}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-gray-600 font-medium">{formatDate(order.created_at)}</td>
-                      <td className="px-6 py-4 font-black text-gray-900">{formatIQD(order.total_amount)}</td>
-                      <td className="px-6 py-4">
-                        <select
-                          value={order.payment_status || 'pending'}
-                          onChange={(e) => handlePaymentUpdate(order.id, e.target.value)}
-                          className={`text-sm font-bold border-none rounded-xl px-3 py-2 outline-none ${
-                            order.payment_status === 'paid' ? 'bg-emerald-50 text-emerald-700'
-                              : order.payment_status === 'failed' ? 'bg-red-50 text-red-700'
-                              : order.payment_status === 'refunded' ? 'bg-gray-100 text-gray-600'
-                              : 'bg-amber-50 text-amber-700'
-                          }`}
-                          title="Payment status"
-                        >
-                          <option value="pending">Pending</option>
-                          <option value="paid">Paid</option>
-                          <option value="failed">Failed</option>
-                          <option value="refunded">Refunded</option>
-                        </select>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center justify-center gap-2">
-                          <button
-                            onClick={() => handleViewOrder(order.id)}
-                            className="p-3 bg-blue-50 text-blue-600 rounded-xl hover:bg-blue-100 transition-colors"
-                            title="View Full Details"
-                          >
-                            <Eye size={20} />
-                          </button>
-                          <select
-                            value={order.order_status}
-                            onChange={(e) => handleStatusUpdate(order.id, e.target.value)}
-                            className="text-sm font-bold border-none bg-gray-100 rounded-xl px-3 py-2 outline-none"
-                          >
-                            <option value="pending">Pending</option>
-                            <option value="processing">Processing</option>
-                            <option value="shipped">Shipped</option>
-                            <option value="delivered">Delivered</option>
-                            <option value="cancelled">Cancelled</option>
-                          </select>
+                          />
                         </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex items-center justify-between gap-4 px-6 py-4 border-t border-gray-100 text-sm text-gray-600">
-              <span>
-                {pagination.total > 0
-                  ? `Showing ${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, pagination.total)} of ${pagination.total}`
-                  : '0 orders'}
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPage(p => Math.max(1, p - 1))}
-                  disabled={loading || page <= 1}
-                  className="px-4 py-2 rounded-xl bg-gray-100 font-bold disabled:opacity-40"
-                >
-                  Previous
-                </button>
-                <span className="font-bold">Page {page} of {pagination.pages}</span>
-                <button
-                  type="button"
-                  onClick={() => setPage(p => Math.min(pagination.pages, p + 1))}
-                  disabled={loading || page >= pagination.pages}
-                  className="px-4 py-2 rounded-xl bg-gray-100 font-bold disabled:opacity-40"
-                >
-                  Next
-                </button>
-              </div>
+                      )}
+                    </td>
+                    <td>
+                      <div className="cz-cell-main">{`${order.first_name || ''} ${order.last_name || ''}`.trim() || '—'}</div>
+                      <div className="cz-cell-sub">{order.email}</div>
+                    </td>
+                    <td className="cz-num">
+                      <div>{formatDate(order.created_at)}</div>
+                      <div className="cz-cell-sub">{formatTime(order.created_at)}</div>
+                    </td>
+                    <td><StatusBadge status={order.order_status} /></td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <select
+                        value={order.payment_status || 'pending'}
+                        onChange={(e) => handlePaymentUpdate(order.id, e.target.value)}
+                        className={`cz-select orders-pay tone-${({ paid: 'green', failed: 'red', refunded: 'grey' })[order.payment_status] || 'amber'}`}
+                        title="Payment status"
+                        aria-label={`Payment status for order ${order.id}`}
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="paid">Paid</option>
+                        <option value="failed">Failed</option>
+                        <option value="refunded">Refunded</option>
+                      </select>
+                    </td>
+                    <td className="num cz-cell-main">{formatIQD(order.total_amount)}</td>
+                    <td className="actions" onClick={(e) => e.stopPropagation()}>
+                      <select
+                        value={order.order_status}
+                        onChange={(e) => handleStatusUpdate(order.id, e.target.value)}
+                        className="cz-select orders-status-select"
+                        aria-label={`Order status for order ${order.id}`}
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="processing">Processing</option>
+                        <option value="shipped">Shipped</option>
+                        <option value="delivered">Delivered</option>
+                        <option value="cancelled">Cancelled</option>
+                      </select>
+                      <button
+                        onClick={() => handleViewOrder(order.id)}
+                        className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm"
+                        title="Open order"
+                        aria-label={`Open order ${order.id}`}
+                      >
+                        <Eye />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="cz-pager">
+            <span>
+              {pagination.total > 0
+                ? `Showing ${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, pagination.total)} of ${pagination.total}`
+                : '0 orders'}
+            </span>
+            <div className="cz-pager-controls">
+              <button type="button" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={loading || page <= 1} className="cz-btn cz-btn-secondary cz-btn-sm">Previous</button>
+              <span>Page {page} of {pagination.pages}</span>
+              <button type="button" onClick={() => setPage(p => Math.min(pagination.pages, p + 1))} disabled={loading || page >= pagination.pages} className="cz-btn cz-btn-secondary cz-btn-sm">Next</button>
             </div>
           </div>
         </div>

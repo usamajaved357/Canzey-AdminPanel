@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { X, Edit, Calendar, Image as ImageIcon, Package, Ticket } from 'lucide-react';
+import { Pencil, Trash2, Calendar, Image as ImageIcon, Package, Ticket } from 'lucide-react';
+import Modal from '../ui/Modal';
+import StatusBadge from '../ui/StatusBadge';
 import { getImageUrl } from '../../config/api';
 import './CampaignDetailModal.css';
 import { IRAQ_TZ } from '../../utils/time';
@@ -55,327 +57,165 @@ const CampaignDetailModal = ({ campaign, isOpen, onClose, onEdit, onDelete }) =>
   const getStatusBadge = (status) => {
     const life = campaign.lifecycle;
     if (life === 'ready_to_draw') {
-      return <span className="status-badge status-inactive">Ready to Draw</span>;
+      return <StatusBadge status="ready_to_draw" label="Ready to draw" />;
     }
     if (life === 'ended' || status === 'closed') {
-      return <span className="status-badge status-closed">Ended</span>;
+      return <StatusBadge status="ended" label="Ended" />;
     }
-    const statusClasses = {
-      active: 'status-active',
-      inactive: 'status-inactive',
-      closed: 'status-closed'
-    };
-    return <span className={`status-badge ${statusClasses[status]}`}>{status}</span>;
+    return <StatusBadge status={status} />;
   };
 
   const handleImageError = () => {
     setImageError(true);
   };
 
-  return (
-    <div className="detail-modal-overlay" onClick={onClose}>
-      <div className="detail-modal" onClick={(e) => e.stopPropagation()}>
-        {/* Header */}
-        <div className="detail-modal-header">
-          <h2>{campaign.title}</h2>
-          <div className="detail-modal-actions">
-            <button 
-              className="btn-edit-detail" 
-              onClick={() => onEdit(campaign)}
-              title="Edit Prize"
-            >
-              <Edit size={16} />
-            </button>
-            <button 
-              className="detail-modal-close" 
-              onClick={onClose}
-              title="Close"
-            >
-              <X size={20} />
-            </button>
+  const activeProducts = productPrizes.filter(pp => Number(pp.tickets_remaining) > 0);
+  const soldOutProducts = productPrizes.filter(pp => Number(pp.tickets_remaining) <= 0);
+
+  const renderProduct = (productPrize, soldOut) => {
+    const pct = soldOut ? 100 : Math.min((productPrize.tickets_sold / productPrize.tickets_required) * 100, 100);
+    return (
+      <li key={productPrize.id} className={`prz-dp${soldOut ? ' is-done' : ''}`}>
+        <div className="prz-dp-head">
+          {productPrize.main_image_url ? (
+            <img src={getImageUrl(productPrize.main_image_url)} alt={productPrize.product_name} className="cz-thumb" />
+          ) : (
+            <span className="cz-thumb prz-dp-noimg"><Package /></span>
+          )}
+          <div className="prz-dp-info">
+            <div className="cz-cell-main">{productPrize.product_name}</div>
+            {soldOut ? (
+              <StatusBadge status="ready_to_draw" label="Sold out, ready to draw" />
+            ) : (
+              <StatusBadge status={productPrize.is_active ? 'active' : 'inactive'} />
+            )}
+          </div>
+          <div className="prz-dp-count">
+            <span className="cz-num cz-cell-main">{productPrize.tickets_sold} / {productPrize.tickets_required}</span>
+            <span className="cz-cell-sub">T-shirts sold</span>
           </div>
         </div>
+        <div className={`cz-progress${soldOut ? '' : ' is-rose'}`}><span style={{ width: `${pct}%` }} /></div>
+        <div className="prz-dp-meta">
+          <span>{soldOut ? 'Waiting for winner' : `${productPrize.tickets_remaining} T-shirts remaining`}</span>
+          <span className="prz-dp-date">
+            <Calendar />
+            {productPrize.draw_date
+              ? `Draw date: ${formatDate(productPrize.draw_date)}`
+              : soldOut ? 'Set the draw date now' : 'Draw date after sell-out'}
+          </span>
+        </div>
+        {!soldOut && productPrize.countdown_start_tickets > 0 && (
+          <div className="cz-hint">Countdown starts after {productPrize.countdown_start_tickets} T-shirts sold</div>
+        )}
+      </li>
+    );
+  };
 
-        {/* Content */}
-        <div className="detail-modal-content">
-          {/* Prize Images */}
-          <div className="detail-image-section">
-            {/* Show all images if available */}
+  return (
+    <Modal
+      title={campaign.title}
+      onClose={onClose}
+      size="wide"
+      footer={(
+        <>
+          <button type="button" className="cz-btn cz-btn-danger prz-detail-delete" onClick={() => onDelete(campaign.id)}>
+            <Trash2 /> Delete prize
+          </button>
+          <button type="button" className="cz-btn cz-btn-primary" onClick={() => onEdit(campaign)}>
+            <Pencil /> Edit prize
+          </button>
+        </>
+      )}
+    >
+      <div className="prz-detail">
+        <div className="prz-detail-top">
+          <div>
             {campaign.images && campaign.images.length > 0 ? (
-              <div className="detail-images-gallery">
+              <div className="prz-detail-gallery">
                 {campaign.images.map((img, index) => (
-                  <img 
-                    key={img.id || index}
-                    src={getImageUrl(img.image_url)} 
-                    alt={`${campaign.title} ${index + 1}`}
-                    className="detail-campaign-image"
-                  />
+                  <div key={img.id || index} className="cz-media-tile">
+                    <img src={getImageUrl(img.image_url)} alt={`${campaign.title} ${index + 1}`} />
+                  </div>
                 ))}
               </div>
             ) : campaign.image_url && !imageError ? (
-              <img 
-                src={getImageUrl(campaign.image_url)} 
-                alt={campaign.title}
-                className="detail-campaign-image"
-                onError={handleImageError}
-              />
+              <div className="cz-media-tile">
+                <img src={getImageUrl(campaign.image_url)} alt={campaign.title} onError={handleImageError} />
+              </div>
             ) : (
-              <div className="detail-no-image">
-                <ImageIcon size={48} />
-                <p>No Image</p>
+              <div className="cz-media-tile prz-detail-noimg">
+                <ImageIcon />
+                <span>No image</span>
               </div>
             )}
           </div>
 
-          {/* Campaign Info */}
-          <div className="detail-info-section">
-            <div className="detail-info-grid">
-              {/* Status */}
-              <div className="detail-info-item">
-                <div className="detail-info-label">Status</div>
-                <div className="detail-info-value">
-                  {getStatusBadge(campaign.status)}
-                </div>
-              </div>
+          <div className="prz-detail-info">
+            <dl className="cz-kv">
+              <dt>Status</dt>
+              <dd>{getStatusBadge(campaign.status)}</dd>
+              <dt>Start date</dt>
+              <dd>{formatDate(campaign.start_at)}</dd>
+              <dt>T-shirts sold</dt>
+              <dd className="cz-num">
+                {campaign.shirts_allocated != null
+                  ? `${campaign.shirts_sold || 0} / ${campaign.shirts_allocated}`
+                  : '—'}
+              </dd>
+              <dt>Draw date</dt>
+              <dd>{campaign.draw_date ? formatDate(campaign.draw_date) : 'After sell-out'}</dd>
+              <dt>Created</dt>
+              <dd>{formatDate(campaign.created_at)}</dd>
+              {campaign.updated_at !== campaign.created_at && (
+                <>
+                  <dt>Updated</dt>
+                  <dd>{formatDate(campaign.updated_at)}</dd>
+                </>
+              )}
+            </dl>
 
-              {/* Start Date */}
-              <div className="detail-info-item">
-                <div className="detail-info-label">
-                  <Calendar size={16} />
-                  Start Date
-                </div>
-                <div className="detail-info-value">{formatDate(campaign.start_at)}</div>
-              </div>
-
-              <div className="detail-info-item">
-                <div className="detail-info-label">
-                  <Ticket size={16} />
-                  T-shirts sold
-                </div>
-                <div className="detail-info-value">
-                  {campaign.shirts_allocated != null
-                    ? `${campaign.shirts_sold || 0} / ${campaign.shirts_allocated}`
-                    : '—'}
-                </div>
-              </div>
-              <div className="detail-info-item">
-                <div className="detail-info-label">
-                  <Calendar size={16} />
-                  Draw Date
-                </div>
-                <div className="detail-info-value">
-                  {campaign.draw_date ? formatDate(campaign.draw_date) : 'After sell-out'}
-                </div>
-              </div>
-            </div>
-
-            {/* Description */}
             {campaign.description && (
-              <div className="detail-description">
-                <div className="detail-info-label">Prize Description</div>
-                <div className="detail-description-text">{campaign.description}</div>
+              <div className="prz-detail-desc">
+                <h3 className="prz-detail-heading">Description</h3>
+                <p>{campaign.description}</p>
               </div>
             )}
-
-            {/* Attached Products */}
-            <div className="detail-products-section">
-              <div className="detail-info-label">
-                <Package size={16} />
-                Attached Products ({productPrizes.length})
-              </div>
-              
-              {loadingProducts ? (
-                <div className="detail-loading">Loading products...</div>
-              ) : productPrizes.length === 0 ? (
-                <div className="detail-no-products">
-                  <Package size={32} />
-                  <p>No products attached to this prize yet</p>
-                </div>
-              ) : (
-                <div className="detail-products-categories">
-                  {productPrizes.filter(pp => Number(pp.tickets_remaining) > 0).length > 0 && (
-                    <div className="product-category-group">
-                      <h4 className="product-category-title active-category">Active T-shirt</h4>
-                      <div className="detail-products-grid">
-                        {productPrizes
-                          .filter(pp => Number(pp.tickets_remaining) > 0)
-                          .map((productPrize) => (
-                          <div key={productPrize.id} className="detail-product-card">
-                            <div className="detail-product-header">
-                              {productPrize.main_image_url ? (
-                                <img 
-                                  src={getImageUrl(productPrize.main_image_url)} 
-                                  alt={productPrize.product_name}
-                                  className="detail-product-image"
-                                />
-                              ) : (
-                                <div className="detail-product-no-image">
-                                  <Package size={24} />
-                                </div>
-                              )}
-                              <div className="detail-product-info">
-                                <h4>{productPrize.product_name}</h4>
-                                <span className={`detail-product-status ${productPrize.is_active ? 'active' : 'inactive'}`}>
-                                  {productPrize.is_active ? 'Active' : 'Inactive'}
-                                </span>
-                              </div>
-                            </div>
-                            
-                            <div className="detail-product-tickets">
-                              <div className="detail-ticket-info">
-                                <div className="detail-ticket-label">
-                                  <Ticket size={14} />
-                                  T-shirts sold
-                                </div>
-                                <div className="detail-ticket-stats">
-                                  <span className="ticket-sold">{productPrize.tickets_sold}</span>
-                                  <span className="ticket-separator">/</span>
-                                  <span className="ticket-total">{productPrize.tickets_required}</span>
-                                </div>
-                              </div>
-                              
-                              <div className="detail-ticket-progress">
-                                <div className="ticket-progress-bar">
-                                  <div 
-                                    className="ticket-progress-fill" 
-                                    style={{ 
-                                      width: `${Math.min((productPrize.tickets_sold / productPrize.tickets_required) * 100, 100)}%` 
-                                    }}
-                                  />
-                                </div>
-                                <div className="ticket-progress-text">
-                                  {productPrize.tickets_remaining} T-shirts remaining
-                                </div>
-                              </div>
-                              
-                              {productPrize.countdown_start_tickets > 0 && (
-                                <div className="detail-countdown-info">
-                                  <small>
-                                    Countdown starts after {productPrize.countdown_start_tickets} T-shirts sold
-                                  </small>
-                                </div>
-                              )}
-                              
-                              <div className="detail-draw-date-info">
-                                <div className="detail-info-label">
-                                  <Calendar size={12} />
-                                  {productPrize.draw_date
-                                    ? `Draw Date: ${formatDate(productPrize.draw_date)}`
-                                    : 'Draw date after sell-out'}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {productPrizes.filter(pp => Number(pp.tickets_remaining) <= 0).length > 0 && (
-                    <div className="product-category-group completed-group">
-                      <h4 className="product-category-title completed-category">Ready to Draw</h4>
-                      <div className="detail-products-grid">
-                        {productPrizes
-                          .filter(pp => Number(pp.tickets_remaining) <= 0)
-                          .map((productPrize) => (
-                          <div key={productPrize.id} className="detail-product-card completed-card">
-                            <div className="detail-product-header">
-                              {productPrize.main_image_url ? (
-                                <img 
-                                  src={getImageUrl(productPrize.main_image_url)} 
-                                  alt={productPrize.product_name}
-                                  className="detail-product-image grayscale"
-                                />
-                              ) : (
-                                <div className="detail-product-no-image">
-                                  <Package size={24} />
-                                </div>
-                              )}
-                              <div className="detail-product-info">
-                                <h4>{productPrize.product_name}</h4>
-                                <span className="detail-product-status completed">
-                                  Sold Out — Ready to Draw
-                                </span>
-                              </div>
-                            </div>
-                            
-                            <div className="detail-product-tickets">
-                              <div className="detail-ticket-info">
-                                <div className="detail-ticket-label">
-                                  <Ticket size={14} />
-                                  T-shirts sold
-                                </div>
-                                <div className="detail-ticket-stats">
-                                  <span className="ticket-sold">{productPrize.tickets_sold}</span>
-                                  <span className="ticket-separator">/</span>
-                                  <span className="ticket-total">{productPrize.tickets_required}</span>
-                                </div>
-                              </div>
-                              
-                              <div className="detail-ticket-progress">
-                                <div className="ticket-progress-bar completed">
-                                  <div 
-                                    className="ticket-progress-fill gray" 
-                                    style={{ 
-                                      width: '100%' 
-                                    }}
-                                  />
-                                </div>
-                                <div className="ticket-progress-text">
-                                  Waiting for winner
-                                </div>
-                              </div>
-                              
-                              <div className="detail-draw-date-info">
-                                <div className="detail-info-label">
-                                  <Calendar size={12} />
-                                  {productPrize.draw_date
-                                    ? `Draw Date: ${formatDate(productPrize.draw_date)}`
-                                    : 'Set the draw date now'}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Timestamps */}
-            <div className="detail-timestamps">
-              <div className="detail-timestamp">
-                <span>Created:</span> {formatDate(campaign.created_at)}
-              </div>
-              {campaign.updated_at !== campaign.created_at && (
-                <div className="detail-timestamp">
-                  <span>Updated:</span> {formatDate(campaign.updated_at)}
-                </div>
-              )}
-            </div>
           </div>
         </div>
 
-        {/* Footer Actions */}
-        <div className="detail-modal-footer">
-          <button 
-            className="btn-delete-detail" 
-            onClick={() => onDelete(campaign.id)}
-          >
-            Delete Prize
-          </button>
-          <button 
-            className="btn-edit-primary" 
-            onClick={() => onEdit(campaign)}
-          >
-            <Edit size={16} />
-            Edit Prize
-          </button>
+        <div className="prz-detail-products">
+          <h3 className="prz-detail-heading">
+            <Ticket /> Linked T-shirts <span className="cz-muted">({productPrizes.length})</span>
+          </h3>
+
+          {loadingProducts ? (
+            <div className="cz-loading"><span className="cz-spinner" /> Loading products</div>
+          ) : productPrizes.length === 0 ? (
+            <div className="cz-empty">
+              <Package />
+              <span className="cz-empty-title">No T-shirt linked</span>
+              No products are attached to this prize yet.
+            </div>
+          ) : (
+            <>
+              {activeProducts.length > 0 && (
+                <div className="prz-detail-group">
+                  <div className="prz-detail-subheading">Active T-shirt</div>
+                  <ul className="prz-dp-list">{activeProducts.map(pp => renderProduct(pp, false))}</ul>
+                </div>
+              )}
+              {soldOutProducts.length > 0 && (
+                <div className="prz-detail-group">
+                  <div className="prz-detail-subheading">Ready to draw</div>
+                  <ul className="prz-dp-list">{soldOutProducts.map(pp => renderProduct(pp, true))}</ul>
+                </div>
+              )}
+            </>
+          )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };
 

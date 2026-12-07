@@ -1,17 +1,12 @@
 import React from 'react';
-import { Ticket, Calendar, ChevronRight, Clock, Trophy, Star } from 'lucide-react';
+import { Ticket, ChevronRight, Trophy, Shirt } from 'lucide-react';
+import StatusBadge from '../../../components/ui/StatusBadge';
 
 const DrawCard = ({ draw, activeTab, onViewParticipants, getImageUrl, formatDate }) => {
-  const getStatusLabel = () => {
-    if (activeTab === 'active') return '🟢 Live';
-    if (activeTab === 'upcoming') return '⏳ Ready';
-    return '🏆 Completed';
-  };
-
-  const getStatusClass = () => {
-    if (activeTab === 'active') return 'status-live';
-    if (activeTab === 'upcoming') return 'status-ready';
-    return 'status-winner';
+  const statusBadge = () => {
+    if (activeTab === 'active') return <StatusBadge status="live" label="Live" />;
+    if (activeTab === 'upcoming') return <StatusBadge status="ready_to_draw" label="Ready to draw" />;
+    return <StatusBadge status="completed" label="Drawn" />;
   };
 
   const isSoldOut = draw.tickets_remaining !== undefined
@@ -24,110 +19,90 @@ const DrawCard = ({ draw, activeTab, onViewParticipants, getImageUrl, formatDate
     : 0;
 
   return (
-    <div className={`draw-card ${activeTab === 'past' ? 'draw-card-past' : ''}`}>
-      <div className="draw-card-image">
-        <img src={getImageUrl(draw.product_image)} alt={draw.product_name} />
-        <span className={`draw-status-badge ${getStatusClass()}`}>
-          {getStatusLabel()}
-        </span>
-        {isSoldOut && activeTab !== 'past' && (
-          <span className="sold-out-overlay-badge">SOLD OUT</span>
-        )}
-        {activeTab === 'past' && (
-          <div className="past-winner-overlay">
-            <Trophy size={28} className="past-trophy-icon" />
-          </div>
-        )}
+    <article className="cz-card draws-card">
+      <div className="draws-card-media">
+        {draw.product_image
+          ? <img src={getImageUrl(draw.product_image)} alt={draw.product_name} />
+          : <span className="draws-card-noimg"><Shirt size={32} /></span>}
       </div>
 
-      <div className="draw-card-content">
-        <p className="draw-card-prize">{draw.campaign_title}</p>
-        <h3 className="draw-card-title">{draw.product_name}</h3>
+      <div className="draws-card-body">
+        <div className="cz-row draws-card-badges">
+          {statusBadge()}
+          {isSoldOut && activeTab !== 'past' && <StatusBadge tone="grey" label="Sold out" />}
+        </div>
 
-        {/* ── ACTIVE / UPCOMING ── */}
+        <div>
+          <div className="cz-cell-sub">{draw.campaign_title}</div>
+          <h3 className="draws-card-title">{draw.product_name}</h3>
+        </div>
+
+        {/* Active / ready to draw */}
         {activeTab !== 'past' && (
           <>
-            {/* Tickets progress bar */}
-            <div className="draw-ticket-progress">
-              <div className="draw-ticket-labels">
-                <span className="draw-ticket-sold">
-                  <Ticket size={14} /> {ticketsSold} T-shirts sold
-                </span>
-                <span className="draw-ticket-total">{draw.tickets_required} allocated</span>
+            <div className="draws-card-progress">
+              <div className="draws-card-progress-row">
+                <span className="draws-ticket-line"><Ticket size={13} /> {ticketsSold} of {draw.tickets_required} shirts sold</span>
+                <span className="cz-num">{progressPct}%</span>
               </div>
-              <div className="draw-progress-bar">
-                <div
-                  className="draw-progress-fill"
-                  style={{ width: `${progressPct}%` }}
-                />
+              <div className={`cz-progress${progressPct >= 100 ? '' : ' is-rose'}`}>
+                <span style={{ width: `${progressPct}%` }} />
               </div>
-              <span className="draw-progress-pct">{progressPct}%</span>
             </div>
 
-            {draw.draw_date ? (
-              <div className="draw-info-row draw-draw-date-row">
-                <Clock size={16} />
-                <span>🎯 Draw: {formatDate(draw.draw_date)}</span>
-              </div>
-            ) : (
-              <div className="draw-info-row draw-missing-date-row">
-                <Clock size={16} />
-                <span>{isSoldOut ? 'Set the draw date after sell-out' : 'Draw date after sell-out'}</span>
-              </div>
-            )}
-
-            <button
-              className="view-pool-btn"
-              onClick={() => onViewParticipants(draw)}
-            >
-              {activeTab === 'upcoming' ? '🎰 View & Pick Winner' : 'View Participants'}
-              <ChevronRight size={18} />
-            </button>
+            <dl className="cz-kv draws-card-kv">
+              <dt>Draw date</dt>
+              <dd>
+                {draw.draw_date
+                  ? formatDate(draw.draw_date)
+                  : <span className="cz-muted">{isSoldOut ? 'Set the draw date after sell-out' : 'After sell-out'}</span>}
+              </dd>
+            </dl>
           </>
         )}
 
-        {/* ── PAST WINNER CARD ── */}
+        {/* Past winner */}
         {activeTab === 'past' && (
-          <div className="past-winner-section">
-            <div className="past-congrats-banner">
-              <Star size={14} className="congrats-star" />
-              <span>Congratulations to our winner!</span>
-              <Star size={14} className="congrats-star" />
-            </div>
-
-            <div className="past-winner-box">
-              <div className="past-winner-avatar">
-                {draw.winner_name?.[0]?.toUpperCase() ?? '?'}
-              </div>
-              <div className="past-winner-details">
-                <p className="past-winner-name">{draw.winner_name ?? 'Unknown'}</p>
-                <div className="past-winner-ticket">
-                  <Ticket size={13} />
-                  <span>{draw.winner_ticket}</span>
+          <>
+            <div className="draws-winner">
+              <span className="cz-avatar">{draw.winner_name?.[0]?.toUpperCase() ?? '?'}</span>
+              <div>
+                <div className="cz-cell-main">{draw.winner_name ?? 'Unknown'}</div>
+                <div className="cz-cell-sub draws-ticket-line">
+                  <Trophy size={13} /> <span className="cz-mono">{draw.winner_ticket}</span>
                 </div>
               </div>
             </div>
 
-            <div className="past-draw-meta">
-              <div className="past-draw-meta-row">
-                <Trophy size={14} />
-                <span>Draw completed: {formatDate(draw.draw_completed_at)}</span>
-              </div>
+            <dl className="cz-kv draws-card-kv">
+              <dt>Drawn</dt>
+              <dd>{formatDate(draw.draw_completed_at)}</dd>
               {draw.draw_date && (
-                <div className="past-draw-meta-row">
-                  <Calendar size={14} />
-                  <span>Scheduled: {formatDate(draw.draw_date)}</span>
-                </div>
+                <>
+                  <dt>Scheduled</dt>
+                  <dd>{formatDate(draw.draw_date)}</dd>
+                </>
               )}
-              <div className="past-draw-meta-row">
-                <Ticket size={14} />
-                <span>{draw.tickets_required} T-shirts allocated</span>
-              </div>
-            </div>
-          </div>
+              <dt>Shirts</dt>
+              <dd>{draw.tickets_required} allocated</dd>
+            </dl>
+          </>
         )}
       </div>
-    </div>
+
+      {activeTab !== 'past' && (
+        <div className="draws-card-foot">
+          <button
+            type="button"
+            className={`cz-btn cz-btn-block ${activeTab === 'upcoming' ? 'cz-btn-primary' : 'cz-btn-secondary'}`}
+            onClick={() => onViewParticipants(draw)}
+          >
+            {activeTab === 'upcoming' ? 'View tickets and pick winner' : 'View participants'}
+            <ChevronRight />
+          </button>
+        </div>
+      )}
+    </article>
   );
 };
 

@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import Layout from '../../components/layout/Layout';
 import CampaignDetailModal from '../../components/CampaignDetailModal/CampaignDetailModal';
-import { Plus, Eye, X } from 'lucide-react';
+import PageHeader from '../../components/ui/PageHeader';
+import Modal from '../../components/ui/Modal';
+import StatusBadge from '../../components/ui/StatusBadge';
+import { Plus, Eye, X, Trophy, Calendar, ImagePlus } from 'lucide-react';
 import { getImageUrl, API_BASE_URL } from '../../config/api';
 import './Campaigns.css';
 import { IRAQ_TZ, toIraqInputValue } from '../../utils/time';
@@ -253,10 +256,10 @@ const Campaigns = () => {
 
   const prizeStatus = (campaign) => {
     const life = campaignLifecycleOf(campaign);
-    if (campaign.status === 'inactive') return { label: 'Inactive', className: 'status-inactive' };
-    if (life === 'ended') return { label: 'Ended', className: 'status-closed' };
-    if (life === 'ready_to_draw') return { label: 'Ready to Draw — Sold Out', className: 'status-inactive' };
-    return { label: 'Active', className: 'status-active' };
+    if (campaign.status === 'inactive') return { label: 'Inactive', status: 'inactive' };
+    if (life === 'ended') return { label: 'Ended', status: 'ended' };
+    if (life === 'ready_to_draw') return { label: 'Ready to draw, sold out', status: 'ready_to_draw' };
+    return { label: 'Active', status: 'active' };
   };
 
   const handleViewDetails = (campaign) => {
@@ -279,178 +282,166 @@ const Campaigns = () => {
     await handleDelete(campaignId);
   };
 
+
+  const tabs = [
+    { key: 'all', label: 'All prizes', count: counts.all },
+    { key: 'active', label: 'Active', count: counts.active },
+    { key: 'ready', label: 'Ready to draw', count: counts.ready },
+    { key: 'ended', label: 'Ended', count: counts.ended },
+  ];
+
+  const header = (
+    <PageHeader
+      title="Prizes"
+      subtitle={loading ? 'Prizes customers win by buying the linked T-shirt.' : `${counts.all} prizes, ${counts.active} active and ${counts.ready} ready to draw.`}
+      actions={(
+        <button type="button" className="cz-btn cz-btn-primary" onClick={openCreateModal}>
+          <Plus /> Create prize
+        </button>
+      )}
+    />
+  );
+
   if (loading) {
     return (
       <Layout>
-        <div className="campaigns-container">Loading...</div>
+        <div className="cz-page prz-page">
+          {header}
+          <div className="cz-card"><div className="cz-loading"><span className="cz-spinner" /> Loading prizes</div></div>
+        </div>
       </Layout>
     );
   }
 
+  const imageRemaining = 5 - existingImages.length - selectedImages.length;
+
   return (
     <Layout>
-      <div className="campaigns-container">
-      <div className="campaigns-header">
-        <h1>Prize Management</h1>
-        <button className="btn-primary" onClick={openCreateModal}>
-          <Plus size={16} />
-          Create New Prize
-        </button>
-      </div>
+      <div className="cz-page prz-page">
+        {header}
 
-      <div className="campaigns-tabs">
-        <button 
-          className={`campaigns-tab ${activeTab === 'all' ? 'active' : ''}`}
-          onClick={() => setActiveTab('all')}
-        >
-          All Prizes <span className="tab-count">{counts.all}</span>
-        </button>
-        <button 
-          className={`campaigns-tab ${activeTab === 'active' ? 'active' : ''}`}
-          onClick={() => setActiveTab('active')}
-        >
-          Active <span className="tab-count">{counts.active}</span>
-        </button>
-        <button 
-          className={`campaigns-tab ${activeTab === 'ready' ? 'active' : ''}`}
-          onClick={() => setActiveTab('ready')}
-        >
-          Ready to Draw <span className="tab-count">{counts.ready}</span>
-        </button>
-        <button 
-          className={`campaigns-tab ${activeTab === 'ended' ? 'active' : ''}`}
-          onClick={() => setActiveTab('ended')}
-        >
-          Ended <span className="tab-count">{counts.ended}</span>
-        </button>
-      </div>
+        <div className="prz-tabs-row">
+          <div className="cz-tabs" role="tablist">
+            {tabs.map(tab => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.key}
+                className={`cz-tab${activeTab === tab.key ? ' is-active' : ''}`}
+                onClick={() => setActiveTab(tab.key)}
+              >
+                {tab.label} <span className="cz-count">{tab.count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
 
-      <div className="campaigns-table-container">
-        <table className="campaigns-table">
-          <thead>
-            <tr>
-              <th>Image</th>
-              <th>Title</th>
-              <th>Category</th>
-              <th>T-shirts sold</th>
-              <th>Draw date</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredCampaigns.map((campaign) => (
-              <tr key={campaign.id}>
-                <td>
-                  <div className="campaign-image-cell">
-                    {campaign.image_url || (campaign.images && campaign.images.length > 0) ? (
-                      <img 
-                        src={getImageUrl(campaign.image_url || campaign.images[0].image_url)} 
-                        alt={campaign.title} 
-                        className="campaign-thumbnail" 
-                      />
+        {campaigns.length === 0 ? (
+          <div className="cz-card">
+            <div className="cz-empty">
+              <Trophy />
+              <span className="cz-empty-title">No prizes yet</span>
+              Create your first prize, then link a T-shirt to it on the Products page.
+            </div>
+          </div>
+        ) : filteredCampaigns.length === 0 ? (
+          <div className="cz-card">
+            <div className="cz-empty">
+              <Trophy />
+              <span className="cz-empty-title">Nothing here</span>
+              No prizes match this tab.
+            </div>
+          </div>
+        ) : (
+          <div className="cz-card-grid">
+            {filteredCampaigns.map((campaign) => {
+              const status = prizeStatus(campaign);
+              const life = campaignLifecycleOf(campaign);
+              const allocated = campaign.shirts_allocated != null ? Number(campaign.shirts_allocated) : null;
+              const sold = Number(campaign.shirts_sold || 0);
+              const pct = allocated > 0 ? Math.min(100, Math.round((sold / allocated) * 100)) : 0;
+              const img = campaign.image_url || (campaign.images && campaign.images.length > 0 ? campaign.images[0].image_url : null);
+              return (
+                <article key={campaign.id} className="cz-card prz-tile">
+                  <button type="button" className="cz-media-tile prz-tile-media" onClick={() => handleViewDetails(campaign)} aria-label={`View ${campaign.title}`}>
+                    {img ? (
+                      <img src={getImageUrl(img)} alt={campaign.title} />
                     ) : (
-                      <div className="campaign-no-image">No Image</div>
+                      <span className="prz-no-image"><Trophy /> No image</span>
                     )}
+                  </button>
+                  <div className="prz-tile-body">
+                    <div className="prz-tile-top">
+                      <div>
+                        <h3 className="prz-tile-title">{campaign.title}</h3>
+                        <div className="cz-cell-sub">
+                          <span className="prz-category">{campaign.category || 'featured'}</span> · ID {campaign.id}
+                        </div>
+                      </div>
+                      <StatusBadge status={status.status} label={status.label} />
+                    </div>
+
+                    <div className="prz-tile-progress">
+                      <div className="prz-tile-line">
+                        <span className="cz-muted">T-shirts sold</span>
+                        <span className="cz-num prz-strong">{allocated != null ? `${sold} / ${allocated}` : '—'}</span>
+                      </div>
+                      {allocated != null && (
+                        <div className={`cz-progress${pct >= 100 ? '' : ' is-rose'}`}><span style={{ width: `${pct}%` }} /></div>
+                      )}
+                    </div>
+
+                    <div className="prz-tile-line cz-muted">
+                      <span className="prz-inline-icon"><Calendar /> Draw</span>
+                      <span className="prz-strong">
+                        {campaign.draw_date
+                          ? new Date(campaign.draw_date).toLocaleDateString('en-US', { timeZone: IRAQ_TZ })
+                          : life === 'ready_to_draw'
+                            ? 'Set after sell-out'
+                            : 'After sell-out'}
+                      </span>
+                    </div>
                   </div>
-                </td>
-                <td>
-                  <div className="campaign-title-cell">
-                    <strong>{campaign.title}</strong>
-                    <div className="campaign-subtitle">ID: {campaign.id}</div>
-                  </div>
-                </td>
-                <td>
-                  <span className={`category-badge category-${campaign.category || 'featured'}`}>
-                    {campaign.category || 'featured'}
-                  </span>
-                </td>
-                <td>
-                  {campaign.shirts_allocated != null
-                    ? `${campaign.shirts_sold || 0} / ${campaign.shirts_allocated}`
-                    : '—'}
-                </td>
-                <td>
-                  {campaign.draw_date
-                    ? new Date(campaign.draw_date).toLocaleDateString('en-US', { timeZone: IRAQ_TZ })
-                    : campaignLifecycleOf(campaign) === 'ready_to_draw'
-                      ? 'Set after sell-out'
-                      : 'After sell-out'}
-                </td>
-                <td>
-                  <span className={`status-badge ${prizeStatus(campaign).className}`}>
-                    {prizeStatus(campaign).label}
-                  </span>
-                </td>
-                <td>
-                  <div className="action-buttons">
-                    <button 
-                      className="btn-view" 
-                      onClick={() => handleViewDetails(campaign)}
-                      title="View Details"
-                    >
-                      <Eye size={14} />
-                      Details
+                  <div className="cz-card-foot prz-tile-foot">
+                    <button type="button" className="cz-btn cz-btn-secondary cz-btn-sm" onClick={() => handleViewDetails(campaign)} title="View details">
+                      <Eye /> Details
                     </button>
                   </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        
-        {campaigns.length === 0 && (
-          <div className="no-campaigns">
-            <p>No prizes found. Create your first prize!</p>
+                </article>
+              );
+            })}
           </div>
         )}
-      </div>
 
-      {showModal && (
-        <div className="modal-overlay">
-          <div className="modal">
-            <div className="modal-header">
-              <h2>{editingCampaign ? 'Edit Prize' : 'Create New Prize'}</h2>
-              <button 
-                className="modal-close" 
-                onClick={() => setShowModal(false)}
-              >
-                ×
-              </button>
-            </div>
-            
-            <form onSubmit={handleSubmit} className="campaign-form">
-              <div className="form-group">
-                <label htmlFor="title">Title *</label>
-                <input
-                  type="text"
-                  id="title"
-                  name="title"
-                  value={formData.title}
-                  onChange={handleInputChange}
-                  required
-                />
+        {showModal && (
+          <Modal
+            title={editingCampaign ? 'Edit prize' : 'Create prize'}
+            onClose={() => setShowModal(false)}
+            closeOnBackdrop={false}
+            footer={(
+              <>
+                <button type="button" className="cz-btn cz-btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
+                <button type="submit" form="prize-form" className="cz-btn cz-btn-primary">
+                  {editingCampaign ? 'Save changes' : 'Create prize'}
+                </button>
+              </>
+            )}
+          >
+            <form id="prize-form" onSubmit={handleSubmit} className="cz-form-grid prz-form">
+              <div className="cz-field span-2">
+                <label className="cz-label" htmlFor="title">Title<span className="req">*</span></label>
+                <input className="cz-input" type="text" id="title" name="title" value={formData.title} onChange={handleInputChange} required />
               </div>
 
-              <div className="form-group">
-                <label htmlFor="description">Description</label>
-                <textarea
-                  id="description"
-                  name="description"
-                  value={formData.description}
-                  onChange={handleInputChange}
-                  rows="3"
-                />
+              <div className="cz-field span-2">
+                <label className="cz-label" htmlFor="description">Description</label>
+                <textarea className="cz-textarea" id="description" name="description" value={formData.description} onChange={handleInputChange} rows="3" />
               </div>
 
-              <div className="form-group">
-                <label htmlFor="category">Category</label>
-                <select
-                  id="category"
-                  name="category"
-                  value={formData.category}
-                  onChange={handleInputChange}
-                >
+              <div className="cz-field">
+                <label className="cz-label" htmlFor="category">Category</label>
+                <select className="cz-select" id="category" name="category" value={formData.category} onChange={handleInputChange}>
                   <option value="exclusive">Exclusive</option>
                   <option value="cash">Cash</option>
                   <option value="electronics">Electronics</option>
@@ -460,126 +451,72 @@ const Campaigns = () => {
                 </select>
               </div>
 
-              <div className="form-group">
-                <label>Prize Images (Max 5)</label>
-                
-                {/* Existing Images */}
-                {existingImages.length > 0 && (
-                  <div className="images-grid">
-                    <p className="images-label">Current Images:</p>
-                    <div className="image-previews">
-                      {existingImages.map((imgUrl, index) => (
-                        <div key={`existing-${index}`} className="image-preview-item">
-                          <img src={getImageUrl(imgUrl)} alt={`Prize ${index + 1}`} />
-                          <button
-                            type="button"
-                            className="remove-image-btn"
-                            onClick={() => removeExistingImage(index)}
-                          >
-                            <X size={14} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
+              <div className="cz-field">
+                <label className="cz-label" htmlFor="status">Status</label>
+                <select className="cz-select" id="status" name="status" value={formData.status} onChange={handleInputChange}>
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                  <option value="closed">Closed</option>
+                </select>
+              </div>
+
+              <div className="cz-field">
+                <label className="cz-label" htmlFor="start_at">Start date (Iraq time)</label>
+                <input className="cz-input" type="datetime-local" id="start_at" name="start_at" value={formData.start_at} onChange={handleInputChange} />
+              </div>
+
+              <div className="cz-field prz-form-note">
+                <p className="cz-hint">
+                  Sales stay open until the linked T-shirt sells out. There is no sales end date. Set the draw date on the product after sell-out.
+                </p>
+              </div>
+
+              <div className="cz-field span-2">
+                <span className="cz-label">Images <span className="cz-muted">(up to 5)</span></span>
+
+                {(existingImages.length > 0 || imagePreviews.length > 0) && (
+                  <div className="prz-image-grid">
+                    {existingImages.map((imgUrl, index) => (
+                      <div key={`existing-${index}`} className="cz-media-tile prz-image-item">
+                        <img src={getImageUrl(imgUrl)} alt={`Prize ${index + 1}`} />
+                        <button type="button" className="prz-image-remove" onClick={() => removeExistingImage(index)} aria-label="Remove image" title="Remove image">
+                          <X />
+                        </button>
+                      </div>
+                    ))}
+                    {imagePreviews.map((preview, index) => (
+                      <div key={`new-${index}`} className="cz-media-tile prz-image-item">
+                        <img src={preview} alt={`New ${index + 1}`} />
+                        <span className="prz-image-tag">New</span>
+                        <button type="button" className="prz-image-remove" onClick={() => removeNewImage(index)} aria-label="Remove image" title="Remove image">
+                          <X />
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
 
-                {/* New Image Previews */}
-                {imagePreviews.length > 0 && (
-                  <div className="images-grid">
-                    <p className="images-label">New Images:</p>
-                    <div className="image-previews">
-                      {imagePreviews.map((preview, index) => (
-                        <div key={`new-${index}`} className="image-preview-item">
-                          <img src={preview} alt={`New ${index + 1}`} />
-                          <button
-                            type="button"
-                            className="remove-image-btn"
-                            onClick={() => removeNewImage(index)}
-                          >
-                            <X size={14} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* File Input */}
                 {(existingImages.length + selectedImages.length) < 5 && (
-                  <div className="file-input-wrapper">
-                    <input
-                      type="file"
-                      id="images"
-                      name="images"
-                      accept="image/*"
-                      multiple
-                      onChange={handleImageChange}
-                      className="file-input"
-                    />
-                    <label htmlFor="images" className="file-input-label">
-                      Choose Images ({5 - existingImages.length - selectedImages.length} remaining)
+                  <div className="prz-file">
+                    <input type="file" id="images" name="images" accept="image/*" multiple onChange={handleImageChange} className="prz-file-input" />
+                    <label htmlFor="images" className="cz-btn cz-btn-secondary cz-btn-sm">
+                      <ImagePlus /> Choose images
                     </label>
+                    <span className="cz-hint">{imageRemaining} remaining</span>
                   </div>
                 )}
-              </div>
-
-              <div className="form-row">
-                <div className="form-group">
-                  <label htmlFor="status">Status</label>
-                  <select
-                    id="status"
-                    name="status"
-                    value={formData.status}
-                    onChange={handleInputChange}
-                  >
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                    <option value="closed">Closed</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="form-row">
-                <div className="form-group">
-                  <label htmlFor="start_at">Start Date</label>
-                  <input
-                    type="datetime-local"
-                    id="start_at"
-                    name="start_at"
-                    value={formData.start_at}
-                    onChange={handleInputChange}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <p className="form-hint" style={{ marginTop: 28 }}>
-                    Sales stay open until the linked T-shirt sells out. There is no sales end date. Set the draw date on the product after sell-out.
-                  </p>
-                </div>
-              </div>
-
-              <div className="form-actions">
-                <button type="button" onClick={() => setShowModal(false)}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn-primary">
-                  {editingCampaign ? 'Update Prize' : 'Create Prize'}
-                </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </Modal>
+        )}
 
-      {/* Campaign Detail Modal */}
-      <CampaignDetailModal
-        campaign={selectedCampaign}
-        isOpen={showDetailModal}
-        onClose={handleCloseDetailModal}
-        onEdit={handleEditFromDetail}
-        onDelete={handleDeleteFromDetail}
-      />
+        <CampaignDetailModal
+          campaign={selectedCampaign}
+          isOpen={showDetailModal}
+          onClose={handleCloseDetailModal}
+          onEdit={handleEditFromDetail}
+          onDelete={handleDeleteFromDetail}
+        />
       </div>
     </Layout>
   );

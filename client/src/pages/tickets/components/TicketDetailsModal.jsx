@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { X, Ticket, User, Package, Calendar, Award, ExternalLink, CheckCircle } from 'lucide-react';
-import './TicketDetailsModal.css';
+import { X, Award, CheckCircle } from 'lucide-react';
+import Modal from '../../../components/ui/Modal';
+import StatusBadge from '../../../components/ui/StatusBadge';
 import { IRAQ_TZ } from '../../../utils/time';
 
 const TicketDetailsModal = ({ ticket, onClose, onMarkWinner }) => {
@@ -31,150 +32,91 @@ const TicketDetailsModal = ({ ticket, onClose, onMarkWinner }) => {
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="ticket-details-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div className="header-title">
-            <h2>Ticket Details</h2>
-            <span className="ticket-number-sub">{ticket.ticket_number}</span>
-          </div>
-          <button className="close-btn" onClick={onClose} aria-label="Close">
-            <X size={24} />
-          </button>
-        </div>
-
-        <div className="modal-content">
-          {/* Main Info Card */}
-          <div className="ticket-main-card">
-            <div className="ticket-icon-bg">
-              <Ticket size={40} className="text-white" />
-            </div>
-            <div className="ticket-status-badge-container">
-               {ticket.is_winner ? (
-                 <span className="winner-badge pulse">
-                   <Award size={16} /> WINNER
-                 </span>
-               ) : (
-                 <span className={`status-badge ${ticket.status}`}>
-                   {ticket.status.toUpperCase()}
-                 </span>
-               )}
-            </div>
-            <h3 className="ticket-no">{ticket.ticket_number}</h3>
-            <p className="created-at">Issued on {formatDate(ticket.created_at)}</p>
-          </div>
-
-          <div className="details-grid">
-            {/* Campaign Section */}
-            <div className="info-section card">
-              <div className="section-header">
-                <Package size={20} className="text-rose-600" />
-                <h3>Campaign Info</h3>
-              </div>
-              <div className="info-content">
-                <div className="info-row">
-                  <span className="label">Campaign</span>
-                  <span className="value">{ticket.campaign_title || 'N/A'}</span>
-                </div>
-                <div className="info-row">
-                  <span className="label">Campaign ID</span>
-                  <span className="value">#{ticket.campaign_id}</span>
-                </div>
-                <div className="info-row">
-                  <span className="label">Product ID</span>
-                  <span className="value">
-                    <span className="product-id-badge">
-                      <Package size={14} />
-                      {ticket.product_id || 'N/A'}
-                    </span>
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Customer Section */}
-            <div className="info-section card">
-              <div className="section-header">
-                <User size={20} className="text-rose-600" />
-                <h3>Customer Info</h3>
-              </div>
-              <div className="info-content">
-                <div className="info-row">
-                  <span className="label">Name</span>
-                  <span className="value">{ticket.customer_name}</span>
-                </div>
-                <div className="info-row">
-                  <span className="label">Email</span>
-                  <span className="value">{ticket.customer_email || 'N/A'}</span>
-                </div>
-                <div className="info-row">
-                  <span className="label">Customer ID</span>
-                  <span className="value">#{ticket.customer_id}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Order Section */}
-            <div className="info-section card">
-              <div className="section-header">
-                <Calendar size={20} className="text-rose-600" />
-                <h3>Transaction Info</h3>
-              </div>
-              <div className="info-content">
-                <div className="info-row">
-                  <span className="label">Order Number</span>
-                  <span className="value font-mono">{ticket.order_number || 'Internal'}</span>
-                </div>
-                <div className="info-row">
-                  <span className="label">Purchase Price</span>
-                  <span className="value">IQD {Number(ticket.total_price || 0).toLocaleString()}</span>
-                </div>
-                <div className="info-row">
-                  <span className="label">Source</span>
-                  <span className="value capitalize">{ticket.source || 'N/A'}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Winner Section */}
-            {ticket.is_winner && (
-              <div className="info-section card winner-details">
-                <div className="section-header">
-                  <Award size={20} className="text-amber-600" />
-                  <h3>Winner Details</h3>
-                </div>
-                <div className="info-content">
-                  <div className="info-row">
-                    <span className="label">Won At</span>
-                    <span className="value">{formatDate(ticket.won_at)}</span>
-                  </div>
-                </div>
-              </div>
+    <Modal
+      title="Ticket details"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="cz-btn cz-btn-secondary" onClick={onClose}>Close</button>
+          <button
+            type="button"
+            className={`cz-btn ${ticket.is_winner ? 'cz-btn-danger' : 'cz-btn-primary'}`}
+            onClick={handleToggleWinner}
+            disabled={processing}
+          >
+            {processing ? (
+              <span className={`cz-spinner tickets-btn-spinner${ticket.is_winner ? '' : ' is-light'}`} aria-label="Saving" />
+            ) : ticket.is_winner ? (
+              <><X /> Remove winner status</>
+            ) : (
+              <><CheckCircle /> Mark as winner</>
             )}
-          </div>
-
-          <div className="modal-actions">
-            <button 
-              className={`winner-action-btn ${ticket.is_winner ? 'remove-winner' : 'mark-winner'}`}
-              onClick={handleToggleWinner}
-              disabled={processing}
-            >
-              {processing ? (
-                <div className="spinner-small"></div>
-              ) : ticket.is_winner ? (
-                <>
-                  <X size={20} /> Remove Winner Status
-                </>
-              ) : (
-                <>
-                  <CheckCircle size={20} /> Mark this Ticket as Winner
-                </>
-              )}
-            </button>
-          </div>
+          </button>
+        </>
+      }
+    >
+      <div className="tickets-summary">
+        <div>
+          <div className="tickets-summary-number cz-mono">{ticket.ticket_number}</div>
+          <div className="cz-cell-sub">Issued on {formatDate(ticket.created_at)}</div>
         </div>
+        {ticket.is_winner
+          ? <StatusBadge status="winner" label="Winner" icon={Award} />
+          : <StatusBadge status={ticket.status} />}
       </div>
-    </div>
+
+      <div className="tickets-sections">
+        <section className="tickets-section">
+          <h3 className="cz-section-title">Prize</h3>
+          <dl className="cz-kv">
+            <dt>Prize</dt>
+            <dd>{ticket.campaign_title || 'N/A'}</dd>
+            <dt>Prize ID</dt>
+            <dd className="cz-mono">#{ticket.campaign_id}</dd>
+            <dt>Product ID</dt>
+            <dd className="cz-mono">{ticket.product_id || 'N/A'}</dd>
+          </dl>
+        </section>
+
+        <section className="tickets-section">
+          <h3 className="cz-section-title">Customer</h3>
+          <dl className="cz-kv">
+            <dt>Name</dt>
+            <dd>{ticket.customer_name}</dd>
+            <dt>Email</dt>
+            <dd>{ticket.customer_email || 'N/A'}</dd>
+            <dt>Customer ID</dt>
+            <dd className="cz-mono">#{ticket.customer_id}</dd>
+          </dl>
+        </section>
+
+        <section className="tickets-section">
+          <h3 className="cz-section-title">Transaction</h3>
+          <dl className="cz-kv">
+            <dt>Order number</dt>
+            <dd className="cz-mono">{ticket.order_number || 'Internal'}</dd>
+            <dt>Purchase price</dt>
+            <dd className="cz-num">IQD {Number(ticket.total_price || 0).toLocaleString()}</dd>
+            <dt>Source</dt>
+            <dd>
+              {ticket.source === 'donation'
+                ? <StatusBadge status="donation" label="Donation" />
+                : <span className="tickets-cap">{ticket.source || 'N/A'}</span>}
+            </dd>
+          </dl>
+        </section>
+
+        {!!ticket.is_winner && (
+          <section className="tickets-section">
+            <h3 className="cz-section-title">Winner</h3>
+            <dl className="cz-kv">
+              <dt>Won at</dt>
+              <dd>{formatDate(ticket.won_at)}</dd>
+            </dl>
+          </section>
+        )}
+      </div>
+    </Modal>
   );
 };
 

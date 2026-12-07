@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, Upload, Eye, EyeOff } from 'lucide-react';
+import { Plus, Pencil, Trash2, Image as ImageIcon, Eye, EyeOff } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
+import PageHeader from '../../components/ui/PageHeader';
+import StatusBadge from '../../components/ui/StatusBadge';
 import BannerModal from './components/BannerModal';
 import Toast from '../../components/ui/Toast';
 import { API_BASE_URL } from '../../config/api';
@@ -171,83 +173,85 @@ const Banners = () => {
     }
   };
 
+  const activeCount = banners.filter(b => b.is_active).length;
+
   return (
     <Layout>
-      <div className="banners-container">
-        <div className="banners-header">
-          <div>
-            <h1>Mobile Banners</h1>
-            <p>Manage promotional banners for mobile app</p>
-          </div>
-          <button className="btn-primary" onClick={handleAddBanner}>
-            <Plus size={20} />
-            Add Banner
-          </button>
-        </div>
+      <div className="cz-page bn-page">
+        <PageHeader
+          title="Banners"
+          subtitle={loading ? 'Home screen banners in the app.' : `${banners.length} banner${banners.length !== 1 ? 's' : ''} · ${activeCount} active on the app home screen.`}
+          actions={
+            <button type="button" className="cz-btn cz-btn-primary" onClick={handleAddBanner}>
+              <Plus /> Add banner
+            </button>
+          }
+        />
 
         {loading ? (
-          <div className="loading">Loading banners...</div>
+          <div className="cz-card"><div className="cz-loading"><span className="cz-spinner" /> Loading banners</div></div>
         ) : banners.length === 0 ? (
-          <div className="empty-state">
-            <Upload size={48} />
-            <h2>No banners yet</h2>
-            <p>Create your first mobile banner</p>
-            <button className="btn-primary" onClick={handleAddBanner}>
-              <Plus size={20} />
-              Create Banner
-            </button>
+          <div className="cz-card">
+            <div className="cz-empty">
+              <ImageIcon />
+              <span className="cz-empty-title">No banners yet</span>
+              Banners you add here show on the app home screen.
+              <button type="button" className="cz-btn cz-btn-secondary cz-btn-sm" style={{ marginTop: 8 }} onClick={handleAddBanner}>
+                <Plus /> Add banner
+              </button>
+            </div>
           </div>
         ) : (
-          <div className="banners-grid">
+          <div className="cz-card-grid bn-grid">
             {banners.map((banner) => (
-              <div key={banner.id} className="banner-card">
-                <div className="banner-image-container">
-                  <img 
-                    src={`${API_BASE_URL}${banner.image_url}`} 
+              <div key={banner.id} className="cz-card bn-tile">
+                <div className="cz-media-tile bn-media">
+                  <img
+                    src={`${API_BASE_URL}${banner.image_url}`}
                     alt={banner.title}
-                    className="banner-image"
                   />
-                  <div className="banner-overlay">
-                    <span className="resolution-badge">
-                      {banner.width}x{banner.height}
-                    </span>
-                  </div>
                 </div>
-                
-                <div className="banner-content">
-                  <h3>{banner.title}</h3>
-                  <div className="banner-meta">
-                    <span className="priority-badge">Priority: {banner.priority}</span>
-                    <span className={`status-badge ${banner.is_active ? 'active' : 'inactive'}`}>
-                      {banner.is_active ? 'Active' : 'Inactive'}
-                    </span>
+
+                <div className="bn-body">
+                  <div className="bn-title-row">
+                    <span className="cz-cell-main bn-title">{banner.title}</span>
+                    <StatusBadge status={banner.is_active ? 'active' : 'inactive'} />
+                  </div>
+                  <div className="cz-cell-sub">
+                    <span className="cz-num">{banner.width}×{banner.height}</span> · Priority {banner.priority}
                   </div>
                   {banner.link_url && (
-                    <p className="banner-link">Link: {banner.link_url}</p>
+                    <div className="cz-cell-sub bn-link" title={banner.link_url}>{banner.link_url}</div>
                   )}
                 </div>
 
-                <div className="banner-actions">
+                <div className="bn-foot">
                   <button
-                    className="btn-icon"
+                    type="button"
+                    className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm"
                     onClick={() => handleToggleActive(banner.id, banner.is_active)}
                     title={banner.is_active ? 'Deactivate' : 'Activate'}
+                    aria-label={banner.is_active ? 'Deactivate' : 'Activate'}
                   >
-                    {banner.is_active ? <Eye size={18} /> : <EyeOff size={18} />}
+                    {banner.is_active ? <Eye /> : <EyeOff />}
                   </button>
                   <button
-                    className="btn-icon"
+                    type="button"
+                    className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm"
                     onClick={() => handleEditBanner(banner)}
                     title="Edit"
+                    aria-label="Edit"
                   >
-                    <Edit size={18} />
+                    <Pencil />
                   </button>
                   <button
-                    className="btn-icon btn-danger"
+                    type="button"
+                    className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm bn-delete"
                     onClick={() => handleDeleteBanner(banner.id)}
                     title="Delete"
+                    aria-label="Delete"
                   >
-                    <Trash2 size={18} />
+                    <Trash2 />
                   </button>
                 </div>
               </div>

@@ -1,15 +1,19 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { ShieldOff } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 
 const NoAccess = () => (
   <Layout>
-    <div style={{ maxWidth: 520, margin: '80px auto', textAlign: 'center', padding: '0 20px' }}>
-      <h1 style={{ fontSize: 28, fontWeight: 800, marginBottom: 12 }}>You don't have access</h1>
-      <p style={{ color: '#64748b', marginBottom: 24 }}>
-        Your role can manage your own profile and password only. Ask a super admin if you need more access.
-      </p>
-      <Link to="/profile" style={{ fontWeight: 700, color: '#e0533d' }}>Go to my profile</Link>
+    <div className="cz-page">
+      <div className="cz-card" style={{ maxWidth: 520, margin: '48px auto 0' }}>
+        <div className="cz-empty">
+          <ShieldOff />
+          <h1 className="cz-empty-title" style={{ margin: 0 }}>You don't have access</h1>
+          <p style={{ margin: 0 }}>Your role can manage your own profile and password only. Ask a super admin if you need more access.</p>
+          <Link to="/profile" className="cz-btn cz-btn-primary" style={{ marginTop: 10 }}>Go to my profile</Link>
+        </div>
+      </div>
     </div>
   </Layout>
 );

@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { 
-  ArrowLeft, Package, User, MapPin, CreditCard, 
-  Calendar, Clock, CheckCircle, Truck, DollarSign, Mail, Phone, FlaskConical, Heart, Ticket
-} from 'lucide-react';
+import { Package, User, MapPin, Truck, Heart, FlaskConical, Ticket, StickyNote } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import Toast from '../../components/ui/Toast';
+import PageHeader from '../../components/ui/PageHeader';
+import StatusBadge from '../../components/ui/StatusBadge';
 import ShippingSection from './components/ShippingSection';
 import { API_BASE_URL } from '../../config/api';
 import './OrderView.css';
@@ -95,14 +94,21 @@ const OrderView = () => {
   if (loading) {
     return (
       <Layout>
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-rose-600"></div>
-        </div>
+        <div className="cz-page"><div className="cz-loading"><span className="cz-spinner" /> Loading order</div></div>
       </Layout>
     );
   }
 
-  if (!order) return <Layout><div className="p-8 text-center">Order not found</div></Layout>;
+  if (!order) {
+    return (
+      <Layout>
+        <div className="cz-page">
+          <PageHeader title="Order not found" backTo="/orders" backLabel="Orders" />
+          <div className="cz-card"><div className="cz-empty"><Package /><span className="cz-empty-title">This order does not exist</span>Check the order number and try again.</div></div>
+        </div>
+      </Layout>
+    );
+  }
 
   const computedSubtotal = (order.items || []).reduce(
     (sum, item) => sum + (parseFloat(item.unit_price) || 0) * (Number(item.quantity) || 0),
@@ -117,279 +123,177 @@ const OrderView = () => {
     0
   );
   const isFullyDonated = (order.items || []).length > 0 && totalDeliverable === 0;
-
-  const getPaymentBadge = (status) => {
-    switch (status) {
-      case 'paid': return 'payment-paid';
-      case 'failed': return 'payment-failed';
-      default: return 'payment-pending';
-    }
-  };
+  const addr = order.shipping_address;
+  const customerName = `${order.first_name || ''} ${order.last_name || ''}`.trim() || '—';
 
   return (
     <Layout>
-      <div className="order-view-container">
+      <div className="cz-page order-view">
         {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
-        
-        {/* Header */}
-        <div className="order-view-header">
-          <button onClick={() => navigate('/orders')} className="back-btn">
-            <ArrowLeft size={20} />
-            Back to Orders
-          </button>
-          <div className="header-main">
-            <div>
-              <h1>Order Details</h1>
-              <p className="order-no">#{order.order_number}</p>
-            </div>
-            <div className="header-status-group">
-              <div className={`status-pill ${getStatusColor(order.order_status)}`}>
-                <Clock size={16} />
-                {order.order_status.toUpperCase()}
-              </div>
-              <div className={`payment-pill ${getPaymentBadge(order.payment_status)}`}>
-                <CreditCard size={14} />
-                {order.payment_status?.toUpperCase() || 'UNPAID'}
-              </div>
+
+        <PageHeader
+          backTo="/orders"
+          backLabel="Orders"
+          title={`Order #${order.id}`}
+          subtitle={`${order.order_number} · placed ${formatDate(order.created_at)}`}
+          actions={(
+            <div className="cz-row">
+              <StatusBadge status={order.order_status} />
+              <StatusBadge status={order.payment_status || 'pending'} label={`Payment ${order.payment_status || 'pending'}`} />
               {totalDonated > 0 && (
-                <span className="order-donated-badge">
-                  <Heart size={12} />
-                  {isFullyDonated ? 'Donated to charity' : `${totalDonated} donated`}
-                </span>
+                <StatusBadge tone="rose" icon={Heart} label={isFullyDonated ? 'Donated to charity' : `${totalDonated} donated`} />
               )}
               {order.shipping_company?.includes('(Test)') && (
-                <span className="order-test-badge">
-                  <FlaskConical size={12} />
-                  Testing Shipment
-                </span>
+                <StatusBadge tone="amber" icon={FlaskConical} label="Test shipment" outline />
               )}
             </div>
-          </div>
-        </div>
+          )}
+        />
 
-        <div className="order-view-grid">
-          {/* Left Column: Details */}
-          <div className="order-main-col">
-            
-            {/* Customer Info Card */}
-            <div className="view-card">
-              <div className="card-title">
-                <User size={20} />
-                <h2>Customer Information</h2>
-              </div>
-              <div className="info-row">
-                <div className="info-block">
-                  <label>Full Name</label>
-                  <p>{order.first_name} {order.last_name}</p>
-                </div>
-                <div className="info-block">
-                  <label>Email Address</label>
-                  <div className="with-icon">
-                    <Mail size={14} />
-                    <p>{order.email}</p>
-                  </div>
-                </div>
-                {order.phone_number && (
-                  <div className="info-block">
-                    <label>Phone Number</label>
-                    <div className="with-icon">
-                      <Phone size={14} />
-                      <p>{order.phone_number}</p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Address Card */}
-            <div className="view-card">
-              <div className="card-title">
-                <MapPin size={20} />
-                <h2>Shipping Address</h2>
-              </div>
-              {order.shipping_address ? (
-                <div className="address-content">
-                  <p className="name">{order.shipping_address.name}</p>
-                  <p className="phone">{order.shipping_address.phone}</p>
-                  <p className="addr">{order.shipping_address.address}</p>
-                  <p className="city-zip">{order.shipping_address.city}, {order.shipping_address.postal_code}</p>
-                  <p className="country">{order.shipping_address.country}</p>
-                </div>
-              ) : (
-                <p className="no-data">
-                  {isFullyDonated
-                    ? 'Not needed — every item in this order was donated to charity.'
-                    : 'No shipping address provided'}
-                </p>
-              )}
-            </div>
-
-            {/* Order Items */}
-            <div className="view-card items-card">
-              <div className="card-title">
-                <Package size={20} />
-                <h2>Order Items</h2>
+        <div className="cz-split">
+          <div className="cz-stack">
+            <section className="cz-card">
+              <div className="cz-card-head">
+                <h2 className="cz-card-title"><Package size={16} /> Items</h2>
+                <span className="cz-muted">{order.items?.length || 0} line(s)</span>
               </div>
               {totalDonated > 0 && (
-                <div className="items-split-summary">
-                  <div className="split-box deliver">
-                    <Truck size={16} />
-                    <div>
-                      <strong>{totalDeliverable}</strong>
-                      <span>To deliver</span>
-                    </div>
-                  </div>
-                  <div className="split-box donated">
-                    <Heart size={16} />
-                    <div>
-                      <strong>{totalDonated}</strong>
-                      <span>Donated to charity (do not ship)</span>
-                    </div>
-                  </div>
+                <div className="ov-split-note">
+                  <span><Truck size={14} /> <strong>{totalDeliverable}</strong> to deliver</span>
+                  <span><Heart size={14} /> <strong>{totalDonated}</strong> donated to charity, do not ship</span>
                 </div>
               )}
-              <div className="items-list">
-                {order.items && order.items.map((item, idx) => {
-                  const donated = donatedOf(item);
-                  const deliverable = (Number(item.quantity) || 0) - donated;
-                  return (
-                  <div key={idx} className={`item-row ${donated > 0 ? 'has-donation' : ''}`}>
-                    <div className="item-img">
-                      {item.product_image ? <img src={item.product_image} alt="" /> : <Package size={24} />}
-                    </div>
-                    <div className="item-info">
-                      <h3>{item.product_name}</h3>
-                      <p>SKU: {item.product_sku || 'N/A'}</p>
-                      <div className="item-meta">
-                        {item.color && <span>Color: {item.color}</span>}
-                        {item.size && <span>Size: {item.size}</span>}
-                      </div>
-                      {donated > 0 && (
-                        <div className="item-donation-tags">
-                          <span className="item-donated-tag">
-                            <Heart size={11} />
-                            Donated to charity ×{donated}
-                          </span>
-                          {deliverable > 0 && (
-                            <span className="item-deliver-tag">
-                              <Truck size={11} />
-                              Deliver ×{deliverable}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                    <div className="item-price-qty">
-                      <p className="qty">x{item.quantity}</p>
-                      <p className="unit">{formatIQD(item.unit_price)} each</p>
-                      <p className="price">{formatIQD(parseFloat(item.unit_price) * item.quantity)}</p>
-                    </div>
-                  </div>
-                  );
-                })}
+              <div className="cz-table-wrap">
+                <table className="cz-table">
+                  <thead>
+                    <tr><th>Product</th><th className="num">Qty</th><th className="num">Unit price</th><th className="num">Line total</th></tr>
+                  </thead>
+                  <tbody>
+                    {(order.items || []).map((item, idx) => {
+                      const donated = donatedOf(item);
+                      const deliverable = (Number(item.quantity) || 0) - donated;
+                      return (
+                        <tr key={idx}>
+                          <td>
+                            <div className="cz-cell-media">
+                              {item.product_image
+                                ? <img className="cz-thumb cz-thumb-lg" src={item.product_image} alt="" />
+                                : <span className="cz-thumb cz-thumb-lg ov-thumb-empty"><Package size={18} /></span>}
+                              <div>
+                                <div className="cz-cell-main">{item.product_name}</div>
+                                <div className="cz-cell-sub">
+                                  {[item.color && `Colour ${item.color}`, item.size && `Size ${item.size}`, item.campaign_title && `Prize: ${item.campaign_title}`].filter(Boolean).join(' · ') || '—'}
+                                </div>
+                                {donated > 0 && (
+                                  <div className="cz-row ov-item-tags">
+                                    <StatusBadge tone="rose" icon={Heart} label={`Donated ×${donated}`} />
+                                    {deliverable > 0 && <StatusBadge tone="grey" icon={Truck} label={`Deliver ×${deliverable}`} />}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="num">×{item.quantity}</td>
+                          <td className="num">{formatIQD(item.unit_price)}</td>
+                          <td className="num cz-cell-main">{formatIQD(parseFloat(item.unit_price) * item.quantity)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-              <div className="price-summary">
-                <div className="summary-row">
-                  <span>Subtotal</span>
-                  <span>{formatIQD(displaySubtotal)}</span>
-                </div>
-                {parseFloat(order.tax_amount) > 0 && (
-                  <div className="summary-row">
-                    <span>Tax</span>
-                    <span>{formatIQD(order.tax_amount)}</span>
-                  </div>
-                )}
-                {parseFloat(order.shipping_amount) > 0 && (
-                  <div className="summary-row">
-                    <span>Shipping</span>
-                    <span>{formatIQD(order.shipping_amount)}</span>
-                  </div>
-                )}
-                <div className="summary-row total">
-                  <span>Total Amount</span>
-                  <span>{formatIQD(order.total_amount)}</span>
-                </div>
-              </div>
-            </div>
-          </div>
+              <dl className="ov-totals">
+                <div><dt>Subtotal</dt><dd className="cz-num">{formatIQD(displaySubtotal)}</dd></div>
+                {parseFloat(order.tax_amount) > 0 && <div><dt>Tax</dt><dd className="cz-num">{formatIQD(order.tax_amount)}</dd></div>}
+                {parseFloat(order.shipping_amount) > 0 && <div><dt>Shipping</dt><dd className="cz-num">{formatIQD(order.shipping_amount)}</dd></div>}
+                <div className="is-total"><dt>Total</dt><dd className="cz-num">{formatIQD(order.total_amount)}</dd></div>
+              </dl>
+            </section>
 
-          {/* Right Column: Actions / Shipping */}
-          <div className="order-side-col">
-            
-            {/* Quick Stats */}
-            <div className="view-card stats-card">
-              <div className="stat-item">
-                <Calendar size={18} />
-                <div>
-                  <label>Order Date</label>
-                  <p>{formatDate(order.created_at)}</p>
+            <div className="ov-two">
+              <section className="cz-card">
+                <div className="cz-card-head"><h2 className="cz-card-title"><User size={16} /> Customer</h2></div>
+                <div className="cz-card-body">
+                  <dl className="cz-kv">
+                    <dt>Name</dt><dd>{customerName}</dd>
+                    <dt>Email</dt><dd>{order.email || '—'}</dd>
+                    {order.phone_number && (<><dt>Phone</dt><dd>{order.phone_number}</dd></>)}
+                    <dt>Payment</dt><dd className="ov-cap">{order.payment_method || '—'}</dd>
+                  </dl>
                 </div>
-              </div>
-              <div className="stat-item">
-                <CreditCard size={18} />
-                <div>
-                  <label>Payment Method</label>
-                  <p className="capitalize">{order.payment_method || 'N/A'}</p>
+              </section>
+              <section className="cz-card">
+                <div className="cz-card-head"><h2 className="cz-card-title"><MapPin size={16} /> Delivery address</h2></div>
+                <div className="cz-card-body">
+                  {addr ? (
+                    <dl className="cz-kv">
+                      <dt>Name</dt><dd>{addr.name || '—'}</dd>
+                      <dt>Phone</dt><dd>{addr.phone || '—'}</dd>
+                      <dt>Address</dt><dd>{addr.address || '—'}</dd>
+                      <dt>City</dt><dd>{[addr.city, addr.postal_code].filter(Boolean).join(', ') || '—'}</dd>
+                      <dt>Country</dt><dd>{addr.country || '—'}</dd>
+                    </dl>
+                  ) : (
+                    <p className="cz-muted">
+                      {isFullyDonated ? 'Not needed: every item in this order was donated to charity.' : 'No delivery address provided.'}
+                    </p>
+                  )}
                 </div>
-              </div>
+              </section>
             </div>
 
-            {/* Shipping Management Section */}
-            <div className="view-card shipping-card">
-              <div className="card-title">
-                <Truck size={20} />
-                <h2>ZMC Cargo Shipping</h2>
-              </div>
-              <div className="shipping-inner">
-                 <ShippingSection order={order} onUpdate={fetchOrderDetails} />
-              </div>
-            </div>
-
-            {/* Tickets earned by this order */}
-            <div className="view-card">
-              <div className="card-title">
-                <Ticket size={20} />
-                <h2>Raffle Tickets ({order.campaign_entries?.length || 0})</h2>
+            <section className="cz-card">
+              <div className="cz-card-head">
+                <h2 className="cz-card-title"><Ticket size={16} /> Raffle tickets</h2>
+                <span className="cz-muted">{order.campaign_entries?.length || 0} issued</span>
               </div>
               {order.campaign_entries?.length ? (
-                <ul className="order-ticket-list">
+                <ul className="cz-list">
                   {order.campaign_entries.map((t) => (
                     <li key={t.id || t.ticket_number}>
-                      <span className="order-ticket-number">{t.ticket_number}</span>
-                      <span className="order-ticket-campaign">{t.campaign_title || `Prize #${t.campaign_id}`}</span>
-                      {Number(t.is_winner) === 1 && <span className="order-ticket-winner">Winner</span>}
+                      <span className="cz-cell-main cz-mono">{t.ticket_number}</span>
+                      <span className="cz-muted ov-grow">{t.campaign_title || `Prize #${t.campaign_id}`}</span>
+                      {t.source === 'donation' && <StatusBadge status="donation" label="Donated shirt" />}
+                      {Number(t.is_winner) === 1 && <StatusBadge status="winner" label="Winner" />}
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="no-data">No tickets — this order has no prize-linked T-shirts.</p>
+                <div className="cz-empty"><Ticket /><span className="cz-empty-title">No tickets</span>This order has no prize-linked T-shirts.</div>
               )}
-            </div>
+            </section>
+          </div>
 
-            {/* Admin Notes */}
-            <div className="view-card">
-              <div className="card-title">
-                <Clock size={20} />
-                <h2>Admin Notes</h2>
+          <div className="cz-stack">
+            <section className="cz-card">
+              <div className="cz-card-head"><h2 className="cz-card-title"><Truck size={16} /> Shipping · ZMC Cargo</h2></div>
+              <div className="cz-card-body">
+                <ShippingSection order={order} onUpdate={fetchOrderDetails} />
               </div>
-              <textarea
-                className="admin-notes-area"
-                placeholder="Add private notes about this order (only the admin team sees these)..."
-                value={notesDraft}
-                onChange={(e) => setNotesDraft(e.target.value)}
-                maxLength={5000}
-              />
-              <div className="admin-notes-actions">
-                <button
-                  type="button"
-                  className="primary-btn"
-                  onClick={saveNotes}
-                  disabled={savingNotes || notesDraft === (order.admin_notes || '')}
-                >
-                  {savingNotes ? 'Saving...' : 'Save notes'}
-                </button>
+            </section>
+
+            <section className="cz-card">
+              <div className="cz-card-head"><h2 className="cz-card-title"><StickyNote size={16} /> Admin notes</h2></div>
+              <div className="cz-card-body">
+                <textarea
+                  className="cz-textarea"
+                  placeholder="Private notes about this order. Only the admin team sees these."
+                  value={notesDraft}
+                  onChange={(e) => setNotesDraft(e.target.value)}
+                  maxLength={5000}
+                />
+                <div className="ov-notes-actions">
+                  <button
+                    type="button"
+                    className="cz-btn cz-btn-primary cz-btn-sm"
+                    onClick={saveNotes}
+                    disabled={savingNotes || notesDraft === (order.admin_notes || '')}
+                  >
+                    {savingNotes ? 'Saving…' : 'Save notes'}
+                  </button>
+                </div>
               </div>
-            </div>
+            </section>
           </div>
         </div>
       </div>

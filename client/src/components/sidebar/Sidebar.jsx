@@ -1,73 +1,94 @@
 import React from 'react';
-import { Home, Package, Settings, User, Menu, X, ShoppingCart, Ticket, Users, Trophy, Tag, Image, Bell } from 'lucide-react';
+import {
+  LayoutDashboard, ShoppingBag, Users, Trophy, Shirt, Dices, Ticket, Bell, Image, Tag,
+  ShieldCheck, UserCircle, FlaskConical, X,
+} from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { canOpenPath } from '../../utils/roles';
 import './Sidebar.css';
 
+const SECTIONS = [
+  { title: null, items: [{ icon: LayoutDashboard, label: 'Overview', path: '/home' }] },
+  {
+    title: 'Sales',
+    items: [
+      { icon: ShoppingBag, label: 'Orders', path: '/orders' },
+      { icon: Users, label: 'Customers', path: '/customers' },
+    ],
+  },
+  {
+    title: 'Prizes',
+    items: [
+      { icon: Trophy, label: 'Prizes', path: '/campaigns' },
+      { icon: Shirt, label: 'Products', path: '/products' },
+      { icon: Dices, label: 'Draws', path: '/draws' },
+      { icon: Ticket, label: 'Tickets', path: '/tickets' },
+    ],
+  },
+  {
+    title: 'Marketing',
+    items: [
+      { icon: Bell, label: 'Notifications', path: '/notifications' },
+      { icon: Image, label: 'Banners', path: '/banners' },
+      { icon: Tag, label: 'Promos', path: '/promos' },
+    ],
+  },
+  {
+    title: 'Admin',
+    items: [
+      { icon: ShieldCheck, label: 'Admin users', path: '/users' },
+      { icon: UserCircle, label: 'My profile', path: '/profile' },
+      { icon: FlaskConical, label: 'Testing', path: '/settings' },
+    ],
+  },
+];
+
+const isActive = (pathname, path) =>
+  pathname === path || pathname.startsWith(`${path}/`) || (path === '/home' && pathname === '/dashboard');
+
 const Sidebar = ({ sidebarOpen, setSidebarOpen }) => {
   const location = useLocation();
-  
-  const menuItems = [
-    { icon: Home, label: 'Home', path: '/home' },
-    { icon: ShoppingCart, label: 'All Orders', path: '/orders' },
-    { icon: Trophy, label: 'Prizes', path: '/campaigns' },
-    { icon: Package, label: 'Products', path: '/products' },
-    { icon: Trophy, label: 'Draws', path: '/draws' },
-    { icon: Ticket, label: 'Tickets', path: '/tickets' },
-    { icon: Bell, label: 'Notifications', path: '/notifications' },
-    { icon: Image, label: 'Banners', path: '/banners' },
-    { icon: Tag, label: 'Promos', path: '/promos' },
-    { icon: Users, label: 'Customers', path: '/customers' },
-    { icon: Users, label: 'Admin Users', path: '/users' },
-    { icon: User, label: 'Profile', path: '/profile' },
-    { icon: Settings, label: 'Testing', path: '/settings' },
-  ];
+
+  const sections = SECTIONS
+    .map(section => ({ ...section, items: section.items.filter(item => canOpenPath(item.path)) }))
+    .filter(section => section.items.length > 0);
 
   return (
-    <aside
-      className={`sidebar ${sidebarOpen ? 'open' : 'closed'}`}
-    >
+    <aside className={`sidebar ${sidebarOpen ? 'open' : 'closed'}`}>
       <div className="sidebar-content">
-        
         <div className="sidebar-header">
-          <h1 className="sidebar-logo">Canzey</h1>
-          <button 
-            className="sidebar-close-btn"
-            onClick={() => setSidebarOpen(false)}
-          >
-            <X size={20} />
+          <Link to="/home" className="sidebar-brand">
+            <img src="/favicon.svg" alt="" className="sidebar-brand-mark" />
+            <span className="sidebar-brand-name">Canzey</span>
+            <span className="sidebar-brand-tag">Admin</span>
+          </Link>
+          <button className="sidebar-close-btn" onClick={() => setSidebarOpen(false)} aria-label="Close menu">
+            <X size={18} />
           </button>
         </div>
 
-        {/* Navigation */}
         <nav className="sidebar-nav">
-          {menuItems.filter(item => canOpenPath(item.path)).map((item, index) => (
-            <Link
-              key={index}
-              to={item.path}
-              className={`sidebar-nav-item ${location.pathname === item.path || location.pathname.startsWith(`${item.path}/`) ? 'active' : ''}`}
-              onClick={() => {
-                // Close sidebar on mobile after navigation
-                if (window.innerWidth < 1024) {
-                  setSidebarOpen(false);
-                }
-              }}
-            >
-              <item.icon size={20} className="sidebar-nav-icon" />
-              <span className="sidebar-nav-text">
-                {item.label}
-              </span>
-            </Link>
+          {sections.map((section, i) => (
+            <div className="sidebar-section" key={section.title || i}>
+              {section.title && <div className="sidebar-section-title">{section.title}</div>}
+              {section.items.map(item => (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  className={`sidebar-nav-item ${isActive(location.pathname, item.path) ? 'active' : ''}`}
+                  onClick={() => { if (window.innerWidth < 1024) setSidebarOpen(false); }}
+                >
+                  <item.icon size={18} className="sidebar-nav-icon" />
+                  <span className="sidebar-nav-text">{item.label}</span>
+                </Link>
+              ))}
+            </div>
           ))}
         </nav>
 
-        {/* Footer */}
         <div className="sidebar-footer">
-          <div className="sidebar-footer-text">
-            <p>Version {__APP_VERSION__}</p>
-            <p className="build-date">Build: {__BUILD_DATE__}</p>
-            <p>© 2024 Canzey</p>
-          </div>
+          <span>v{__APP_VERSION__}</span>
+          <span>Build {__BUILD_DATE__}</span>
         </div>
       </div>
     </aside>

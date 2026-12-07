@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { X, Package, Trash2, Trophy, ChevronDown } from 'lucide-react';
+import { X, Trash2, Trophy, ChevronDown, Check, Lock, ImagePlus } from 'lucide-react';
+import Modal from '../../../components/ui/Modal';
+import StatusBadge from '../../../components/ui/StatusBadge';
 import { getImageUrl } from '../../../config/api';
 import './ProductModal.css';
 import { toIraqInputValue } from '../../../utils/time';
@@ -168,220 +170,128 @@ const ProductModal = ({
 
   if (!show) return null;
 
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h2>
-            {isLocked ? (
-              <>🔒 View Product <span style={{fontSize:'0.75rem',fontWeight:500,color:'#92400e',background:'#fef3c7',padding:'2px 8px',borderRadius:'0.4rem',verticalAlign:'middle'}}>Draw Completed — Read Only</span></>
-            ) : (
-              isEditing ? 'Edit Product' : 'Create Product'
-            )}
-          </h2>
-          <button className="modal-close" onClick={onClose}>×</button>
-        </div>
+  const selectedPrize = getSelectedPrize();
+  const imagesLeft = 10 - existingImages.length - selectedImages.length;
 
-        {/* 🔒 Locked banner */}
+  const title = isLocked ? (
+    <span className="pm-title">View product <StatusBadge tone="amber" icon={Lock} label="Draw completed, read only" /></span>
+  ) : (
+    isEditing ? 'Edit product' : 'Create product'
+  );
+
+  const footer = (
+    <>
+      {/* Delete button — hidden when locked */}
+      {isEditing && !isLocked && (
+        <button type="button" className="cz-btn cz-btn-danger pm-delete" onClick={onDelete}>
+          <Trash2 /> Delete product
+        </button>
+      )}
+      <button type="button" className="cz-btn cz-btn-secondary" onClick={onClose}>
+        {isLocked ? 'Close' : 'Cancel'}
+      </button>
+      {/* Save button — hidden when locked */}
+      {!isLocked && (
+        <button type="submit" form="product-form" className="cz-btn cz-btn-primary" disabled={loading}>
+          {loading ? 'Saving…' : (isEditing ? 'Save changes' : 'Create product')}
+        </button>
+      )}
+    </>
+  );
+
+  return (
+    <Modal title={title} onClose={onClose} footer={footer} size="wide">
+      <form id="product-form" onSubmit={isLocked ? (e) => e.preventDefault() : onSubmit} className="pm-form">
         {isLocked && (
-          <div style={{
-            background: '#fef3c7',
-            borderBottom: '1px solid #fde68a',
-            padding: '0.6rem 1.5rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            fontSize: '0.85rem',
-            color: '#92400e',
-            fontWeight: 600
-          }}>
-            🔒 This draw has been completed or its date has passed. Editing and deletion are disabled.
+          <div className="cz-alert tone-amber">
+            <Lock />
+            This draw has been completed or its date has passed. Editing and deletion are disabled.
           </div>
         )}
 
-        <form onSubmit={isLocked ? (e) => e.preventDefault() : onSubmit} className="modal-body">
-          <div className="form-group">
-            <label>Product Name *</label>
-            <input
-              type="text"
-              name="name"
-              value={formData.name}
-              onChange={onInputChange}
-              required
-              disabled={isLocked}
-            />
-          </div>
-
-          <div className="form-row">
-            <div className="form-group">
-              <label>SKU</label>
-              <input
-                type="text"
-                name="sku"
-                value={formData.sku}
-                onChange={onInputChange}
-                disabled={isLocked}
-              />
+        {/* ── Details ── */}
+        <section className="pm-section">
+          <h3 className="pm-section-title">Details</h3>
+          <div className="cz-form-grid">
+            <div className="cz-field span-2">
+              <label className="cz-label" htmlFor="pm-name">Product name<span className="req">*</span></label>
+              <input className="cz-input" id="pm-name" type="text" name="name" value={formData.name} onChange={onInputChange} required disabled={isLocked} />
             </div>
-
-            <div className="form-group">
-              <label>Slug</label>
-              <input
-                type="text"
-                name="slug"
-                value={formData.slug}
-                onChange={onInputChange}
-                disabled={isLocked}
-              />
+            <div className="cz-field">
+              <label className="cz-label" htmlFor="pm-sku">SKU</label>
+              <input className="cz-input" id="pm-sku" type="text" name="sku" value={formData.sku} onChange={onInputChange} disabled={isLocked} />
             </div>
-          </div>
-
-          <div className="form-group">
-            <label>Description</label>
-            <textarea
-              name="description"
-              value={formData.description}
-              onChange={onInputChange}
-              rows="3"
-              disabled={isLocked}
-            />
-          </div>
-
-          <div className="form-row">
-            <div className="form-group">
-              <label>Price *</label>
-              <input
-                type="number"
-                name="price"
-                value={formData.price}
-                onChange={onInputChange}
-                step="0.01"
-                required
-                disabled={isLocked}
-              />
+            <div className="cz-field">
+              <label className="cz-label" htmlFor="pm-slug">Slug</label>
+              <input className="cz-input" id="pm-slug" type="text" name="slug" value={formData.slug} onChange={onInputChange} disabled={isLocked} />
             </div>
-
-            <div className="form-group">
-              <label>Sale Price</label>
-              <input
-                type="number"
-                name="sale_price"
-                value={formData.sale_price}
-                onChange={onInputChange}
-                step="0.01"
-                disabled={isLocked}
-              />
+            <div className="cz-field span-2">
+              <label className="cz-label" htmlFor="pm-description">Description</label>
+              <textarea className="cz-textarea" id="pm-description" name="description" value={formData.description} onChange={onInputChange} rows="3" disabled={isLocked} />
             </div>
-          </div>
-
-          <div className="form-row">
-            <div className="form-group">
-              <label>Stock Quantity</label>
-              <input
-                type="number"
-                name="stock_quantity"
-                value={formData.stock_quantity}
-                onChange={onInputChange}
-                disabled={isLocked}
-              />
-            </div>
-
-            <div className="form-group">
-              <label>Status</label>
-              <select
-                name="status"
-                value={formData.status}
-                onChange={onInputChange}
-                disabled={isLocked}
-              >
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-                <option value="draft">Draft</option>
+            <div className="cz-field">
+              <label className="cz-label" htmlFor="pm-category">Category</label>
+              <select className="cz-select" id="pm-category" name="category" value={formData.category || ''} onChange={onInputChange} disabled={isLocked}>
+                <option value="">Select category</option>
+                <option value="Electronics">Electronics</option>
+                <option value="Clothing">Clothing</option>
+                <option value="Home & Garden">Home & Garden</option>
+                <option value="Sports & Outdoors">Sports & Outdoors</option>
+                <option value="Books">Books</option>
+                <option value="Toys & Games">Toys & Games</option>
+                <option value="Health & Beauty">Health & Beauty</option>
+                <option value="Food & Beverages">Food & Beverages</option>
+                <option value="Other">Other</option>
               </select>
             </div>
-          </div>
-
-          <div className="form-group">
-            <label>Category</label>
-            <select
-              name="category"
-              value={formData.category || ''}
-              onChange={onInputChange}
-              disabled={isLocked}
-            >
-              <option value="">Select Category</option>
-              <option value="Electronics">Electronics</option>
-              <option value="Clothing">Clothing</option>
-              <option value="Home & Garden">Home & Garden</option>
-              <option value="Sports & Outdoors">Sports & Outdoors</option>
-              <option value="Books">Books</option>
-              <option value="Toys & Games">Toys & Games</option>
-              <option value="Health & Beauty">Health & Beauty</option>
-              <option value="Food & Beverages">Food & Beverages</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
-
-          <div className="form-group">
-            <label>Sub-Category</label>
-            <select
-              name="sub_category"
-              value={formData.sub_category || ''}
-              onChange={onInputChange}
-              disabled={isLocked}
-            >
-              <option value="">Select Sub-Category</option>
-              <optgroup label="Clothing">
-                <option value="T-Shirts">T-Shirts</option>
-                <option value="Shirts">Shirts</option>
-                <option value="Jeans">Jeans</option>
-                <option value="Trousers">Trousers</option>
-                <option value="Dresses">Dresses</option>
-                <option value="Skirts">Skirts</option>
-                <option value="Jackets">Jackets</option>
-                <option value="Sweaters">Sweaters</option>
-                <option value="Shoes">Shoes</option>
-                <option value="Accessories">Accessories</option>
-              </optgroup>
-              <optgroup label="Electronics">
-                <option value="Smartphones">Smartphones</option>
-                <option value="Laptops">Laptops</option>
-                <option value="Tablets">Tablets</option>
-                <option value="Headphones">Headphones</option>
-                <option value="Cameras">Cameras</option>
-                <option value="Smart Watches">Smart Watches</option>
-              </optgroup>
-              <optgroup label="Home & Garden">
-                <option value="Furniture">Furniture</option>
-                <option value="Decor">Decor</option>
-                <option value="Kitchen">Kitchen</option>
-                <option value="Bedding">Bedding</option>
-                <option value="Garden Tools">Garden Tools</option>
-              </optgroup>
-              <optgroup label="Sports">
-                <option value="Gym Equipment">Gym Equipment</option>
-                <option value="Outdoor Gear">Outdoor Gear</option>
-                <option value="Sports Apparel">Sports Apparel</option>
-              </optgroup>
-              <optgroup label="Other">
-                <option value="Books">Books</option>
-                <option value="Toys">Toys</option>
-                <option value="Beauty">Beauty</option>
-                <option value="Food">Food</option>
-                <option value="Other">Other</option>
-              </optgroup>
-            </select>
-          </div>
-
-          <div className="form-row">
-            <div className="form-group">
-              <label>For</label>
-              <select
-                name="for_gender"
-                value={formData.for_gender || ''}
-                onChange={onInputChange}
-                disabled={isLocked}
-              >
+            <div className="cz-field">
+              <label className="cz-label" htmlFor="pm-sub-category">Sub-category</label>
+              <select className="cz-select" id="pm-sub-category" name="sub_category" value={formData.sub_category || ''} onChange={onInputChange} disabled={isLocked}>
+                <option value="">Select sub-category</option>
+                <optgroup label="Clothing">
+                  <option value="T-Shirts">T-Shirts</option>
+                  <option value="Shirts">Shirts</option>
+                  <option value="Jeans">Jeans</option>
+                  <option value="Trousers">Trousers</option>
+                  <option value="Dresses">Dresses</option>
+                  <option value="Skirts">Skirts</option>
+                  <option value="Jackets">Jackets</option>
+                  <option value="Sweaters">Sweaters</option>
+                  <option value="Shoes">Shoes</option>
+                  <option value="Accessories">Accessories</option>
+                </optgroup>
+                <optgroup label="Electronics">
+                  <option value="Smartphones">Smartphones</option>
+                  <option value="Laptops">Laptops</option>
+                  <option value="Tablets">Tablets</option>
+                  <option value="Headphones">Headphones</option>
+                  <option value="Cameras">Cameras</option>
+                  <option value="Smart Watches">Smart Watches</option>
+                </optgroup>
+                <optgroup label="Home & Garden">
+                  <option value="Furniture">Furniture</option>
+                  <option value="Decor">Decor</option>
+                  <option value="Kitchen">Kitchen</option>
+                  <option value="Bedding">Bedding</option>
+                  <option value="Garden Tools">Garden Tools</option>
+                </optgroup>
+                <optgroup label="Sports">
+                  <option value="Gym Equipment">Gym Equipment</option>
+                  <option value="Outdoor Gear">Outdoor Gear</option>
+                  <option value="Sports Apparel">Sports Apparel</option>
+                </optgroup>
+                <optgroup label="Other">
+                  <option value="Books">Books</option>
+                  <option value="Toys">Toys</option>
+                  <option value="Beauty">Beauty</option>
+                  <option value="Food">Food</option>
+                  <option value="Other">Other</option>
+                </optgroup>
+              </select>
+            </div>
+            <div className="cz-field">
+              <label className="cz-label" htmlFor="pm-for">For</label>
+              <select className="cz-select" id="pm-for" name="for_gender" value={formData.for_gender || ''} onChange={onInputChange} disabled={isLocked}>
                 <option value="">Select</option>
                 <option value="Men">Men</option>
                 <option value="Women">Women</option>
@@ -389,336 +299,305 @@ const ProductModal = ({
                 <option value="Unisex">Unisex</option>
               </select>
             </div>
+            <div className="cz-field">
+              <span className="cz-label">Customisation</span>
+              <div>
+                <button
+                  type="button"
+                  className={`pm-opt${formData.is_customized ? ' is-selected' : ''}`}
+                  aria-pressed={!!formData.is_customized}
+                  onClick={() => !isLocked && onInputChange({
+                    target: {
+                      name: 'is_customized',
+                      value: !formData.is_customized
+                    }
+                  })}
+                  disabled={isLocked}
+                >
+                  {formData.is_customized ? <><Check /> Customisable</> : 'Not customisable'}
+                </button>
+              </div>
+            </div>
+            <div className="cz-field span-2">
+              <span className="cz-label">Tags</span>
+              <div className="pm-options">
+                {PREDEFINED_TAGS.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={`pm-opt${isTagAdded(tag) ? ' is-selected' : ''}`}
+                    aria-pressed={isTagAdded(tag)}
+                    onClick={() => !isLocked && toggleTag(tag)}
+                    disabled={isLocked}
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
 
-            <div className="form-group">
-              <label>Customization</label>
+        {/* ── Pricing & stock ── */}
+        <section className="pm-section">
+          <h3 className="pm-section-title">Pricing & stock</h3>
+          <div className="cz-form-grid">
+            <div className="cz-field">
+              <label className="cz-label" htmlFor="pm-price">Price (IQD)<span className="req">*</span></label>
+              <input className="cz-input" id="pm-price" type="number" name="price" value={formData.price} onChange={onInputChange} step="0.01" required disabled={isLocked} />
+            </div>
+            <div className="cz-field">
+              <label className="cz-label" htmlFor="pm-sale-price">Sale price (IQD)</label>
+              <input className="cz-input" id="pm-sale-price" type="number" name="sale_price" value={formData.sale_price} onChange={onInputChange} step="0.01" disabled={isLocked} />
+            </div>
+            <div className="cz-field">
+              <label className="cz-label" htmlFor="pm-stock">Stock quantity</label>
+              <input className="cz-input" id="pm-stock" type="number" name="stock_quantity" value={formData.stock_quantity} onChange={onInputChange} disabled={isLocked} />
+            </div>
+            <div className="cz-field">
+              <label className="cz-label" htmlFor="pm-status">Status</label>
+              <select className="cz-select" id="pm-status" name="status" value={formData.status} onChange={onInputChange} disabled={isLocked}>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+                <option value="draft">Draft</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Colours & sizes ── */}
+        <section className="pm-section">
+          <h3 className="pm-section-title">Colours & sizes</h3>
+          <div className="cz-stack pm-tight">
+            <div className="cz-field">
+              <span className="cz-label">Colours</span>
+              <div className="pm-options">
+                {PREDEFINED_COLORS.map((color) => (
+                  <button
+                    key={color.name}
+                    type="button"
+                    className={`pm-opt${isColorAdded(color.name) ? ' is-selected' : ''}`}
+                    aria-pressed={isColorAdded(color.name)}
+                    onClick={() => !isLocked && togglePredefinedColor(color)}
+                    title={color.name}
+                    disabled={isLocked}
+                  >
+                    <span className="cz-swatch" style={{ backgroundColor: color.code }} />
+                    {color.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="cz-field">
+              <span className="cz-label">Sizes</span>
+              <div className="pm-options">
+                {PREDEFINED_SIZES.map((size) => (
+                  <button
+                    key={size}
+                    type="button"
+                    className={`pm-opt pm-opt-size${isSizeAdded(size) ? ' is-selected' : ''}`}
+                    aria-pressed={isSizeAdded(size)}
+                    onClick={() => !isLocked && togglePredefinedSize(size)}
+                    disabled={isLocked}
+                  >
+                    {size}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Images ── */}
+        <section className="pm-section">
+          <h3 className="pm-section-title">Images <span className="cz-muted">(up to 10)</span></h3>
+          {(existingImages.length > 0 || imagePreviews.length > 0) && (
+            <div className="pm-image-grid">
+              {existingImages.map((imageUrl, index) => (
+                <div key={`existing-${index}`} className="cz-media-tile pm-image-item">
+                  <img src={getImageUrl(imageUrl)} alt={`Existing ${index + 1}`} />
+                  {!isLocked && (
+                    <button type="button" className="pm-image-remove" onClick={() => onRemoveExistingImage(index)} aria-label="Remove image" title="Remove image">
+                      <X />
+                    </button>
+                  )}
+                </div>
+              ))}
+              {imagePreviews.map((preview, index) => (
+                <div key={`new-${index}`} className="cz-media-tile pm-image-item">
+                  <img src={preview} alt={`Preview ${index + 1}`} />
+                  <span className="pm-image-tag">New</span>
+                  {!isLocked && (
+                    <button type="button" className="pm-image-remove" onClick={() => onRemoveNewImage(index)} aria-label="Remove image" title="Remove image">
+                      <X />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="pm-file">
+            <input
+              type="file"
+              id="image-upload"
+              accept="image/*"
+              multiple
+              onChange={onImageChange}
+              className="pm-file-input"
+              disabled={isLocked}
+            />
+            <label htmlFor="image-upload" className={`cz-btn cz-btn-secondary cz-btn-sm${isLocked ? ' is-disabled' : ''}`}>
+              <ImagePlus /> Choose images
+            </label>
+            <span className="cz-hint">You can select up to {imagesLeft} more images</span>
+          </div>
+        </section>
+
+        {/* ── Prize link ── */}
+        <section className="pm-section">
+          <h3 className="pm-section-title">Prize link</h3>
+          <div className="cz-field">
+            <span className="cz-label">Linked prize</span>
+            <div className="pm-prize">
               <button
                 type="button"
-                className={`option-btn customization-btn ${formData.is_customized ? 'selected' : ''}`}
-                onClick={() => !isLocked && onInputChange({
-                  target: {
-                    name: 'is_customized',
-                    value: !formData.is_customized
-                  }
-                })}
-                disabled={isLocked}
-              >
-                {formData.is_customized ? '✓ Customizable' : 'Not Customizable'}
-              </button>
-            </div>
-            </div>
-
-          {/* Link to Prize Section */}
-          <div className="form-group">
-            <label>Link to Prize</label>
-            <div className="prize-selector">
-              {/* Selected Prize Display */}
-              <div 
-                className={`prize-selector-trigger ${isLocked ? 'disabled-view' : ''}`}
+                className="cz-input pm-prize-trigger"
                 onClick={() => !isLocked && setShowPrizeDropdown(!showPrizeDropdown)}
+                disabled={isLocked}
+                aria-expanded={showPrizeDropdown}
               >
-                {getSelectedPrize() ? (
-                  <div className="prize-selected">
-                    {getSelectedPrize().image_url ? (
-                      <img 
-                        src={getImageUrl(getSelectedPrize().image_url)} 
-                        alt={getSelectedPrize().title}
-                        className="prize-thumb"
-                      />
+                {selectedPrize ? (
+                  <span className="pm-prize-row">
+                    {selectedPrize.image_url ? (
+                      <img src={getImageUrl(selectedPrize.image_url)} alt={selectedPrize.title} className="pm-prize-thumb" />
                     ) : (
-                      <div className="prize-thumb-placeholder">
-                        <Trophy size={16} />
-                      </div>
+                      <span className="pm-prize-thumb"><Trophy /></span>
                     )}
-                    <span className="prize-name">{getSelectedPrize().title}</span>
-                  </div>
+                    <span className="pm-prize-name">{selectedPrize.title}</span>
+                  </span>
                 ) : (
-                  <div className="prize-placeholder">
-                    <Trophy size={16} />
-                    <span>Select a Prize (Optional)</span>
-                  </div>
+                  <span className="pm-prize-row cz-muted">
+                    <Trophy className="pm-prize-icon" />
+                    <span>Select a prize (optional)</span>
+                  </span>
                 )}
-                <ChevronDown size={18} className={`prize-chevron ${showPrizeDropdown ? 'open' : ''}`} />
-              </div>
+                <ChevronDown className={`pm-prize-chevron${showPrizeDropdown ? ' is-open' : ''}`} />
+              </button>
 
-              {/* Dropdown Options */}
               {showPrizeDropdown && (
-                <div className="prize-dropdown">
-                  {/* No Prize Option */}
-                  <div 
-                    className={`prize-option ${!formData.campaign_id ? 'selected' : ''}`}
+                <div className="pm-prize-list" role="listbox">
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={!formData.campaign_id}
+                    className={`pm-prize-option${!formData.campaign_id ? ' is-selected' : ''}`}
                     onClick={() => handlePrizeSelect('')}
                   >
-                    <div className="prize-thumb-placeholder">
-                      <X size={16} />
-                    </div>
-                    <span>No Prize (Not linked)</span>
-                  </div>
+                    <span className="pm-prize-thumb"><X /></span>
+                    <span className="pm-prize-name">No prize (not linked)</span>
+                  </button>
 
-              {/* All Active Prizes — taken ones are shown but disabled with a badge */}
+                  {/* All active prizes — taken ones are shown but disabled with a badge */}
                   {campaigns.filter(c => c.status === 'active').map((campaign) => {
                     const isTaken = takenCampaignIds.has(campaign.id);
                     return (
-                      <div
+                      <button
+                        type="button"
+                        role="option"
                         key={campaign.id}
-                        className={`prize-option ${formData.campaign_id == campaign.id ? 'selected' : ''} ${isTaken ? 'taken' : ''}`}
+                        aria-selected={formData.campaign_id == campaign.id}
+                        aria-disabled={isTaken}
+                        className={`pm-prize-option${formData.campaign_id == campaign.id ? ' is-selected' : ''}${isTaken ? ' is-taken' : ''}`}
                         onClick={() => !isTaken && handlePrizeSelect(campaign.id)}
                         title={isTaken ? 'This prize is already linked to another product' : ''}
                       >
                         {campaign.image_url ? (
-                          <img
-                            src={getImageUrl(campaign.image_url)}
-                            alt={campaign.title}
-                            className="prize-thumb"
-                          />
+                          <img src={getImageUrl(campaign.image_url)} alt={campaign.title} className="pm-prize-thumb" />
                         ) : (
-                          <div className="prize-thumb-placeholder">
-                            <Trophy size={16} />
-                          </div>
+                          <span className="pm-prize-thumb"><Trophy /></span>
                         )}
-                        <div className="prize-option-info">
-                          <span className="prize-option-title">{campaign.title}</span>
-                          {/* <span className="prize-option-price">${campaign.ticket_price} per ticket</span> */}
-                        </div>
-                        {isTaken && (
-                          <span className="prize-linked-badge">Already Linked</span>
-                        )}
-                      </div>
+                        <span className="pm-prize-name">{campaign.title}</span>
+                        {isTaken && <StatusBadge tone="grey" label="Already linked" noDot />}
+                      </button>
                     );
                   })}
 
                   {campaigns.filter(c => c.status === 'active').length === 0 && (
-                    <div className="prize-no-options">No active prizes available</div>
+                    <div className="pm-prize-none">No active prizes available</div>
                   )}
                 </div>
               )}
             </div>
-            <p className="form-hint">Link this product to a prize. One product can only be linked to one prize.</p>
+            <p className="cz-hint">Link this product to a prize. One product can only be linked to one prize.</p>
           </div>
 
           {formData.campaign_id && (
-            <div className="form-group">
-              <label>Campaign allocation</label>
-              <div className="ticket-config-grid">
-                <div className="ticket-input-group">
-                  <label htmlFor="tickets_required">T-shirts allocated</label>
+            <div className="pm-allocation">
+              <div className="pm-grid-3">
+                <div className="cz-field">
+                  <label className="cz-label" htmlFor="tickets_required">T-shirts allocated</label>
                   <input
+                    className="cz-input"
                     type="number"
                     id="tickets_required"
                     name="tickets_required"
                     value={formData.tickets_required || ''}
                     onChange={onInputChange}
-                    placeholder="e.g., 100"
+                    placeholder="e.g. 100"
                     min="1"
-                    className="ticket-input"
                     disabled={isLocked}
                   />
-                  <small>One campaign = one T-shirt. Sales stop when this number is sold.</small>
+                  <span className="cz-hint">One campaign = one T-shirt. Sales stop when this number is sold.</span>
                 </div>
-                <div className="ticket-input-group">
-                  <label htmlFor="countdown_start_tickets">Countdown Starts After</label>
+                <div className="cz-field">
+                  <label className="cz-label" htmlFor="countdown_start_tickets">Countdown starts after</label>
                   <input
+                    className="cz-input"
                     type="number"
                     id="countdown_start_tickets"
                     name="countdown_start_tickets"
                     value={formData.countdown_start_tickets || ''}
                     onChange={onInputChange}
-                    placeholder="e.g., 80"
+                    placeholder="e.g. 80"
                     min="0"
-                    className="ticket-input"
                     disabled={isLocked}
                   />
-                  <small>Show countdown after this many T-shirts sold</small>
+                  <span className="cz-hint">Show the countdown after this many T-shirts are sold.</span>
                 </div>
-                <div className="ticket-input-group">
-                  <label htmlFor="draw_date">Draw Date & Time</label>
+                <div className="cz-field">
+                  <label className="cz-label" htmlFor="draw_date">Draw date and time (Iraq time)</label>
                   <input
+                    className="cz-input"
                     type="datetime-local"
                     id="draw_date"
                     name="draw_date"
                     value={toIraqInputValue(formData.draw_date)}
                     onChange={onInputChange}
-                    className="ticket-input"
                     disabled={isLocked || !drawDateOpen}
                   />
-                  <small>
+                  <span className="cz-hint">
                     {!isEditing
                       ? 'Set after the product is saved and its allocation sells out.'
                       : drawDateOpen
                         ? 'Set the draw date now that the allocation is sold out.'
                         : 'Available after this campaign sells out.'}
-                  </small>
-                </div>
-              </div>
-              <div className="ticket-preview">
-                <div className="ticket-preview-info">
-                  <span className="ticket-preview-label">Preview:</span>
-                  <span className="ticket-preview-text">
-                    {formData.tickets_required ?
-                      `${formData.tickets_required} T-shirts allocated` :
-                      'Set the T-shirt allocation above'
-                    }
                   </span>
                 </div>
               </div>
+              <div className="pm-preview">
+                <span className="cz-muted">Preview:</span>{' '}
+                <strong>
+                  {formData.tickets_required ?
+                    `${formData.tickets_required} T-shirts allocated` :
+                    'Set the T-shirt allocation above'
+                  }
+                </strong>
+              </div>
             </div>
           )}
-
-          {/* Tags Section */}
-          <div className="form-group">
-            <label>Tags</label>
-            <div className="predefined-options">
-              {PREDEFINED_TAGS.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  className={`option-btn tag-btn ${isTagAdded(tag) ? 'selected' : ''}`}
-                  onClick={() => !isLocked && toggleTag(tag)}
-                  disabled={isLocked}
-                >
-                  {tag}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Colors Section */}
-          <div className="form-group">
-            <label>Colors</label>
-            <div className="predefined-options color-options">
-              {PREDEFINED_COLORS.map((color) => (
-                <button
-                  key={color.name}
-                  type="button"
-                  className={`option-btn color-btn ${isColorAdded(color.name) ? 'selected' : ''}`}
-                  onClick={() => !isLocked && togglePredefinedColor(color)}
-                  title={color.name}
-                  disabled={isLocked}
-                >
-                  <span 
-                    className="color-swatch" 
-                    style={{ backgroundColor: color.code, border: color.code === '#FFFFFF' ? '1px solid #ccc' : 'none' }}
-                  ></span>
-                  <span className="color-name">{color.name}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Sizes Section */}
-          <div className="form-group">
-            <label>Sizes</label>
-            <div className="predefined-options size-options">
-              {PREDEFINED_SIZES.map((size) => (
-                <button
-                  key={size}
-                  type="button"
-                  className={`option-btn size-btn ${isSizeAdded(size) ? 'selected' : ''}`}
-                  onClick={() => !isLocked && togglePredefinedSize(size)}
-                  disabled={isLocked}
-                >
-                  {size}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="form-group">
-            <label>Product Images (Max 10)</label>
-            
-            {/* Existing Images */}
-            {existingImages.length > 0 && (
-              <div className="existing-images">
-                <p className="image-section-title">Existing Images</p>
-                <div className="image-previews-grid">
-                  {existingImages.map((imageUrl, index) => (
-                    <div key={index} className="image-preview-item">
-                      <img src={getImageUrl(imageUrl)} alt={`Existing ${index + 1}`} />
-                      {!isLocked && (
-                        <button
-                          type="button"
-                          className="remove-image-btn"
-                          onClick={() => onRemoveExistingImage(index)}
-                        >
-                          <X size={16} />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* New Image Previews */}
-            {imagePreviews.length > 0 && (
-              <div className="new-images">
-                <p className="image-section-title">New Images</p>
-                <div className="image-previews-grid">
-                  {imagePreviews.map((preview, index) => (
-                    <div key={index} className="image-preview-item">
-                      <img src={preview} alt={`Preview ${index + 1}`} />
-                      {!isLocked && (
-                        <button
-                          type="button"
-                          className="remove-image-btn"
-                          onClick={() => onRemoveNewImage(index)}
-                        >
-                          <X size={16} />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* File Input */}
-            <div className="file-input-wrapper">
-              <input
-                type="file"
-                id="image-upload"
-                accept="image/*"
-                multiple
-                onChange={onImageChange}
-                className="file-input"
-                disabled={isLocked}
-              />
-              <label htmlFor="image-upload" className="file-input-label">
-                <Package size={20} />
-                Choose Images from PC
-              </label>
-              <p className="file-input-hint">
-                You can select up to {10 - existingImages.length - selectedImages.length} more images
-              </p>
-            </div>
-          </div>
-
-          <div className="modal-footer">
-            {/* Delete button — hidden when locked */}
-            {isEditing && !isLocked && (
-              <button 
-                type="button" 
-                className="btn btn-danger mr-auto" 
-                onClick={onDelete}
-                style={{ marginRight: 'auto', backgroundColor: '#ef4444', color: 'white' }}
-              >
-                <Trash2 size={18} />
-                Delete Product
-              </button>
-            )}
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
-              {isLocked ? 'Close' : 'Cancel'}
-            </button>
-            {/* Save button — hidden when locked */}
-            {!isLocked && (
-              <button type="submit" className="btn btn-primary" disabled={loading}>
-                {loading ? 'Saving...' : (isEditing ? 'Update Product' : 'Create Product')}
-              </button>
-            )}
-          </div>
-        </form>
-      </div>
-    </div>
+        </section>
+      </form>
+    </Modal>
   );
 };
 

@@ -610,6 +610,7 @@ export async function getOrderById(req, res) {
         ct.campaign_id,
         ct.product_id,
         ct.status,
+        ct.source,
         ct.is_winner,
         ct.created_at,
         c.title as campaign_title

@@ -1,195 +1,187 @@
 import React, { useState, useEffect } from 'react';
-import { ShoppingCart, Users, DollarSign, Activity, ArrowUpRight, Clock, Package, Eye } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { Wallet, ShoppingBag, Users, Clock, Ticket, ArrowRight } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
+import PageHeader from '../../components/ui/PageHeader';
+import StatusBadge from '../../components/ui/StatusBadge';
 import { API_BASE_URL } from '../../config/api';
-import './Dashboard.css';
 import { IRAQ_TZ } from '../../utils/time';
 import { formatIQD } from '../../utils/money';
+import './Dashboard.css';
+
+const STATUS_ORDER = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
+
+const dayLabel = (iso, opts) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', ...opts });
 
 const Dashboard = () => {
-    const [stats, setStats] = useState({
-        totalRevenue: 0,
-        totalOrders: 0,
-        totalCustomers: 0,
-        activeOrders: 0
-    });
-    const [recentOrders, setRecentOrders] = useState([]);
-    const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-    useEffect(() => {
-        fetchDashboardData();
-    }, []);
+  useEffect(() => {
+    (async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/admin/dashboard/stats`, {
+          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+        });
+        const json = await response.json();
+        if (json.success) setData(json);
+        else setError(json.message || 'Could not load the overview.');
+      } catch {
+        setError('Could not load the overview.');
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
 
-    const fetchDashboardData = async () => {
-        try {
-            const token = localStorage.getItem('token');
-            const response = await fetch(`${API_BASE_URL}/api/admin/dashboard/stats`, {
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
-            const data = await response.json();
-            if (data.success) {
-                setStats(data.stats);
-                setRecentOrders(data.recentOrders);
-            }
-        } catch (error) {
-            console.error('Error fetching dashboard data:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
+  const stats = data?.stats || {};
+  const daily = data?.daily || [];
+  const statusCounts = data?.statusCounts || {};
+  const recent = data?.recentOrders || [];
+  const prizes = data?.livePrizes || [];
+  const maxOrders = Math.max(1, ...daily.map(d => d.orders));
+  const ordersLast14 = daily.reduce((s, d) => s + d.orders, 0);
+  const revenueLast14 = daily.reduce((s, d) => s + d.revenue, 0);
+  const statusTotal = Math.max(1, STATUS_ORDER.reduce((s, k) => s + (statusCounts[k] || 0), 0));
+  const today = new Date().toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, weekday: 'long', day: 'numeric', month: 'long' });
 
-    const statsData = [
-        {
-            title: 'Total Revenue',
-            value: formatIQD(stats.totalRevenue),
-            icon: <DollarSign size={18} />,
-            color: 'bg-rose-100 text-rose-600',
-            trend: '+12%',
-            trendColor: 'text-green-500'
-        },
-        {
-            title: 'Total Orders',
-            value: stats.totalOrders.toString(),
-            icon: <ShoppingCart size={18} />,
-            color: 'bg-blue-100 text-blue-600',
-            trend: '+8%',
-            trendColor: 'text-green-500'
-        },
-        {
-            title: 'Customers',
-            value: stats.totalCustomers.toString(),
-            icon: <Users size={18} />,
-            color: 'bg-pink-100 text-pink-600',
-            trend: '+15%',
-            trendColor: 'text-green-500'
-        },
-        {
-            title: 'Active Orders',
-            value: stats.activeOrders.toString(),
-            icon: <Activity size={18} />,
-            color: 'bg-orange-100 text-orange-600',
-            trend: '+5%',
-            trendColor: 'text-green-500'
-        }
-    ];
+  return (
+    <Layout>
+      <div className="cz-page">
+        <PageHeader
+          title="Overview"
+          subtitle={`${today} · Iraq time`}
+          actions={<Link to="/orders" className="cz-btn cz-btn-secondary">All orders <ArrowRight /></Link>}
+        />
 
-    const formatDate = (dateString) => {
-        const date = new Date(dateString);
-        return date.toLocaleDateString('en-US', { timeZone: IRAQ_TZ, day: 'numeric', month: 'short' });
-    };
+        {error && <div className="cz-alert tone-red" style={{ marginBottom: 18 }}>{error}</div>}
 
-    return (
-        <Layout>
-            <div className="dashboard-content">
-                <div className="dashboard-header">
-                    <div className="header-info">
-                        <h1 className="header-title">Dashboard Overview</h1>
-                        <p className="header-subtitle">Welcome back! Here's what's happening with your store today.</p>
-                    </div>
-                    <div className="header-status">
-                        <span className="status-dot"></span>
-                        Live
-                    </div>
-                </div>
+        <div className="cz-stats">
+          <div className="cz-stat is-accent">
+            <span className="cz-stat-label"><Wallet /> Paid revenue</span>
+            <span className="cz-stat-value">{loading ? '—' : formatIQD(stats.totalRevenue)}</span>
+            <span className="cz-stat-meta">{formatIQD(revenueLast14)} in the last 14 days</span>
+          </div>
+          <div className="cz-stat">
+            <span className="cz-stat-label"><ShoppingBag /> Orders</span>
+            <span className="cz-stat-value">{loading ? '—' : stats.totalOrders}</span>
+            <span className="cz-stat-meta">{ordersLast14} in the last 14 days</span>
+          </div>
+          <div className="cz-stat">
+            <span className="cz-stat-label"><Clock /> Need action</span>
+            <span className="cz-stat-value">{loading ? '—' : stats.activeOrders}</span>
+            <span className="cz-stat-meta">Pending or processing</span>
+          </div>
+          <div className="cz-stat">
+            <span className="cz-stat-label"><Users /> Customers</span>
+            <span className="cz-stat-value">{loading ? '—' : stats.totalCustomers}</span>
+            <span className="cz-stat-meta">Registered in the app</span>
+          </div>
+          <div className="cz-stat">
+            <span className="cz-stat-label"><Ticket /> Tickets issued</span>
+            <span className="cz-stat-value">{loading ? '—' : stats.ticketsIssued ?? 0}</span>
+            <span className="cz-stat-meta">{stats.donationTickets ?? 0} from donated shirts</span>
+          </div>
+        </div>
 
-                {/* Stats Grid */}
-                <div className="stats-grid">
-                    {statsData.map((stat, index) => (
-                        <div key={index} className="stats-card">
-                            <div className="stats-card-header">
-                                <div className={`stats-icon ${stat.color}`}>
-                                    {stat.icon}
-                                </div>
-                            </div>
-                            <div className="stats-body">
-                                <p className="stats-label">{stat.title}</p>
-                                <h3 className="stats-value">{stat.value}</h3>
-                            </div>
-                            <div className="stats-footer">
-                                <span className={`trend ${stat.trendColor}`}>
-                                    <ArrowUpRight size={14} /> {stat.trend}
-                                </span>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-
-                <div className="dashboard-lower-grid">
-                    {/* Recent Orders */}
-                    <div className="dashboard-section recent-orders">
-                        <div className="section-header">
-                            <div className="section-title-box">
-                                <Package size={16} className="text-rose-600" />
-                                <h3>Recent Orders</h3>
-                            </div>
-                            <Link to="/orders" className="view-all-btn">View All</Link>
-                        </div>
-                        <div className="table-container">
-                            {loading ? (
-                                <div className="loading-spinner">Loading...</div>
-                            ) : recentOrders.length > 0 ? (
-                                <table className="dashboard-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Order ID</th>
-                                            <th>Customer</th>
-                                            <th>Amount</th>
-                                            <th>Status</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {recentOrders.map((order) => (
-                                            <tr key={order.id}>
-                                                <td className="font-mono text-sm">#{order.order_number.slice(-8)}</td>
-                                                <td>{order.customer_name}</td>
-                                                <td className="font-bold">{formatIQD(order.total_amount)}</td>
-                                                <td>
-                                                    <span className={`status-pill ${order.order_status}`}>
-                                                        {order.order_status}
-                                                    </span>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            ) : (
-                                <div className="empty-state">No recent orders</div>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Recent Activity */}
-                    <div className="dashboard-section recent-activity">
-                        <div className="section-header">
-                            <div className="section-title-box">
-                                <Activity size={16} className="text-rose-600" />
-                                <h3>Recent Activity</h3>
-                            </div>
-                        </div>
-                        <div className="activity-list">
-                            {recentOrders.map((order, index) => (
-                                <div key={index} className="activity-item">
-                                    <div className="activity-icon-box">
-                                        <Clock size={18} />
-                                    </div>
-                                    <div className="activity-text">
-                                        <p><strong>New Order</strong> placed by {order.customer_name}</p>
-                                        <span>{formatDate(order.created_at)}</span>
-                                    </div>
-                                </div>
-                            ))}
-                            {recentOrders.length === 0 && (
-                                <div className="empty-state">No recent activity</div>
-                            )}
-                        </div>
-                    </div>
-                </div>
+        <div className="dash-grid">
+          <section className="cz-card">
+            <div className="cz-card-head">
+              <h2 className="cz-card-title">Orders, last 14 days</h2>
+              <span className="cz-muted">{ordersLast14} orders · {formatIQD(revenueLast14)} paid</span>
             </div>
-        </Layout>
-    );
+            <div className="cz-card-body">
+              <div className="dash-chart" role="img" aria-label="Orders per day for the last 14 days">
+                {daily.map((d, i) => (
+                  <div className="dash-bar-col" key={d.date} title={`${dayLabel(d.date, { day: 'numeric', month: 'short' })}: ${d.orders} orders, ${formatIQD(d.revenue)} paid`}>
+                    <span className="dash-bar-value">{d.orders > 0 ? d.orders : ''}</span>
+                    <div className={`dash-bar${i === daily.length - 1 ? ' is-today' : ''}`} style={{ height: `${(d.orders / maxOrders) * 100}%` }} />
+                    <span className="dash-bar-label">{i % 2 === daily.length % 2 ? dayLabel(d.date, { day: 'numeric' }) : ''}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <section className="cz-card">
+            <div className="cz-card-head">
+              <h2 className="cz-card-title">Orders by status</h2>
+            </div>
+            <div className="cz-card-body dash-status">
+              {STATUS_ORDER.map(key => (
+                <button type="button" className="dash-status-row" key={key} onClick={() => navigate('/orders')}>
+                  <StatusBadge status={key} />
+                  <span className="dash-status-track"><span className={`tone-${({ pending: 'amber', processing: 'blue', shipped: 'violet', delivered: 'green', cancelled: 'red' })[key]}`} style={{ width: `${((statusCounts[key] || 0) / statusTotal) * 100}%` }} /></span>
+                  <span className="dash-status-count cz-num">{statusCounts[key] || 0}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="cz-card dash-recent">
+            <div className="cz-card-head">
+              <h2 className="cz-card-title">Latest orders</h2>
+              <Link to="/orders" className="cz-link">View all</Link>
+            </div>
+            {loading ? (
+              <div className="cz-loading"><span className="cz-spinner" /> Loading</div>
+            ) : recent.length === 0 ? (
+              <div className="cz-empty"><ShoppingBag /><span className="cz-empty-title">No orders yet</span>Orders placed in the app appear here.</div>
+            ) : (
+              <div className="cz-table-wrap">
+                <table className="cz-table">
+                  <thead>
+                    <tr><th>Order</th><th>Customer</th><th>Status</th><th className="num">Total</th></tr>
+                  </thead>
+                  <tbody>
+                    {recent.map(order => (
+                      <tr key={order.id} className="is-clickable" onClick={() => navigate(`/orders/${order.id}`)}>
+                        <td>
+                          <div className="cz-cell-main cz-mono">#{order.id}</div>
+                          <div className="cz-cell-sub">{new Date(order.created_at).toLocaleString('en-GB', { timeZone: IRAQ_TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
+                        </td>
+                        <td>{order.customer_name || '—'}</td>
+                        <td><StatusBadge status={order.order_status} /></td>
+                        <td className="num cz-cell-main">{formatIQD(order.total_amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="cz-card">
+            <div className="cz-card-head">
+              <h2 className="cz-card-title">Prizes selling now</h2>
+              <Link to="/campaigns" className="cz-link">Prizes</Link>
+            </div>
+            {prizes.length === 0 ? (
+              <div className="cz-empty"><Ticket /><span className="cz-empty-title">No live prizes</span>Link a T-shirt to an active prize to start selling.</div>
+            ) : (
+              <ul className="cz-list">
+                {prizes.map(p => {
+                  const pct = p.allocated ? Math.min(100, Math.round((p.sold / p.allocated) * 100)) : 0;
+                  return (
+                    <li key={p.campaign_id} className="dash-prize">
+                      <div className="dash-prize-top">
+                        <span className="cz-cell-main">{p.title}</span>
+                        <span className="cz-num cz-muted">{p.sold} / {p.allocated}</span>
+                      </div>
+                      <div className={`cz-progress${pct >= 100 ? '' : ' is-rose'}`}><span style={{ width: `${pct}%` }} /></div>
+                      <div className="cz-cell-sub">{p.product_name} · {p.remaining > 0 ? `${p.remaining} shirts left` : 'Sold out, ready to draw'}</div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
+    </Layout>
+  );
 };
 
 export default Dashboard;

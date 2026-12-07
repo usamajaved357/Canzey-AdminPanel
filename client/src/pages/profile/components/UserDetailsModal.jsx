@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { X, User, Mail, Phone, MapPin, Building, Briefcase, Calendar, Shield, Globe } from 'lucide-react';
 import { API_ENDPOINTS, getJsonHeaders } from '../../../config/api';
-import './UserDetailsModal.css';
+import Modal from '../../../components/ui/Modal';
+import StatusBadge from '../../../components/ui/StatusBadge';
 import { IRAQ_TZ } from '../../../utils/time';
+
+const ROLE_LABEL = { super_admin: 'Super admin', admin: 'Admin', manager: 'Manager', staff: 'Staff' };
+const ROLE_TONE = { super_admin: 'rose', admin: 'violet', manager: 'blue', staff: 'grey' };
 
 const UserDetailsModal = ({ user, isOpen, onClose, onUpdateUser }) => {
   const [loading, setLoading] = useState(false);
@@ -93,297 +96,231 @@ const UserDetailsModal = ({ user, isOpen, onClose, onUpdateUser }) => {
   if (!isOpen || !user) return null;
 
   return (
-    <div className="user-modal-overlay" onClick={onClose}>
-      <div className="user-modal-container" onClick={e => e.stopPropagation()}>
-        {/* Header */}
-        <div className="user-modal-header">
-          <div className="user-modal-avatar-section">
-            <div className="user-modal-avatar">
-              {user.avatar_url ? (
-                <img src={user.avatar_url} alt="Avatar" />
-              ) : (
-                <div className="user-modal-avatar-placeholder">
-                  {getUserInitials(user.first_name, user.last_name)}
-                </div>
-              )}
-            </div>
-            <div className="user-modal-basic-info">
-              <h2 className="user-modal-name">
-                {user.display_name || [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Unknown User'}
-              </h2>
-              <p className="user-modal-email">{user.email}</p>
-              <div className="user-modal-badges">
-                <span className={`role-badge ${user.role}`}>{user.role}</span>
-                <span className={`status-badge ${user.status}`}>{user.status}</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="user-modal-actions">
-            {editMode ? (
-              <>
-                <button 
-                  onClick={handleSave} 
-                  className="btn-save"
-                  disabled={loading}
-                >
-                  {loading ? 'Saving...' : 'Save'}
-                </button>
-                <button 
-                  onClick={() => setEditMode(false)} 
-                  className="btn-cancel"
-                >
-                  Cancel
-                </button>
-              </>
-            ) : (
-              <button 
-                onClick={() => setEditMode(true)} 
-                className="btn-edit"
-              >
-                Edit
-              </button>
-            )}
-            <button onClick={onClose} className="btn-close">
-              <X size={20} />
-            </button>
-          </div>
-        </div>
-
-        {/* Content */}
-        <div className="user-modal-content">
-          {/* Personal Information */}
-          <div className="user-modal-section">
-            <h3 className="section-title">Personal Information</h3>
-            <div className="user-modal-grid">
-              <div className="user-modal-field">
-                <label>
-                  <User size={16} />
-                  First Name
-                </label>
-                {editMode ? (
-                  <input
-                    type="text"
-                    value={formData.first_name}
-                    onChange={(e) => handleInputChange('first_name', e.target.value)}
-                    className="user-modal-input"
-                  />
-                ) : (
-                  <span>{user.first_name || 'Not provided'}</span>
-                )}
-              </div>
-
-              <div className="user-modal-field">
-                <label>
-                  <User size={16} />
-                  Last Name
-                </label>
-                {editMode ? (
-                  <input
-                    type="text"
-                    value={formData.last_name}
-                    onChange={(e) => handleInputChange('last_name', e.target.value)}
-                    className="user-modal-input"
-                  />
-                ) : (
-                  <span>{user.last_name || 'Not provided'}</span>
-                )}
-              </div>
-
-              <div className="user-modal-field">
-                <label>
-                  <Mail size={16} />
-                  Email
-                </label>
-                <span>{user.email}</span>
-              </div>
-
-              <div className="user-modal-field">
-                <label>
-                  <Phone size={16} />
-                  Phone
-                </label>
-                {editMode ? (
-                  <input
-                    type="tel"
-                    value={formData.phone_number}
-                    onChange={(e) => handleInputChange('phone_number', e.target.value)}
-                    className="user-modal-input"
-                  />
-                ) : (
-                  <span>{user.phone_number || 'Not provided'}</span>
-                )}
-              </div>
-
-              <div className="user-modal-field">
-                <label>
-                  <MapPin size={16} />
-                  Location
-                </label>
-                {editMode ? (
-                  <input
-                    type="text"
-                    value={formData.location}
-                    onChange={(e) => handleInputChange('location', e.target.value)}
-                    className="user-modal-input"
-                  />
-                ) : (
-                  <span>{user.location || 'Not provided'}</span>
-                )}
-              </div>
-
-              <div className="user-modal-field">
-                <label>
-                  <Globe size={16} />
-                  Website
-                </label>
-                {editMode ? (
-                  <input
-                    type="url"
-                    value={formData.website}
-                    onChange={(e) => handleInputChange('website', e.target.value)}
-                    className="user-modal-input"
-                  />
-                ) : (
-                  <span>{user.website || 'Not provided'}</span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Professional Information */}
-          <div className="user-modal-section">
-            <h3 className="section-title">Professional Information</h3>
-            <div className="user-modal-grid">
-              <div className="user-modal-field">
-                <label>
-                  <Building size={16} />
-                  Company
-                </label>
-                {editMode ? (
-                  <input
-                    type="text"
-                    value={formData.company}
-                    onChange={(e) => handleInputChange('company', e.target.value)}
-                    className="user-modal-input"
-                  />
-                ) : (
-                  <span>{user.company || 'Not provided'}</span>
-                )}
-              </div>
-
-              <div className="user-modal-field">
-                <label>
-                  <Briefcase size={16} />
-                  Job Title
-                </label>
-                {editMode ? (
-                  <input
-                    type="text"
-                    value={formData.job_title}
-                    onChange={(e) => handleInputChange('job_title', e.target.value)}
-                    className="user-modal-input"
-                  />
-                ) : (
-                  <span>{user.job_title || 'Not provided'}</span>
-                )}
-              </div>
-
-              <div className="user-modal-field">
-                <label>
-                  <Shield size={16} />
-                  Role
-                </label>
-                {editMode ? (
-                  <select
-                    value={formData.role}
-                    onChange={(e) => handleInputChange('role', e.target.value)}
-                    className="user-modal-select"
-                  >
-                    <option value="staff">Staff</option>
-                    <option value="manager">Manager</option>
-                    <option value="admin">Admin</option>
-                    <option value="super_admin">Super admin</option>
-                  </select>
-                ) : (
-                  <span className={`role-badge ${user.role}`}>{user.role}</span>
-                )}
-              </div>
-
-              <div className="user-modal-field">
-                <label>
-                  <Shield size={16} />
-                  Status
-                </label>
-                {editMode ? (
-                  <select
-                    value={formData.status}
-                    onChange={(e) => handleInputChange('status', e.target.value)}
-                    className="user-modal-select"
-                  >
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                    <option value="suspended">Suspended</option>
-                  </select>
-                ) : (
-                  <span className={`status-badge ${user.status}`}>{user.status}</span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Bio Section */}
-          <div className="user-modal-section">
-            <h3 className="section-title">Bio</h3>
-            <div className="user-modal-field full-width">
-              {editMode ? (
-                <textarea
-                  value={formData.bio}
-                  onChange={(e) => handleInputChange('bio', e.target.value)}
-                  className="user-modal-textarea"
-                  rows="4"
-                  placeholder="Tell us about yourself..."
-                />
-              ) : (
-                <p className="user-bio">{user.bio || 'No bio provided'}</p>
-              )}
-            </div>
-          </div>
-
-          {/* System Information */}
-          <div className="user-modal-section">
-            <h3 className="section-title">System Information</h3>
-            <div className="user-modal-grid">
-              <div className="user-modal-field">
-                <label>
-                  <Calendar size={16} />
-                  Member Since
-                </label>
-                <span>{formatDate(user.created_at)}</span>
-              </div>
-
-              <div className="user-modal-field">
-                <label>
-                  <Calendar size={16} />
-                  Last Login
-                </label>
-                <span>{user.last_login_at ? formatDate(user.last_login_at) : 'Never'}</span>
-              </div>
-
-              <div className="user-modal-field">
-                <label>User ID</label>
-                <span>{user.id}</span>
-              </div>
-
-              <div className="user-modal-field">
-                <label>UUID</label>
-                <span className="uuid-text">{user.uuid}</span>
-              </div>
-            </div>
+    <Modal
+      title={user.display_name || [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Unknown User'}
+      onClose={onClose}
+      footer={editMode ? (
+        <>
+          <button
+            type="button"
+            onClick={() => setEditMode(false)}
+            className="cz-btn cz-btn-secondary"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            className="cz-btn cz-btn-primary"
+            disabled={loading}
+          >
+            {loading ? 'Saving...' : 'Save'}
+          </button>
+        </>
+      ) : (
+        <>
+          <button type="button" onClick={onClose} className="cz-btn cz-btn-secondary">
+            Close
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditMode(true)}
+            className="cz-btn cz-btn-primary"
+          >
+            Edit
+          </button>
+        </>
+      )}
+    >
+      <div className="profile-modal-head">
+        <span className="cz-avatar">
+          {user.avatar_url ? (
+            <img src={user.avatar_url} alt="Avatar" />
+          ) : (
+            getUserInitials(user.first_name, user.last_name)
+          )}
+        </span>
+        <div>
+          <div className="cz-cell-sub">{user.email}</div>
+          <div className="cz-row profile-badges">
+            <StatusBadge tone={ROLE_TONE[user.role] || 'grey'} label={ROLE_LABEL[user.role] || user.role} noDot />
+            <StatusBadge status={user.status} />
           </div>
         </div>
       </div>
-    </div>
+
+      <div className="profile-modal-body">
+        <h3 className="cz-section-title">Personal information</h3>
+        <div className="cz-form-grid">
+          <div className="cz-field">
+            <label className="cz-label" htmlFor="udm-first_name">First name</label>
+            {editMode ? (
+              <input
+                id="udm-first_name"
+                type="text"
+                value={formData.first_name}
+                onChange={(e) => handleInputChange('first_name', e.target.value)}
+                className="cz-input"
+              />
+            ) : (
+              <div className="profile-value">{user.first_name || 'Not provided'}</div>
+            )}
+          </div>
+          <div className="cz-field">
+            <label className="cz-label" htmlFor="udm-last_name">Last name</label>
+            {editMode ? (
+              <input
+                id="udm-last_name"
+                type="text"
+                value={formData.last_name}
+                onChange={(e) => handleInputChange('last_name', e.target.value)}
+                className="cz-input"
+              />
+            ) : (
+              <div className="profile-value">{user.last_name || 'Not provided'}</div>
+            )}
+          </div>
+          <div className="cz-field">
+            <span className="cz-label">Email</span>
+            <div className="profile-value">{user.email}</div>
+          </div>
+          <div className="cz-field">
+            <label className="cz-label" htmlFor="udm-phone_number">Phone</label>
+            {editMode ? (
+              <input
+                id="udm-phone_number"
+                type="tel"
+                value={formData.phone_number}
+                onChange={(e) => handleInputChange('phone_number', e.target.value)}
+                className="cz-input"
+              />
+            ) : (
+              <div className="profile-value">{user.phone_number || 'Not provided'}</div>
+            )}
+          </div>
+          <div className="cz-field">
+            <label className="cz-label" htmlFor="udm-location">Location</label>
+            {editMode ? (
+              <input
+                id="udm-location"
+                type="text"
+                value={formData.location}
+                onChange={(e) => handleInputChange('location', e.target.value)}
+                className="cz-input"
+              />
+            ) : (
+              <div className="profile-value">{user.location || 'Not provided'}</div>
+            )}
+          </div>
+          <div className="cz-field">
+            <label className="cz-label" htmlFor="udm-website">Website</label>
+            {editMode ? (
+              <input
+                id="udm-website"
+                type="url"
+                value={formData.website}
+                onChange={(e) => handleInputChange('website', e.target.value)}
+                className="cz-input"
+              />
+            ) : (
+              <div className="profile-value">{user.website || 'Not provided'}</div>
+            )}
+          </div>
+        </div>
+
+        <hr className="cz-divider" />
+        <h3 className="cz-section-title">Professional information</h3>
+        <div className="cz-form-grid">
+          <div className="cz-field">
+            <label className="cz-label" htmlFor="udm-company">Company</label>
+            {editMode ? (
+              <input
+                id="udm-company"
+                type="text"
+                value={formData.company}
+                onChange={(e) => handleInputChange('company', e.target.value)}
+                className="cz-input"
+              />
+            ) : (
+              <div className="profile-value">{user.company || 'Not provided'}</div>
+            )}
+          </div>
+          <div className="cz-field">
+            <label className="cz-label" htmlFor="udm-job_title">Job title</label>
+            {editMode ? (
+              <input
+                id="udm-job_title"
+                type="text"
+                value={formData.job_title}
+                onChange={(e) => handleInputChange('job_title', e.target.value)}
+                className="cz-input"
+              />
+            ) : (
+              <div className="profile-value">{user.job_title || 'Not provided'}</div>
+            )}
+          </div>
+          <div className="cz-field">
+            <label className="cz-label" htmlFor="udm-role">Role</label>
+            {editMode ? (
+              <select
+                id="udm-role"
+                value={formData.role}
+                onChange={(e) => handleInputChange('role', e.target.value)}
+                className="cz-select"
+              >
+                <option value="staff">Staff</option>
+                <option value="manager">Manager</option>
+                <option value="admin">Admin</option>
+                <option value="super_admin">Super admin</option>
+              </select>
+            ) : (
+              <div className="profile-value"><StatusBadge tone={ROLE_TONE[user.role] || 'grey'} label={ROLE_LABEL[user.role] || user.role} noDot /></div>
+            )}
+          </div>
+          <div className="cz-field">
+            <label className="cz-label" htmlFor="udm-status">Status</label>
+            {editMode ? (
+              <select
+                id="udm-status"
+                value={formData.status}
+                onChange={(e) => handleInputChange('status', e.target.value)}
+                className="cz-select"
+              >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+                <option value="suspended">Suspended</option>
+              </select>
+            ) : (
+              <div className="profile-value"><StatusBadge status={user.status} /></div>
+            )}
+          </div>
+        </div>
+
+        <hr className="cz-divider" />
+        <h3 className="cz-section-title">Bio</h3>
+        {editMode ? (
+          <textarea
+            aria-label="Bio"
+            value={formData.bio}
+            onChange={(e) => handleInputChange('bio', e.target.value)}
+            className="cz-textarea"
+            rows="4"
+            placeholder="Tell us about yourself..."
+          />
+        ) : (
+          <p className="profile-bio">{user.bio || 'No bio provided'}</p>
+        )}
+
+        <hr className="cz-divider" />
+        <h3 className="cz-section-title">System information</h3>
+        <dl className="cz-kv">
+          <dt>Member since</dt><dd>{formatDate(user.created_at)}</dd>
+          <dt>Last login</dt><dd>{user.last_login_at ? formatDate(user.last_login_at) : 'Never'}</dd>
+          <dt>User ID</dt><dd className="cz-mono">{user.id}</dd>
+          <dt>UUID</dt><dd className="cz-mono">{user.uuid}</dd>
+        </dl>
+      </div>
+    </Modal>
   );
 };
 

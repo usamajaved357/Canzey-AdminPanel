@@ -1,11 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Trophy, X, Star, Ticket } from 'lucide-react';
+import { Trophy, Ticket } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
+import PageHeader from '../../components/ui/PageHeader';
+import Modal from '../../components/ui/Modal';
 import DrawCard from './components/DrawCard';
 import ParticipantModal from './components/ParticipantModal';
 import './Draws.css';
 import { IRAQ_TZ } from '../../utils/time';
+
+const TAB_LABELS = { active: 'Active', upcoming: 'Ready to draw', past: 'Past results' };
+const EMPTY_TEXT = {
+  active: 'Prizes that are still selling shirts appear here.',
+  upcoming: 'Prizes appear here once all their shirts are sold.',
+  past: 'Drawn prizes and their winners appear here.',
+};
 
 const Draws = () => {
   const [activeTab, setActiveTab] = useState('active');
@@ -61,7 +70,7 @@ const Draws = () => {
     }
   };
 
-  // 🎯 Mark a SPECIFIC ticket as winner — called when admin clicks "Pick as Winner" on a row
+  // Mark a SPECIFIC ticket as winner — called when admin clicks "Pick as winner" on a row
   const onPickWinner = async (draw, ticket) => {
     if (!window.confirm(`Mark "${ticket.customer_name}" (${ticket.ticket_number}) as the winner for "${draw.product_name}"?`)) return;
 
@@ -89,7 +98,7 @@ const Draws = () => {
 
 
   const getImageUrl = (url) => {
-    if (!url) return 'https://via.placeholder.com/400x300?text=No+Image';
+    if (!url) return '/favicon.svg'; // no product photo: show the Canzey mark instead of a dead placeholder service
     if (url.startsWith('http')) return url;
     return `${import.meta.env.VITE_API_URL}${url}`;
   };
@@ -102,12 +111,21 @@ const Draws = () => {
     });
   };
 
+  const header = (
+    <PageHeader
+      title="Draws"
+      subtitle="Prizes that are selling, ready to draw, and already drawn. Times are Iraq time."
+    />
+  );
+
   if (loading) {
     return (
       <Layout>
-        <div className="draws-loading">
-          <div className="loader"></div>
-          <p>Loading Draw Center...</p>
+        <div className="cz-page draws-page">
+          {header}
+          <div className="cz-card">
+            <div className="cz-loading"><span className="cz-spinner" /> Loading draws</div>
+          </div>
         </div>
       </Layout>
     );
@@ -119,32 +137,37 @@ const Draws = () => {
 
   return (
     <Layout>
-      <div className="draws-container">
-        <div className="draws-header">
-          <h1 className="draws-title">Lucky Draw Center</h1>
-          <p className="draws-subtitle">Manage active campaigns, ready draws, and past winners</p>
-        </div>
+      <div className="cz-page draws-page">
+        {header}
 
-        <div className="draws-tabs">
-          <button className={`draw-tab ${activeTab === 'active' ? 'active' : ''}`} onClick={() => setActiveTab('active')}>
-            Active ({draws.active.length})
-          </button>
-          <button className={`draw-tab ${activeTab === 'upcoming' ? 'active' : ''}`} onClick={() => setActiveTab('upcoming')}>
-            Ready for Draw ({draws.upcoming.length})
-          </button>
-          <button className={`draw-tab ${activeTab === 'past' ? 'active' : ''}`} onClick={() => setActiveTab('past')}>
-            Past Results ({draws.past.length})
-          </button>
+        <div className="draws-tabs-row">
+          <div className="cz-tabs" role="tablist">
+            {['active', 'upcoming', 'past'].map(tab => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab}
+                className={`cz-tab${activeTab === tab ? ' is-active' : ''}`}
+                onClick={() => setActiveTab(tab)}
+              >
+                {TAB_LABELS[tab]}
+                <span className="cz-count">{draws[tab].length}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         {currentList.length === 0 ? (
-          <div className="empty-state">
-            <Trophy size={64} className="empty-icon" />
-            <h3>No {activeTab} draws found</h3>
-            <p>Check back later for new updates.</p>
+          <div className="cz-card">
+            <div className="cz-empty">
+              <Trophy />
+              <span className="cz-empty-title">No {TAB_LABELS[activeTab].toLowerCase()} draws</span>
+              {EMPTY_TEXT[activeTab]}
+            </div>
           </div>
         ) : (
-          <div className="draws-grid">
+          <div className="cz-card-grid">
             {currentList.map((draw) => (
               <DrawCard
                 key={`${draw.product_id}-${draw.campaign_id}`}
@@ -170,43 +193,42 @@ const Draws = () => {
           formatDate={formatDate}
         />
 
-        {/* 🏆 Winner Reveal Overlay */}
+        {/* Winner result */}
         {winnerResult && (
-          <div className="winner-reveal-overlay" onClick={() => setWinnerResult(null)}>
-            <div className="winner-reveal-card" onClick={e => e.stopPropagation()}>
-              <button className="winner-reveal-close" onClick={() => setWinnerResult(null)}>
-                <X size={20} />
+          <Modal
+            title="Winner picked"
+            size="narrow"
+            onClose={() => setWinnerResult(null)}
+            footer={
+              <button type="button" className="cz-btn cz-btn-primary" onClick={() => setWinnerResult(null)}>
+                View past results
               </button>
-              <div className="winner-reveal-confetti">🎉 🎊 🎉 🎊 🎉</div>
-              <div className="winner-reveal-trophy">🏆</div>
-              <h2 className="winner-reveal-title">We Have a Winner!</h2>
-              <p className="winner-reveal-prize">{winnerResult.draw.campaign_title}</p>
+            }
+          >
+            <div className="draws-result">
               <img
-                className="winner-reveal-product-img"
+                className="draws-result-img"
                 src={getImageUrl(winnerResult.draw.product_image)}
                 alt={winnerResult.draw.product_name}
               />
-              <h3 className="winner-reveal-product">{winnerResult.draw.product_name}</h3>
-              <div className="winner-reveal-winner-box">
-                <div className="winner-reveal-avatar">
-                  {winnerResult.winner.customer_name?.[0]?.toUpperCase()}
-                </div>
-                <div className="winner-reveal-winner-info">
-                  <p className="winner-reveal-name">{winnerResult.winner.customer_name}</p>
-                  <div className="winner-reveal-ticket">
-                    <Ticket size={14} />
-                    {winnerResult.winner.ticket_number}
+              <div>
+                <div className="cz-cell-sub">{winnerResult.draw.campaign_title}</div>
+                <div className="cz-cell-main">{winnerResult.draw.product_name}</div>
+              </div>
+              <div className="draws-winner">
+                <span className="cz-avatar">{winnerResult.winner.customer_name?.[0]?.toUpperCase()}</span>
+                <div>
+                  <div className="cz-cell-main">{winnerResult.winner.customer_name}</div>
+                  <div className="cz-cell-sub draws-ticket-line">
+                    <Ticket size={13} /> <span className="cz-mono">{winnerResult.winner.ticket_number}</span>
                   </div>
                 </div>
               </div>
-              <p className="winner-reveal-message">
-                🎉 Congratulations! The lucky ticket has been drawn. Please contact the winner to arrange prize delivery.
+              <p className="cz-muted draws-result-note">
+                The winning ticket is saved. Contact the winner to arrange prize delivery.
               </p>
-              <button className="winner-reveal-done-btn" onClick={() => setWinnerResult(null)}>
-                <Star size={16} /> View Past Results
-              </button>
             </div>
-          </div>
+          </Modal>
         )}
       </div>
     </Layout>

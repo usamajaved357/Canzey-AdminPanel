@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, Search, Tag, ToggleLeft, ToggleRight } from 'lucide-react';
+import { Plus, Pencil, Trash2, Search, Tag } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
+import PageHeader from '../../components/ui/PageHeader';
+import StatusBadge from '../../components/ui/StatusBadge';
 import PromoModal from './components/PromoModal';
 import Toast from '../../components/ui/Toast';
 import { API_BASE_URL } from '../../config/api';
@@ -225,137 +227,140 @@ const Promos = () => {
     return matchesSearch && matchesType;
   });
 
-  const getTypeColor = (type) => {
-    const colors = {
-      promo: '#10b981',
-      ad: '#3b82f6',
-      notification: '#f59e0b',
-      banner: '#EA948A',
-      popup: '#F5D6D1',
-      other: '#6b7280'
-    };
-    return colors[type] || colors.other;
+  const TYPE_TONES = {
+    promo: 'green',
+    ad: 'blue',
+    notification: 'amber',
+    banner: 'rose',
+    popup: 'violet',
+    other: 'grey'
   };
+  const activeCount = contents.filter(c => c.status === 'active').length;
 
   return (
     <Layout>
-      <div className="promos-container">
+      <div className="cz-page pm-page">
         {toast && (
-          <Toast 
-            message={toast.message} 
-            type={toast.type} 
-            onClose={() => setToast(null)} 
+          <Toast
+            message={toast.message}
+            type={toast.type}
+            onClose={() => setToast(null)}
           />
         )}
 
-        <div className="promos-header">
-          <div className="promos-header-left">
-            <Tag size={32} />
-            <div>
-              <h1>Dynamic Content</h1>
-              <p>Manage promotional texts and app content</p>
+        <PageHeader
+          title="Promos"
+          subtitle={`App texts and promo content the app fetches by key · ${contents.length} item${contents.length !== 1 ? 's' : ''}, ${activeCount} active.`}
+          actions={
+            <button type="button" className="cz-btn cz-btn-primary" onClick={openCreateModal}>
+              <Plus /> Add content
+            </button>
+          }
+        />
+
+        <div className="cz-card">
+          <div className="cz-toolbar">
+            <div className="cz-input-icon cz-grow">
+              <Search />
+              <input
+                type="text"
+                className="cz-input"
+                placeholder="Search by title, key or description"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
             </div>
-          </div>
-          <button className="btn btn-primary" onClick={openCreateModal}>
-            <Plus size={20} />
-            Add Content
-          </button>
-        </div>
 
-        <div className="promos-filters">
-          <div className="search-box">
-            <Search size={20} />
-            <input
-              type="text"
-              placeholder="Search by title, key, or description..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
+            <select
+              className="cz-select pm-type-filter"
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value)}
+              aria-label="Filter by type"
+            >
+              <option value="all">All types</option>
+              <option value="promo">Promos</option>
+              <option value="ad">Ads</option>
+              <option value="notification">Notifications</option>
+              <option value="banner">Banners</option>
+              <option value="popup">Popups</option>
+              <option value="other">Other</option>
+            </select>
           </div>
-          
-          <select 
-            className="filter-select"
-            value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
-          >
-            <option value="all">All Types</option>
-            <option value="promo">Promos</option>
-            <option value="ad">Ads</option>
-            <option value="notification">Notifications</option>
-            <option value="banner">Banners</option>
-            <option value="popup">Popups</option>
-            <option value="other">Other</option>
-          </select>
-        </div>
 
-        <div className="promos-table-container">
           {loading && contents.length === 0 ? (
-            <div className="loading-spinner">Loading...</div>
+            <div className="cz-loading"><span className="cz-spinner" /> Loading content</div>
+          ) : !loading && filteredContents.length === 0 ? (
+            <div className="cz-empty">
+              <Tag />
+              <span className="cz-empty-title">No content found</span>
+              Add promo content to get started, or change the search.
+            </div>
           ) : (
-            <table className="promos-table">
-              <thead>
-                <tr>
-                  <th>Key</th>
-                  <th>Title</th>
-                  <th>Description</th>
-                  <th>Type</th>
-                  <th>Priority</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredContents.map(content => (
-                  <tr key={content.id}>
-                    <td className="content-key">
-                      <code>{content.key_name}</code>
-                    </td>
-                    <td className="content-title">{content.title}</td>
-                    <td className="content-description">
-                      {content.description?.substring(0, 80)}
-                      {content.description?.length > 80 ? '...' : ''}
-                    </td>
-                    <td>
-                      <span 
-                        className="type-badge" 
-                        style={{ backgroundColor: getTypeColor(content.content_type) }}
-                      >
-                        {content.content_type}
-                      </span>
-                    </td>
-                    <td className="content-priority">{content.priority}</td>
-                    <td>
-                      <span className={`status-badge status-${content.status}`}>
-                        {content.status}
-                      </span>
-                    </td>
-                    <td className="actions">
-                      <button className="btn-icon" onClick={() => handleEdit(content)}>
-                        <Edit size={18} />
-                      </button>
-                      <label className="toggle-switch">
-                        <input 
-                          type="checkbox" 
-                          checked={content.status === 'active'}
-                          onChange={() => handleStatusToggle(content.id, content.status)}
-                        />
-                        <span className="slider"></span>
-                      </label>
-                      <button className="btn-icon btn-danger" onClick={() => handleDelete(content.id)}>
-                        <Trash2 size={18} />
-                      </button>
-                    </td>
+            <div className="cz-table-wrap">
+              <table className="cz-table">
+                <thead>
+                  <tr>
+                    <th>Key</th>
+                    <th>Title</th>
+                    <th>Description</th>
+                    <th>Type</th>
+                    <th className="num">Priority</th>
+                    <th>Status</th>
+                    <th className="actions">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          
-          {!loading && filteredContents.length === 0 && (
-            <div className="empty-state">
-              <Tag size={48} />
-              <h3>No content found</h3>
-              <p>Create your first promotional content to get started</p>
+                </thead>
+                <tbody>
+                  {filteredContents.map(content => (
+                    <tr key={content.id}>
+                      <td><span className="cz-mono pm-key">{content.key_name}</span></td>
+                      <td className="cz-cell-main">{content.title}</td>
+                      <td className="cz-cell-sub pm-desc">
+                        {content.description?.substring(0, 80)}
+                        {content.description?.length > 80 ? '...' : ''}
+                      </td>
+                      <td>
+                        <StatusBadge
+                          tone={TYPE_TONES[content.content_type] || 'grey'}
+                          status={content.content_type}
+                          noDot
+                        />
+                      </td>
+                      <td className="num">{content.priority}</td>
+                      <td><StatusBadge status={content.status} /></td>
+                      <td className="actions">
+                        <div className="pm-actions">
+                          <button
+                            type="button"
+                            className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm"
+                            onClick={() => handleEdit(content)}
+                            title="Edit"
+                            aria-label="Edit"
+                          >
+                            <Pencil />
+                          </button>
+                          <label className="toggle-switch" title={content.status === 'active' ? 'Deactivate' : 'Activate'}>
+                            <input
+                              type="checkbox"
+                              checked={content.status === 'active'}
+                              onChange={() => handleStatusToggle(content.id, content.status)}
+                            />
+                            <span className="slider"></span>
+                          </label>
+                          <button
+                            type="button"
+                            className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm pm-delete"
+                            onClick={() => handleDelete(content.id)}
+                            title="Delete"
+                            aria-label="Delete"
+                          >
+                            <Trash2 />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </div>

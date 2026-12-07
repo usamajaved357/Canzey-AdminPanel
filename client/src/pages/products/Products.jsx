@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Edit, Package, Search, Zap, Clock, Trophy, LayoutGrid, Ticket, Lock, Eye } from 'lucide-react';
+import { Plus, Pencil, Package, Search, Ticket, Lock, Calendar } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
+import PageHeader from '../../components/ui/PageHeader';
+import StatusBadge from '../../components/ui/StatusBadge';
 import ProductModal from './components/ProductModal';
 import Toast from '../../components/ui/Toast';
 import { API_ENDPOINTS, getAuthHeaders, getImageUrl, API_BASE_URL } from '../../config/api';
@@ -462,9 +464,17 @@ const Products = () => {
       product.sku?.toLowerCase().includes(searchTerm.toLowerCase())
     );
 
+  const tabs = [
+    { key: 'all', label: 'All products', count: tabCounts.all },
+    { key: 'active', label: 'Active draw', count: tabCounts.active },
+    { key: 'upcoming', label: 'Ready for draw', count: tabCounts.upcoming },
+    { key: 'past', label: 'Past draws', count: tabCounts.past },
+  ];
+  const colCount = drawTab === 'past' ? 4 : 6;
+
   return (
     <Layout>
-      <div className="products-container">
+      <div className="cz-page prd-page">
         {toast && (
           <Toast 
             message={toast.message} 
@@ -473,215 +483,199 @@ const Products = () => {
           />
         )}
 
-        <div className="products-header">
-          <div className="products-header-left">
-            <Package size={32} />
-            <div>
-              <h1>Products</h1>
-              <p>Manage your product catalog</p>
+        <PageHeader
+          title="Products"
+          subtitle={`${products.length} T-shirts in the catalogue. Link one to a prize to sell it with raffle tickets.`}
+          actions={(
+            <button type="button" className="cz-btn cz-btn-primary" onClick={openCreateModal}>
+              <Plus /> Add product
+            </button>
+          )}
+        />
+
+        <div className="cz-card">
+          <div className="cz-toolbar">
+            <div className="cz-tabs" role="tablist">
+              {tabs.map(tab => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={drawTab === tab.key}
+                  className={`cz-tab${drawTab === tab.key ? ' is-active' : ''}`}
+                  onClick={() => setDrawTab(tab.key)}
+                >
+                  {tab.label} <span className="cz-count">{tab.count}</span>
+                </button>
+              ))}
+            </div>
+            <div className="cz-input-icon cz-grow prd-search">
+              <Search />
+              <input
+                type="text"
+                className="cz-input"
+                placeholder="Search by name or SKU"
+                aria-label="Search products"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
             </div>
           </div>
-          <button className="btn btn-primary" onClick={openCreateModal}>
-            <Plus size={20} />
-            Add Product
-          </button>
-        </div>
 
-        {/* ── Draw Status Tabs ── */}
-        <div className="products-draw-tabs">
-          <button
-            className={`products-draw-tab ${drawTab === 'all' ? 'active' : ''}`}
-            onClick={() => setDrawTab('all')}
-          >
-            <LayoutGrid size={15} /> All Products
-            <span className="tab-count">{tabCounts.all}</span>
-          </button>
-          <button
-            className={`products-draw-tab ${drawTab === 'active' ? 'active' : ''}`}
-            onClick={() => setDrawTab('active')}
-          >
-            <Zap size={15} /> Active Draw
-            <span className="tab-count tab-count-active">{tabCounts.active}</span>
-          </button>
-          <button
-            className={`products-draw-tab ${drawTab === 'upcoming' ? 'active' : ''}`}
-            onClick={() => setDrawTab('upcoming')}
-          >
-            <Clock size={15} /> Ready for Draw
-            <span className="tab-count tab-count-upcoming">{tabCounts.upcoming}</span>
-          </button>
-          <button
-            className={`products-draw-tab ${drawTab === 'past' ? 'active' : ''}`}
-            onClick={() => setDrawTab('past')}
-          >
-            <Trophy size={15} /> Past Draws
-            <span className="tab-count tab-count-past">{tabCounts.past}</span>
-          </button>
-        </div>
-
-        <div className="products-filters">
-          <div className="search-box">
-            <Search size={20} />
-            <input
-              type="text"
-              placeholder="Search products..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-        </div>
-
-        <div className="products-table-container">
           {loading && products.length === 0 ? (
-            <div className="loading-spinner">Loading...</div>
+            <div className="cz-loading"><span className="cz-spinner" /> Loading products</div>
           ) : (
-            <table className="products-table">
-              <thead>
-                <tr>
-                  <th>Image</th>
-                  <th>Name</th>
-                  <th>SKU</th>
-                  <th>Price</th>
-                  {/* Past Draws: replace Stock+Status with Winner column */}
-                  {drawTab === 'past' ? (
-                    <th colSpan={2}>🏆 Winner</th>
-                  ) : (
-                    <>
-                      <th>{drawTab === 'active' ? 'Tickets' : 'Stock'}</th>
-                      <th>Status</th>
-                    </>
-                  )}
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredProducts.map(product => {
-                  const sold = (product.tickets_required ?? 0) - (product.tickets_remaining ?? 0);
-                  const pct  = product.tickets_required > 0
-                    ? Math.min(100, Math.round((sold / product.tickets_required) * 100))
-                    : 0;
-                  const wonDate = product.winner_won_at
-                    ? new Date(product.winner_won_at).toLocaleDateString('en-US', { timeZone: IRAQ_TZ, month: 'short', day: 'numeric', year: 'numeric' })
-                    : null;
-
-                  return (
-                    <tr key={product.id} className={product.has_winner === 1 ? 'row-past-draw' : ''}>
-                      <td>
-                        {product.main_image_url ? (
-                          <img src={getImageUrl(product.main_image_url)} alt={product.name} className="product-image" />
-                        ) : (
-                          <div className="product-image-placeholder">
-                            <Package size={20} />
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Name + prize badges */}
-                      <td className="product-name">
-                        {product.name}
-                        {product.campaign_id && drawTab !== 'past' && (
-                          <div className="product-status-alerts">
-                            {productLifecycle(product) === 'ready_to_draw' && (
-                              <span className="tag-badge tag-sold-out">SOLD OUT — Ready to Draw</span>
-                            )}
-                            {product.draw_date ? (
-                              <span className="tag-badge tag-draw-set">
-                                🎯 Draw: {new Date(product.draw_date).toLocaleDateString('en-US', { timeZone: IRAQ_TZ, month: 'short', day: 'numeric' })}
-                              </span>
-                            ) : (
-                              <span className="tag-badge tag-no-draw">Draw date after sell-out</span>
-                            )}
-                          </div>
-                        )}
-                      </td>
-
-                      <td>{product.sku || '-'}</td>
-
-                      <td>
-                        {product.sale_price ? (
-                          <div className="price-display">
-                            <span className="sale-price">{formatIQD(product.sale_price)}</span>
-                            <span className="original-price">{formatIQD(product.price)}</span>
-                          </div>
-                        ) : (
-                          <span>{formatIQD(product.price)}</span>
-                        )}
-                      </td>
-
-                      {/* ── Past Draws: winner cell ── */}
-                      {drawTab === 'past' ? (
-                        <td colSpan={2} className="winner-cell">
-                          {product.winner_name ? (
-                            <div className="winner-cell-inner">
-                              <div className="winner-cell-avatar">
-                                {product.winner_name[0]?.toUpperCase()}
-                              </div>
-                              <div className="winner-cell-info">
-                                <span className="winner-cell-name">{product.winner_name}</span>
-                                <span className="winner-cell-ticket">
-                                  <Ticket size={12} /> {product.winner_ticket}
-                                </span>
-                                {wonDate && <span className="winner-cell-date">Won {wonDate}</span>}
-                              </div>
-                            </div>
-                          ) : (
-                            <span className="tag-badge tag-no-date">—</span>
-                          )}
-                        </td>
-                      ) : (
-                        <>
-                          {/* ── Active: ticket progress bar ── */}
-                          {drawTab === 'active' ? (
-                            <td className="tickets-progress-cell">
-                              <div className="tickets-progress-wrap">
-                                <div className="tickets-progress-labels">
-                                  <span>{sold}/{product.tickets_required}</span>
-                                  <span className="tickets-pct">{pct}%</span>
-                                </div>
-                                <div className="tickets-progress-bar">
-                                  <div className="tickets-progress-fill" style={{ width: `${pct}%` }} />
-                                </div>
-                              </div>
-                            </td>
-                          ) : (
-                            <td>
-                              <span className={`stock-badge ${product.stock_quantity > 0 ? 'in-stock' : 'out-of-stock'}`}>
-                                {product.stock_quantity}
-                              </span>
-                            </td>
-                          )}
-                          <td>
-                            <span className={`status-badge status-${product.status}`}>
-                              {product.status}
-                            </span>
-                          </td>
-                        </>
-                      )}
-
-                      <td className="actions">
-                        {isPastDraw(product) ? (
-                          <button
-                            className="btn-icon btn-icon-locked"
-                            onClick={() => handleView(product)}
-                            title="Draw completed — view only"
-                          >
-                            <Lock size={16} />
-                          </button>
-                        ) : (
-                          <button
-                            className="btn-icon"
-                            onClick={() => { setIsLocked(false); handleEdit(product); }}
-                            title={isReadyForDraw(product) ? 'Sold out — set the draw date' : 'Edit product'}
-                          >
-                            <Edit size={18} />
-                          </button>
-                        )}
+            <div className="cz-table-wrap">
+              <table className="cz-table">
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th className="num">Price</th>
+                    {drawTab === 'past' ? (
+                      <th>Winner</th>
+                    ) : (
+                      <>
+                        <th className={drawTab === 'active' ? '' : 'num'}>{drawTab === 'active' ? 'Tickets' : 'Stock'}</th>
+                        <th>Status</th>
+                        <th>Draw</th>
+                      </>
+                    )}
+                    <th className="actions"><span className="prd-sr">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredProducts.length === 0 && (
+                    <tr>
+                      <td colSpan={colCount} className="prd-empty-cell">
+                        <div className="cz-empty">
+                          <Package />
+                          <span className="cz-empty-title">{products.length === 0 ? 'No products yet' : 'No products found'}</span>
+                          {products.length === 0 ? 'Add your first T-shirt to start selling.' : 'Try another tab or search term.'}
+                        </div>
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  )}
+                  {filteredProducts.map(product => {
+                    const sold = (product.tickets_required ?? 0) - (product.tickets_remaining ?? 0);
+                    const pct  = product.tickets_required > 0
+                      ? Math.min(100, Math.round((sold / product.tickets_required) * 100))
+                      : 0;
+                    const wonDate = product.winner_won_at
+                      ? new Date(product.winner_won_at).toLocaleDateString('en-US', { timeZone: IRAQ_TZ, month: 'short', day: 'numeric', year: 'numeric' })
+                      : null;
+
+                    return (
+                      <tr key={product.id} className={product.has_winner === 1 ? 'prd-row-past' : ''}>
+                        <td className="prd-product">
+                          <div className="cz-cell-media">
+                            {product.main_image_url ? (
+                              <img src={getImageUrl(product.main_image_url)} alt={product.name} className="cz-thumb" />
+                            ) : (
+                              <span className="cz-thumb prd-noimg"><Package /></span>
+                            )}
+                            <div>
+                              <div className="cz-cell-main">{product.name}</div>
+                              <div className="cz-cell-sub cz-mono">{product.sku || 'No SKU'}</div>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="num">
+                          {product.sale_price ? (
+                            <div className="prd-price">
+                              <span className="cz-cell-main">{formatIQD(product.sale_price)}</span>
+                              <s className="cz-cell-sub">{formatIQD(product.price)}</s>
+                            </div>
+                          ) : (
+                            <span className="cz-cell-main">{formatIQD(product.price)}</span>
+                          )}
+                        </td>
+
+                        {drawTab === 'past' ? (
+                          <td>
+                            {product.winner_name ? (
+                              <div className="cz-cell-media">
+                                <span className="cz-avatar">{product.winner_name[0]?.toUpperCase()}</span>
+                                <div>
+                                  <div className="cz-cell-main">{product.winner_name}</div>
+                                  <div className="cz-cell-sub prd-winner-sub">
+                                    <span className="prd-inline"><Ticket /> <span className="cz-mono">{product.winner_ticket}</span></span>
+                                    {wonDate && <span>Won {wonDate}</span>}
+                                  </div>
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="cz-muted">—</span>
+                            )}
+                          </td>
+                        ) : (
+                          <>
+                            {drawTab === 'active' ? (
+                              <td className="prd-tickets">
+                                <div className="prd-tickets-line">
+                                  <span className="cz-num">{sold}/{product.tickets_required}</span>
+                                  <span className="cz-muted cz-num">{pct}%</span>
+                                </div>
+                                <div className={`cz-progress${pct >= 100 ? '' : ' is-rose'}`}><span style={{ width: `${pct}%` }} /></div>
+                              </td>
+                            ) : (
+                              <td className={`num${product.stock_quantity > 0 ? '' : ' prd-out'}`}>
+                                {product.stock_quantity}
+                              </td>
+                            )}
+                            <td><StatusBadge status={product.status} /></td>
+                            <td>
+                              {product.campaign_id ? (
+                                <div className="prd-draw">
+                                  {productLifecycle(product) === 'ready_to_draw' && (
+                                    <StatusBadge status="ready_to_draw" label="Sold out, ready to draw" />
+                                  )}
+                                  {product.draw_date ? (
+                                    <StatusBadge
+                                      tone="blue"
+                                      icon={Calendar}
+                                      label={`Draw ${new Date(product.draw_date).toLocaleDateString('en-US', { timeZone: IRAQ_TZ, month: 'short', day: 'numeric' })}`}
+                                    />
+                                  ) : (
+                                    <span className="cz-cell-sub">Draw date after sell-out</span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="cz-cell-sub">No prize linked</span>
+                              )}
+                            </td>
+                          </>
+                        )}
+
+                        <td className="actions">
+                          {isPastDraw(product) ? (
+                            <button
+                              type="button"
+                              className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm"
+                              onClick={() => handleView(product)}
+                              title="Draw completed — view only"
+                              aria-label="View product (read only)"
+                            >
+                              <Lock />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm"
+                              onClick={() => { setIsLocked(false); handleEdit(product); }}
+                              title={isReadyForDraw(product) ? 'Sold out — set the draw date' : 'Edit product'}
+                              aria-label="Edit product"
+                            >
+                              <Pencil />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
 

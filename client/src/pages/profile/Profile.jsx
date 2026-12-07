@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Layout from '../../components/layout/Layout';
+import PageHeader from '../../components/ui/PageHeader';
 import { useUser } from '../../context/UserContext';
 import { API_ENDPOINTS, getAuthHeaders, getJsonHeaders } from '../../config/api';
 import ProfileTabs from './components/ProfileTabs';
@@ -207,34 +208,41 @@ const Profile = () => {
     setTempData(prev => ({ ...prev, [field]: value }));
   };
 
+  const canManageUsers = user?.role === 'admin' || user?.role === 'super_admin';
+
   return (
     <Layout>
-      <div className="profile-container">
-      
-
-        {/* Tabs */}
-        <ProfileTabs 
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          userRole={user?.role}
+      <div className="cz-page profile-page">
+        <PageHeader
+          title="Profile"
+          subtitle={activeTab === 'users' ? 'Staff and manager accounts.' : 'Your details and password for this admin panel.'}
+          actions={canManageUsers ? (
+            <ProfileTabs
+              activeTab={activeTab}
+              setActiveTab={setActiveTab}
+              userRole={user?.role}
+            />
+          ) : null}
         />
 
         {/* Tab Content */}
         {activeTab === 'profile' && (
-          <ProfileInfo
-            user={user}
-            isEditing={isEditing}
-            tempData={tempData}
-            onEdit={handleEdit}
-            onSave={handleSave}
-            onCancel={handleCancel}
-            onLogout={logout}
-            onInputChange={handleInputChange}
-            getUserInitials={getUserInitials}
-          />
+          <div className="cz-split">
+            <ProfileInfo
+              user={user}
+              isEditing={isEditing}
+              tempData={tempData}
+              onEdit={handleEdit}
+              onSave={handleSave}
+              onCancel={handleCancel}
+              onLogout={logout}
+              onInputChange={handleInputChange}
+              getUserInitials={getUserInitials}
+            />
+            <ChangePassword />
+          </div>
         )}
-        {activeTab === 'profile' && <ChangePassword />}
-          
+
         {/* User Management Tab */}
         {activeTab === 'users' && (user?.role === 'admin' || user?.role === 'super_admin') && (
           <UserManagement

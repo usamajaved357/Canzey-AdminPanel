@@ -40,14 +40,69 @@ export async function getDashboardStats(req, res) {
        LIMIT 5`
     );
 
+    // 6. Orders by status
+    const [statusRows] = await pool.query(
+      `SELECT order_status AS status, COUNT(*) AS n FROM orders GROUP BY order_status`
+    );
+    const statusCounts = { pending: 0, processing: 0, shipped: 0, delivered: 0, cancelled: 0 };
+    for (const r of statusRows) statusCounts[r.status] = Number(r.n) || 0;
+
+    // 7. Last 14 Iraq calendar days: orders placed and paid revenue per day
+    const [dailyRows] = await pool.query(
+      `SELECT DATE(DATE_ADD(created_at, INTERVAL 3 HOUR)) AS day,
+              COUNT(*) AS orders,
+              COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN total_amount ELSE 0 END), 0) AS revenue
+       FROM orders
+       WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 15 DAY)
+       GROUP BY day`
+    );
+    const byDay = new Map(dailyRows.map(r => [
+      (r.day instanceof Date ? r.day.toISOString() : String(r.day)).slice(0, 10),
+      { orders: Number(r.orders) || 0, revenue: Number(r.revenue) || 0 },
+    ]));
+    const iraqToday = new Date(Date.now() + 3 * 3600 * 1000);
+    const daily = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(iraqToday.getTime() - i * 86400000).toISOString().slice(0, 10);
+      daily.push({ date: d, ...(byDay.get(d) || { orders: 0, revenue: 0 }) });
+    }
+
+    // 8. Tickets issued
+    const [[ticketRow]] = await pool.query(
+      `SELECT COUNT(*) AS total, COALESCE(SUM(source = 'donation'), 0) AS donation FROM campaign_tickets`
+    );
+
+    // 9. Prizes that are selling now (allocation progress)
+    const [livePrizes] = await pool.query(
+      `SELECT c.id AS campaign_id, c.title, p.name AS product_name,
+              pp.tickets_required AS allocated, pp.tickets_sold AS sold, pp.tickets_remaining AS remaining, pp.draw_date
+       FROM product_prizes pp
+       JOIN campaigns c ON c.id = pp.campaign_id
+       JOIN products p ON p.id = pp.product_id
+       WHERE pp.is_active = 1 AND c.status = 'active'
+         AND NOT EXISTS (SELECT 1 FROM campaign_tickets w WHERE w.campaign_id = c.id AND w.is_winner = 1)
+       ORDER BY (pp.tickets_sold / GREATEST(pp.tickets_required, 1)) DESC
+       LIMIT 5`
+    );
+
     res.json({
       success: true,
       stats: {
         totalRevenue,
         totalOrders,
         totalCustomers,
-        activeOrders
+        activeOrders,
+        ticketsIssued: Number(ticketRow?.total) || 0,
+        donationTickets: Number(ticketRow?.donation) || 0,
       },
+      statusCounts,
+      daily,
+      livePrizes: livePrizes.map(p => ({
+        ...p,
+        allocated: Number(p.allocated) || 0,
+        sold: Number(p.sold) || 0,
+        remaining: Number(p.remaining) || 0,
+      })),
       recentOrders
     });
 
