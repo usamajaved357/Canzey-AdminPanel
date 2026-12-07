@@ -3,6 +3,7 @@ import { Plus, Pencil, Trash2, Search, Tag } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import PageHeader from '../../components/ui/PageHeader';
 import StatusBadge from '../../components/ui/StatusBadge';
+import Tabs from '../../components/ui/Tabs';
 import PromoModal from './components/PromoModal';
 import Toast from '../../components/ui/Toast';
 import { API_BASE_URL } from '../../config/api';
@@ -260,6 +261,12 @@ const Promos = () => {
 
         <div className="cz-card">
           <div className="cz-toolbar">
+            <Tabs
+              label="Filter by type"
+              value={filterType}
+              onChange={setFilterType}
+              items={[{ value: 'all', label: 'All' }, { value: 'promo', label: 'Promos' }, { value: 'ad', label: 'Ads' }, { value: 'notification', label: 'Notifications' }, { value: 'banner', label: 'Banners' }, { value: 'popup', label: 'Popups' }, { value: 'other', label: 'Other' }]}
+            />
             <div className="cz-input-icon cz-grow">
               <Search />
               <input
@@ -271,20 +278,6 @@ const Promos = () => {
               />
             </div>
 
-            <select
-              className="cz-select pm-type-filter"
-              value={filterType}
-              onChange={(e) => setFilterType(e.target.value)}
-              aria-label="Filter by type"
-            >
-              <option value="all">All types</option>
-              <option value="promo">Promos</option>
-              <option value="ad">Ads</option>
-              <option value="notification">Notifications</option>
-              <option value="banner">Banners</option>
-              <option value="popup">Popups</option>
-              <option value="other">Other</option>
-            </select>
           </div>
 
           {loading && contents.length === 0 ? (

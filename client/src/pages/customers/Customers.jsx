@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Layout from '../../components/layout/Layout';
 import PageHeader from '../../components/ui/PageHeader';
 import StatusBadge from '../../components/ui/StatusBadge';
+import Tabs from '../../components/ui/Tabs';
 import { Search, Plus, Users } from 'lucide-react';
 import { API_ENDPOINTS, getAuthHeaders, API_BASE_URL } from '../../config/api';
 import { IRAQ_TZ } from '../../utils/time';
@@ -113,6 +114,12 @@ const Customers = () => {
 
         <section className="cz-card">
           <div className="cz-toolbar">
+            <Tabs
+              label="Filter by status"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              items={[{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'suspended', label: 'Suspended' }]}
+            />
             <div className="cz-input-icon cz-grow">
               <Search />
               <input
@@ -124,17 +131,6 @@ const Customers = () => {
                 aria-label="Search customers"
               />
             </div>
-            <select
-              className="cz-select customers-status-filter"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              aria-label="Filter by status"
-            >
-              <option value="all">All statuses</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-              <option value="suspended">Suspended</option>
-            </select>
           </div>
 
           {loading ? (

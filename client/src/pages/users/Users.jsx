@@ -5,6 +5,7 @@ import { API_ENDPOINTS, getAuthHeaders, getJsonHeaders } from '../../config/api'
 import { Search, CheckCircle, XCircle, UserPlus, Users as UsersIcon, ShieldCheck, AlertTriangle } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
 import StatusBadge from '../../components/ui/StatusBadge';
+import Tabs from '../../components/ui/Tabs';
 import Modal from '../../components/ui/Modal';
 import './Users.css';
 import { IRAQ_TZ } from '../../utils/time';
@@ -160,6 +161,12 @@ const Users = () => {
 
         <section className="cz-card">
           <div className="cz-toolbar">
+            <Tabs
+              label="Filter by status"
+              value={filterStatus}
+              onChange={setFilterStatus}
+              items={[{ value: 'all', label: 'All' }, ...STATUSES.map((st) => ({ value: st, label: STATUS_LABEL[st] }))]}
+            />
             <div className="cz-input-icon cz-grow">
               <Search />
               <input
@@ -174,10 +181,6 @@ const Users = () => {
             <select className="cz-select users-filter" value={filterRole} onChange={(e) => setFilterRole(e.target.value)} aria-label="Filter by role">
               <option value="all">All roles</option>
               {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
-            </select>
-            <select className="cz-select users-filter" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} aria-label="Filter by status">
-              <option value="all">All statuses</option>
-              {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
             </select>
           </div>
 

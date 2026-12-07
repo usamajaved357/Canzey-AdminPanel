@@ -697,7 +697,9 @@ export async function getAllOrders(req, res) {
           COALESCE(c.phone_number, '') as phone_number,
           (SELECT COUNT(*) FROM order_items WHERE order_id = o.id) as items_count,
           (SELECT COALESCE(SUM(quantity), 0) FROM order_items WHERE order_id = o.id) as total_units,
-          (SELECT COALESCE(SUM(donated_quantity), 0) FROM order_items WHERE order_id = o.id) as donated_items
+          (SELECT COALESCE(SUM(donated_quantity), 0) FROM order_items WHERE order_id = o.id) as donated_items,
+          (SELECT product_name FROM order_items WHERE order_id = o.id ORDER BY id LIMIT 1) as first_item,
+          (SELECT product_image FROM order_items WHERE order_id = o.id ORDER BY id LIMIT 1) as first_image
         FROM orders o
         LEFT JOIN customers c ON o.customer_id = c.id
         WHERE 1=1

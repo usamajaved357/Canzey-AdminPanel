@@ -134,12 +134,13 @@
 .cz-toolbar-label .cz-input { width: auto; }
 
 /* ---------- tabs ---------- */
-.cz-tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--cz-sunken); border-radius: 999px; }
-.cz-tab { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border: 0; border-radius: 999px; background: transparent; color: var(--cz-ink-2); font: 600 13px var(--cz-font); cursor: pointer; }
+.cz-tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--cz-surface); border-radius: 999px; box-shadow: 0 0 0 1px var(--cz-line), 0 4px 12px rgba(25, 25, 25, 0.05); }
+.cz-tab { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px; border: 0; border-radius: 999px; background: transparent; color: var(--cz-muted); font: 500 13px var(--cz-font); cursor: pointer; white-space: nowrap; transition: color .15s ease; }
+.cz-tab svg { width: 14px; height: 14px; }
 .cz-tab:hover { color: var(--cz-ink); }
-.cz-tab.is-active { background: var(--cz-ink); color: #fff; }
-.cz-tab .cz-count { min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px; background: #ede4e0; font-size: 11.5px; display: inline-flex; align-items: center; justify-content: center; }
-.cz-tab.is-active .cz-count { background: rgba(255, 255, 255, 0.18); color: #fff; }
+.cz-tab.is-active { background: linear-gradient(180deg, #ea948a, #d97a70); color: #fff; font-weight: 600; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 6px rgba(217, 122, 112, 0.4); }
+.cz-tab .cz-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: transparent; color: var(--cz-faint); font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.cz-tab.is-active .cz-count { background: rgba(255, 255, 255, 0.22); color: #fff; }
 
 /* ---------- tables ---------- */
 .cz-table-wrap { width: 100%; overflow-x: auto; }

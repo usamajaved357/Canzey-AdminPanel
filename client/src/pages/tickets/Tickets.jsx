@@ -4,6 +4,7 @@ import { Search, Ticket, Package, Calendar, Award, Eye } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import PageHeader from '../../components/ui/PageHeader';
 import StatusBadge from '../../components/ui/StatusBadge';
+import Tabs from '../../components/ui/Tabs';
 import Toast from '../../components/ui/Toast';
 import { API_BASE_URL } from '../../config/api';
 import TicketDetailsModal from './components/TicketDetailsModal';
@@ -170,6 +171,12 @@ const Tickets = () => {
 
         <div className="cz-card">
           <div className="cz-toolbar">
+            <Tabs
+              label="Filter tickets"
+              value={filterStatus}
+              onChange={setFilterStatus}
+              items={[{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'winners', label: 'Winners' }, { value: 'used', label: 'Used' }]}
+            />
             <div className="cz-input-icon cz-grow">
               <Search />
               <input
@@ -180,17 +187,6 @@ const Tickets = () => {
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
-            <select
-              className="cz-select tickets-filter"
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              aria-label="Filter tickets"
-            >
-              <option value="all">All tickets</option>
-              <option value="active">Active only</option>
-              <option value="winners">Winners</option>
-              <option value="used">Used</option>
-            </select>
             <span className="cz-muted">{filteredTickets.length} shown</span>
           </div>
 
