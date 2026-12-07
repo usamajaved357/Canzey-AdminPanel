@@ -85,14 +85,14 @@ export const privacyPolicy = {
     {
       "title": "8. How long we keep it",
       "paragraphs": [
-        "We keep your account information while your account is open. Order and draw records may be kept for longer where we need them for accounting, legal obligations or to show that draws were run fairly; when you delete your account these records are kept without your name or contact details."
+        "We keep your account information while your account is open. Order and draw records may be kept for longer where we need them for accounting, legal obligations or to show that draws were run fairly; when you delete your account these records are kept without your name or contact details. Orders that are still on their way keep their delivery address until they are delivered. If you won a draw, the winner is then shown as \"Former customer\"."
       ]
     },
     {
       "title": "9. Your choices and rights",
       "bullets": [
         "See and update your profile at any time in Settings › Profile details.",
-        "Delete your account at any time in Settings › Delete account. This removes your profile and sign-in. Live tickets are cancelled.",
+        "Delete your account at any time in Settings › Delete account. This removes your profile and sign-in. Live tickets are cancelled. You can also email {{contactEmail}} from your account's email address (or with your sign-up phone number) and we will delete it within {{emailDeletionDays}} days.",
         "Turn off notifications in your phone settings.",
         "Ask us for a copy of your information, or ask a question about it, at {{contactEmail}}."
       ]
