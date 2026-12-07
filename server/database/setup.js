@@ -566,6 +566,17 @@ export async function setupDatabase() {
     await ensureColumn(connection, 'order_items', 'donated_quantity', 'INT NOT NULL DEFAULT 0');
     await ensureTicketSource(connection);
 
+    // Tickets of a drawn campaign that didn't win are 'expired'. Idempotent; it also
+    // fixes campaigns drawn before the winner endpoint started doing this (2026-12-07).
+    const [lost] = await connection.execute(`
+      UPDATE campaign_tickets ct
+      JOIN (SELECT DISTINCT campaign_id FROM campaign_tickets WHERE is_winner = 1) w
+        ON w.campaign_id = ct.campaign_id
+      SET ct.status = 'expired'
+      WHERE ct.is_winner = 0 AND ct.status = 'active'
+    `);
+    if (lost.affectedRows > 0) console.log(`✅ Marked ${lost.affectedRows} losing tickets of drawn campaigns as expired`);
+
     await connection.execute(`
       CREATE TABLE IF NOT EXISTS app_settings (
         setting_key VARCHAR(100) PRIMARY KEY,

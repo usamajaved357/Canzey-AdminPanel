@@ -11,6 +11,36 @@ import '../../components/ui/ToggleSwitch.css';
 import './Promos.css';
 import { toIraqInputValue } from '../../utils/time';
 
+// metadata is JSON; mysql2 may hand it back as an object or a string.
+const parseMeta = (raw) => {
+  if (!raw) return {};
+  if (typeof raw === 'object') return { ...raw };
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+// The app opens metadata.link_url (older keys: link, url).
+const promoLink = (raw) => {
+  const meta = parseMeta(raw);
+  return String(meta.link_url || meta.link || meta.url || '');
+};
+
+// Keep the other metadata keys. Write the link back to the key it came from
+// (how_it_works reads metadata.url), else to link_url.
+const buildPayload = (formData, editingContent) => {
+  const { link_url, ...fields } = formData;
+  const metadata = parseMeta(editingContent?.metadata);
+  const key = ['link_url', 'link', 'url'].find((k) => metadata[k]) || 'link_url';
+  const link = (link_url || '').trim();
+  if (link) metadata[key] = link;
+  else delete metadata[key];
+  return { ...fields, metadata: Object.keys(metadata).length ? metadata : null };
+};
+
 const Promos = () => {
   const [contents, setContents] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -27,7 +57,8 @@ const Promos = () => {
     status: 'active',
     priority: 0,
     start_date: '',
-    end_date: ''
+    end_date: '',
+    link_url: ''
   });
 
   useEffect(() => {
@@ -81,7 +112,7 @@ const Promos = () => {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify(formData)
+        body: JSON.stringify(buildPayload(formData, editingContent))
       });
 
       const data = await response.json();
@@ -118,7 +149,8 @@ const Promos = () => {
       status: content.status || 'active',
       priority: content.priority || 0,
       start_date: toIraqInputValue(content.start_date),
-      end_date: toIraqInputValue(content.end_date)
+      end_date: toIraqInputValue(content.end_date),
+      link_url: promoLink(content.metadata)
     });
     setShowModal(true);
   };
@@ -207,7 +239,8 @@ const Promos = () => {
       status: 'active',
       priority: 0,
       start_date: '',
-      end_date: ''
+      end_date: '',
+      link_url: ''
     });
     setEditingContent(null);
   };

@@ -67,46 +67,64 @@ export async function markTicketAsWinner(req, res) {
     const { id } = req.params;
     const { is_winner } = req.body;
 
-    if (is_winner) {
-      const [tickets] = await pool.execute(
-        `SELECT id, product_id, campaign_id FROM campaign_tickets WHERE id = ?`,
-        [id]
+    const [tickets] = await pool.execute(
+      `SELECT id, product_id, campaign_id FROM campaign_tickets WHERE id = ?`,
+      [id]
+    );
+
+    if (tickets.length === 0) {
+      return res.status(404).json({ success: false, message: 'Ticket not found' });
+    }
+
+    const ticket = tickets[0];
+
+    if (is_winner && ticket.campaign_id) {
+      const [existingWinners] = await pool.execute(
+        `SELECT id FROM campaign_tickets
+         WHERE campaign_id = ? AND is_winner = 1 AND id != ?`,
+        [ticket.campaign_id, id]
       );
 
-      if (tickets.length === 0) {
-        return res.status(404).json({ success: false, message: 'Ticket not found' });
-      }
-
-      const ticket = tickets[0];
-
-      if (ticket.campaign_id) {
-        const [existingWinners] = await pool.execute(
-          `SELECT id FROM campaign_tickets
-           WHERE campaign_id = ? AND is_winner = 1 AND id != ?`,
-          [ticket.campaign_id, id]
-        );
-
-        if (existingWinners.length > 0) {
-          return res.status(400).json({
-            success: false,
-            message: 'A winner has already been selected for this campaign.',
-          });
-        }
+      if (existingWinners.length > 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'A winner has already been selected for this campaign.',
+        });
       }
     }
 
-    const [result] = await pool.execute(
-      `UPDATE campaign_tickets 
-       SET is_winner = ?, won_at = ? 
-       WHERE id = ?`,
-      [is_winner ? 1 : 0, is_winner ? new Date() : null, id]
-    );
-
-    if (result.affectedRows === 0) {
-      return res.status(404).json({
-        success: false,
-        message: 'Ticket not found'
-      });
+    // The draw decides every ticket of the campaign: the winner stays active,
+    // the others become 'expired' (didn't win). Removing the winner reopens them.
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      await connection.execute(
+        `UPDATE campaign_tickets
+         SET is_winner = ?, won_at = ?
+         WHERE id = ?`,
+        [is_winner ? 1 : 0, is_winner ? new Date() : null, id]
+      );
+      if (ticket.campaign_id) {
+        if (is_winner) {
+          await connection.execute(
+            `UPDATE campaign_tickets SET status = 'expired'
+             WHERE campaign_id = ? AND id != ? AND is_winner = 0 AND status = 'active'`,
+            [ticket.campaign_id, id]
+          );
+        } else {
+          await connection.execute(
+            `UPDATE campaign_tickets SET status = 'active'
+             WHERE campaign_id = ? AND is_winner = 0 AND status = 'expired'`,
+            [ticket.campaign_id]
+          );
+        }
+      }
+      await connection.commit();
+    } catch (txError) {
+      await connection.rollback();
+      throw txError;
+    } finally {
+      connection.release();
     }
 
     res.json({

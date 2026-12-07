@@ -1,4 +1,5 @@
 import pool from '../database/connection.js';
+import { campaignLifecycle } from '../utils/prizeAvailability.js';
 
 /**
  * Generate unique ticket number
@@ -200,6 +201,9 @@ export async function getCustomerTickets(customerId, ticketId = null) {
       `SELECT 
         ct.id, ct.ticket_number, ct.quantity, ct.total_price, ct.credits_earned, 
         ct.status, ct.is_winner, ct.won_at, ct.created_at,
+        ct.campaign_id, c.status as campaign_status,
+        (SELECT MAX(w.won_at) FROM campaign_tickets w
+          WHERE w.campaign_id = ct.campaign_id AND w.is_winner = 1) as campaign_won_at,
         c.title as campaign_title, c.image_url as campaign_image,
         c.description as campaign_description,
         c.category as campaign_category,
@@ -228,7 +232,15 @@ export async function getCustomerTickets(customerId, ticketId = null) {
 
     return {
       success: true,
-      tickets: tickets
+      // campaign_lifecycle: 'active' (selling), 'ready_to_draw' (sold out) or 'ended' (drawn)
+      tickets: tickets.map((t) => ({
+        ...t,
+        campaign_lifecycle: campaignLifecycle({
+          has_winner: t.campaign_won_at != null,
+          campaign_status: t.campaign_status,
+          tickets_remaining: t.prize_tickets_remaining,
+        }),
+      }))
     };
 
   } catch (error) {

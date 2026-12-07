@@ -75,6 +75,22 @@ const PromoModal = ({
           />
         </div>
 
+        <div className="cz-field span-2">
+          <label className="cz-label" htmlFor="pm-link">Link</label>
+          <input
+            id="pm-link"
+            type="text"
+            name="link_url"
+            className="cz-input cz-mono"
+            value={formData.link_url}
+            onChange={onInputChange}
+            placeholder="/product/12 or https://canzey.com/..."
+          />
+          <span className="cz-hint">
+            Where a tap goes: an app page (starts with /) or a web address. The app hides promo cards without a link.
+          </span>
+        </div>
+
         <div className="cz-field">
           <label className="cz-label" htmlFor="pm-type">Content type<span className="req">*</span></label>
           <select

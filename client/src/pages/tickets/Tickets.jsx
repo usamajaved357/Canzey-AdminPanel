@@ -175,7 +175,7 @@ const Tickets = () => {
               label="Filter tickets"
               value={filterStatus}
               onChange={setFilterStatus}
-              items={[{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'winners', label: 'Winners' }, { value: 'used', label: 'Used' }]}
+              items={[{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'winners', label: 'Winners' }, { value: 'expired', label: "Didn't win" }]}
             />
             <div className="cz-input-icon cz-grow">
               <Search />
@@ -245,7 +245,7 @@ const Tickets = () => {
                       <td>
                         {ticket.is_winner
                           ? <StatusBadge status="winner" label="Winner" />
-                          : <StatusBadge status={ticket.status} />}
+                          : <StatusBadge status={ticket.status} label={ticket.status === 'expired' ? "Didn't win" : undefined} />}
                       </td>
                       <td className="cz-num">{formatDate(ticket.created_at)}</td>
                       <td className="actions">
