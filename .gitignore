@@ -88,6 +88,8 @@ dist
 # Gatsby files
 .cache/
 public
+# ...but keep the admin panel's static files (favicon, icons), which Vite copies into dist/
+!client/public/
 
 # Vuepress build output
 .vuepress/dist
