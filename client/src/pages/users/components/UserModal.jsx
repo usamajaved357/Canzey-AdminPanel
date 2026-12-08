@@ -254,7 +254,7 @@ const UserModal = ({ user, me, readOnly = false, focus, onClose, onSaved, onDele
             <h3 className="usm-h"><Settings2 size={14} />What they can open</h3>
             {isFullRole(role) ? (
               <p className="usm-full"><ShieldCheck size={15} />
-                <span><b>{ROLES[role].label}s open every section</b>, including Admin users and Testing.
+                <span><b>{ROLES[role].label}s open every section</b>, including Admin users and Settings.
                   {role === 'admin' ? ' They can add and change managers and staff, but not other admins.' : ' They can change anyone, including other super admins.'}</span>
               </p>
             ) : (
@@ -362,7 +362,7 @@ const UserModal = ({ user, me, readOnly = false, focus, onClose, onSaved, onDele
             </div>
             {[...GROUPS, 'Admin'].map(g => {
               const items = g === 'Admin'
-                ? (isFullRole(role) ? [{ key: 'users', label: 'Admin users' }, { key: 'settings', label: 'Testing' }] : [])
+                ? (isFullRole(role) ? [{ key: 'users', label: 'Admin users' }, { key: 'settings', label: 'Settings' }] : [])
                 : ACCESS_SECTIONS.filter(s => s.group === g && (isFullRole(role) || access[s.key]));
               if (!items.length) return null;
               return (

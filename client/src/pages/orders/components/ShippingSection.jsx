@@ -323,7 +323,7 @@ const ShippingSection = ({ order, onUpdate, canManage = true }) => {
         <span>{testMode ? 'Test bookings only, nothing is shipped' : 'Bookings are real ZMC shipments'}</span>
       </div>
       <Link to="/settings" className="ship-mode-link" title="Open the ZMC testing page">
-        Testing page <ExternalLink size={11} />
+        Settings page <ExternalLink size={11} />
       </Link>
     </div>
   );

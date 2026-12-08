@@ -11,7 +11,7 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import Dropdown, { MenuItem } from '../../components/ui/Dropdown';
 import SearchClear from '../../components/ui/SearchClear';
 import { useUser } from '../../context/UserContext';
-import { API_ENDPOINTS, getAuthHeaders, getJsonHeaders } from '../../config/api';
+import { API_ENDPOINTS, getAuthHeaders, getJsonHeaders, getImageUrl } from '../../config/api';
 import { ACCESS_SECTIONS, accessLevel, accessSummary } from '../../utils/roles';
 import UserModal from './components/UserModal';
 import PasswordModal from './components/PasswordModal';
@@ -25,7 +25,7 @@ import './Users.css';
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 const Avatar = ({ user }) => (
-  <span className={`cu-avatar us-avatar is-${ROLES[user.role]?.tone || 'grey'}`} aria-hidden="true">{initials(user)}</span>
+  <span className={`cu-avatar us-avatar is-${ROLES[user.role]?.tone || 'grey'}`} aria-hidden="true">{user.profile_url ? <img src={getImageUrl(user.profile_url)} alt="" /> : initials(user)}</span>
 );
 
 const RoleChip = ({ role }) => {
@@ -43,7 +43,7 @@ const AccessCell = ({ user }) => {
   if (isFullRole(user.role)) {
     return (
       <span className="us-access is-full">
-        <span className="us-access-text"><b>Every section</b><small>Including Admin users and Testing</small></span>
+        <span className="us-access-text"><b>Every section</b><small>Including Admin users and Settings</small></span>
       </span>
     );
   }

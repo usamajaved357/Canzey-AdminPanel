@@ -145,7 +145,7 @@ export async function adminSignUp(userData, requester) {
 export async function getAdminByToken(userId) {
   try {
     const [users] = await pool.execute(
-      'SELECT id, first_name, last_name, email, phone_number, role, profile_url, status, permissions FROM admin_users WHERE id = ?',
+      'SELECT id, first_name, last_name, email, phone_number, role, profile_url, status, permissions, last_login, created_at, updated_at FROM admin_users WHERE id = ?',
       [userId]
     );
     if (users.length === 0) return null;
@@ -298,36 +298,56 @@ export async function getCustomerById(customerId) {
 }
 
 /**
- * Update admin info
+ * Signed-in admin updates their own details. Only the fields sent change.
+ * Changing the email (the sign-in name) needs the current password.
  */
-export async function updateAdminInfo(userId, updateData) {
+export async function updateAdminInfo(userId, updateData = {}) {
   try {
-    console.log('📝 [UPDATE ADMIN] Request received');
-    console.log('   👤 User ID:', userId);
-    console.log('   📊 Update data:', updateData);
-    
-    const { first_name, last_name, phone_number, profile_url } = updateData;
-    const connection = await pool.getConnection();
-    
-    console.log('🔄 [UPDATE ADMIN] Executing UPDATE query...');
-    console.log('   Values:', [first_name || null, last_name || null, phone_number || null, profile_url || null, userId]);
-    
-    await connection.execute(
-      'UPDATE admin_users SET first_name = ?, last_name = ?, phone_number = ?, profile_url = ? WHERE id = ?',
-      [first_name || null, last_name || null, phone_number || null, profile_url || null, userId]
-    );
-    
-    console.log('✅ [UPDATE ADMIN] UPDATE query successful');
-    
-    connection.release();
+    const [rows] = await pool.execute('SELECT id, email, password_hash FROM admin_users WHERE id = ?', [userId]);
+    if (rows.length === 0) return { success: false, status: 404, error: 'Admin user not found' };
+    const me = rows[0];
+
+    const sets = [];
+    const values = [];
+    const text = (v) => String(v ?? '').trim();
+
+    for (const key of ['first_name', 'last_name']) {
+      if (updateData[key] === undefined) continue;
+      const v = text(updateData[key]);
+      if (!v) return { success: false, status: 400, error: key === 'first_name' ? 'First name is required' : 'Last name is required' };
+      if (v.length > 100) return { success: false, status: 400, error: 'Names can be at most 100 characters' };
+      sets.push(`${key} = ?`); values.push(v);
+    }
+    if (updateData.phone_number !== undefined) {
+      const v = text(updateData.phone_number);
+      if (v.length > 20) return { success: false, status: 400, error: 'Phone can be at most 20 characters' };
+      sets.push('phone_number = ?'); values.push(v || null);
+    }
+    if (updateData.profile_url !== undefined) {
+      const v = text(updateData.profile_url);
+      sets.push('profile_url = ?'); values.push(v || null);
+    }
+    if (updateData.email !== undefined) {
+      const email = text(updateData.email).toLowerCase();
+      if (email !== String(me.email).toLowerCase()) {
+        if (!EMAIL_RE.test(email)) return { success: false, status: 400, error: 'Enter a valid email address' };
+        const ok = updateData.current_password
+          && await bcrypt.compare(String(updateData.current_password), me.password_hash || '');
+        if (!ok) return { success: false, status: 400, error: 'Enter your current password to change your email' };
+        const [taken] = await pool.execute('SELECT id FROM admin_users WHERE email = ? AND id <> ?', [email, userId]);
+        if (taken.length) return { success: false, status: 409, error: 'Another admin user already uses that email' };
+        sets.push('email = ?'); values.push(email);
+      }
+    }
+
+    if (sets.length) {
+      await pool.execute(`UPDATE admin_users SET ${sets.join(', ')} WHERE id = ?`, [...values, userId]);
+    }
     const user = await getAdminByToken(userId);
-    
-    console.log('✅ [UPDATE ADMIN] Profile updated successfully');
-    return { success: true, message: 'Profile updated successfully', user };
+    return { success: true, message: 'Profile updated', user };
   } catch (error) {
     console.error('❌ [UPDATE ADMIN] Error:', error.message);
-    console.error('   Stack:', error.stack);
-    return { success: false, error: 'Server error during update' };
+    return { success: false, status: 500, error: 'Server error during update' };
   }
 }
 

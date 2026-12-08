@@ -19,6 +19,8 @@ import {
 import { firebaseCustomerSignUp } from '../controllers/firebaseCustomerController.js';
 import { authenticateToken, requireAdmin, requireAdminUser, requireAccess } from '../middleware/auth.js';
 import customerAvatarUpload from '../middleware/customerAvatarUpload.js';
+import adminAvatarUpload, { removeAdminAvatarFile } from '../middleware/adminAvatarUpload.js';
+import pool from '../database/connection.js';
 
 const router = express.Router();
 
@@ -191,16 +193,62 @@ router.post('/customers', authenticateToken, requireAccess('customers'), async (
  * Update admin info
  */
 router.put('/edit', authenticateToken, requireAdminUser, async (req, res) => {
-  const result = await updateAdminInfo(req.user.userId, req.body);
+  const result = await updateAdminInfo(req.user.userId, req.body || {});
 
   if (!result.success) {
-    return res.status(400).json({
+    return res.status(result.status || 400).json({
       success: false,
       message: result.error
     });
   }
 
   res.json(result);
+});
+
+/**
+ * POST /api/admin/avatar   (multipart, field "avatar": JPG/PNG/WebP, max 3 MB)
+ * DELETE /api/admin/avatar
+ * The signed-in admin's own profile photo.
+ */
+const readOwnPhoto = async (userId) => {
+  const [rows] = await pool.execute('SELECT profile_url FROM admin_users WHERE id = ?', [userId]);
+  return rows[0]?.profile_url || null;
+};
+
+router.post('/avatar', authenticateToken, requireAdminUser, (req, res) => {
+  adminAvatarUpload.single('avatar')(req, res, async (err) => {
+    if (err) {
+      const message = err.code === 'LIMIT_FILE_SIZE' ? 'The photo must be 3 MB or smaller' : err.message;
+      return res.status(400).json({ success: false, message });
+    }
+    if (!req.file) return res.status(400).json({ success: false, message: 'Choose a photo to upload' });
+    try {
+      const previous = await readOwnPhoto(req.user.userId);
+      const result = await updateAdminInfo(req.user.userId, { profile_url: `/uploads/admins/${req.file.filename}` });
+      if (!result.success) {
+        removeAdminAvatarFile(`/uploads/admins/${req.file.filename}`);
+        return res.status(result.status || 400).json({ success: false, message: result.error });
+      }
+      removeAdminAvatarFile(previous);
+      res.json({ success: true, message: 'Photo updated', user: result.user });
+    } catch (error) {
+      console.error('❌ [ADMIN AVATAR] upload:', error.message);
+      res.status(500).json({ success: false, message: 'Server error while saving the photo' });
+    }
+  });
+});
+
+router.delete('/avatar', authenticateToken, requireAdminUser, async (req, res) => {
+  try {
+    const previous = await readOwnPhoto(req.user.userId);
+    const result = await updateAdminInfo(req.user.userId, { profile_url: '' });
+    if (!result.success) return res.status(result.status || 400).json({ success: false, message: result.error });
+    removeAdminAvatarFile(previous);
+    res.json({ success: true, message: 'Photo removed', user: result.user });
+  } catch (error) {
+    console.error('❌ [ADMIN AVATAR] remove:', error.message);
+    res.status(500).json({ success: false, message: 'Server error while removing the photo' });
+  }
 });
 
 /**

@@ -9,7 +9,7 @@ const PAGE_NAMES = {
   home: 'Overview', dashboard: 'Overview', orders: 'Orders', customers: 'Customers',
   campaigns: 'Prizes', products: 'Products', draws: 'Draws', tickets: 'Tickets',
   notifications: 'Notifications', banners: 'Banners', promos: 'Promos',
-  users: 'Admin users', profile: 'My profile', settings: 'Testing',
+  users: 'Admin users', profile: 'My profile', settings: 'Settings',
 };
 
 /** Breadcrumb bar at the top of the page sheet. */

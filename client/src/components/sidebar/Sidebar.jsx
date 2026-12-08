@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard, ShoppingBag, Users, Trophy, Shirt, Dices, Ticket, Bell, Image, Tag,
-  ShieldCheck, FlaskConical, X, Search, LogOut,
+  ShieldCheck, SlidersHorizontal, X, Search, LogOut,
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { canOpenPath, homePathFor } from '../../utils/roles';
@@ -39,7 +39,7 @@ const SECTIONS = [
     title: 'Admin',
     items: [
       { icon: ShieldCheck, label: 'Admin users', path: '/users' },
-      { icon: FlaskConical, label: 'Testing', path: '/settings' },
+      { icon: SlidersHorizontal, label: 'Settings', path: '/settings' },
     ],
   },
 ];

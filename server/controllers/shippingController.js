@@ -1,4 +1,5 @@
 import { zmcCargoService, resolveZmcEnvironment } from '../services/zmcCargoService.js';
+import { getZmcMode } from './settingsController.js';
 import db from '../database/connection.js';
 import { notifyCustomer } from '../services/notificationService.js';
 
@@ -62,7 +63,17 @@ export const createShipment = async (req, res) => {
     );
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
 
-    const testMode = Boolean(isTest || shippingData?.isTest);
+    // The Settings page decides sandbox vs live for every new booking. A page
+    // opened before the switch still says the old mode: refuse instead of guessing.
+    const testMode = (await getZmcMode()) !== 'prod';
+    const clientIsTest = isTest ?? shippingData?.isTest;
+    if (clientIsTest !== undefined && Boolean(clientIsTest) !== testMode) {
+      return res.status(409).json({
+        success: false,
+        code: 'zmc_mode_changed',
+        message: `ZMC shipping is now in ${testMode ? 'sandbox' : 'LIVE'} mode. Reload the order and book again.`,
+      });
+    }
 
     // One live shipment per order. A sandbox (test) booking can be replaced.
     if (order.shipping_track_id && !isTestCompany(order.shipping_company)) {
@@ -113,7 +124,7 @@ export const createShipment = async (req, res) => {
     shippingData.price = orderTotal;
     shippingData.cod_amount = codAmount;
 
-    shippingData.env = resolveZmcEnvironment(testMode ? 'sandbox' : shippingData?.env);
+    shippingData.env = testMode ? 'sandbox' : 'prod';
     shippingData.referenceNo = testMode
       ? `TEST-ORDER-${orderId}-${Date.now()}`
       : orderId.toString();
@@ -357,6 +368,16 @@ export const downloadLabel = async (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename=ZMC-Label-${trackId}.pdf`);
     res.setHeader('X-Label-Version', String(result.version));
     return res.send(result.pdfBuffer);
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** GET /api/admin/shipping/mode: the ZMC mode new bookings use (set on Settings). */
+export const getShippingMode = async (_req, res) => {
+  try {
+    const mode = await getZmcMode();
+    res.json({ success: true, mode });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
