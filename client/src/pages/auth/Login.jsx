@@ -6,6 +6,7 @@ import { API_ENDPOINTS } from '../../config/api';
 import { offerToSaveLogin, getSavedLogin } from '../../utils/savedLogin';
 import ConfettiCanvas from './ConfettiCanvas';
 import './Auth.css';
+import { homePathFor } from '../../utils/roles';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -14,11 +15,14 @@ const Login = () => {
     email: '',
     password: ''
   });
-  // Shown when the session guard sent the admin back here (expired login).
+  // Shown when the session guard sent the admin back here.
+  const sessionReason = new URLSearchParams(window.location.search).get('session');
   const [error, setError] = useState(
-    new URLSearchParams(window.location.search).get('session') === 'expired'
-      ? 'Your session has ended. Please sign in again.'
-      : ''
+    sessionReason === 'inactive'
+      ? 'Your admin account was switched off or removed. Ask an admin for access.'
+      : sessionReason === 'expired'
+        ? 'Your session has ended. Please sign in again.'
+        : ''
   );
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -42,7 +46,7 @@ const Login = () => {
 
   // Arriving here because the session ended: drop the stale login.
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('session') === 'expired') {
+    if (['expired', 'inactive'].includes(new URLSearchParams(window.location.search).get('session'))) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
     }
@@ -85,8 +89,8 @@ const Login = () => {
       const fullName = [data.user?.first_name, data.user?.last_name].filter(Boolean).join(' ');
       await offerToSaveLogin({ email: formData.email, password: formData.password, name: fullName });
       
-      // Redirect to dashboard
-      navigate('/dashboard');
+      // First page this account may open (Overview for admins).
+      navigate(homePathFor(data.user));
     } catch (err) {
       setError('Connection error. Please check if server is running.');
       setLoading(false);

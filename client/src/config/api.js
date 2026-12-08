@@ -23,6 +23,7 @@ export const API_ENDPOINTS = {
   ADMIN: {
     EDIT: `${API_BASE_URL}/api/admin/edit`,
     CHANGE_PASSWORD: `${API_BASE_URL}/api/admin/password`,
+    AVATAR: `${API_BASE_URL}/api/admin/avatar`,
     CUSTOMERS: `${API_BASE_URL}/api/admin/customers`,
     ADD_CUSTOMER: `${API_BASE_URL}/api/admin/customers`,
     UPDATE_CUSTOMER: (id) => `${API_BASE_URL}/api/admin/customers/${id}`,
@@ -49,6 +50,7 @@ export const API_ENDPOINTS = {
   USERS: {
     LIST: `${API_BASE_URL}/api/admin/users`,
     UPDATE: (id) => `${API_BASE_URL}/api/admin/users/${id}`,
+    DELETE: (id) => `${API_BASE_URL}/api/admin/users/${id}`,
   },
   
   

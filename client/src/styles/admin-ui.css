@@ -134,13 +134,14 @@
 .cz-toolbar-label .cz-input { width: auto; }
 
 /* ---------- tabs ---------- */
-.cz-tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--cz-surface); border-radius: 999px; box-shadow: 0 0 0 1px var(--cz-line), 0 4px 12px rgba(25, 25, 25, 0.05); }
-.cz-tab { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px; border: 0; border-radius: 999px; background: transparent; color: var(--cz-muted); font: 500 13px var(--cz-font); cursor: pointer; white-space: nowrap; transition: color .15s ease; }
-.cz-tab svg { width: 14px; height: 14px; }
-.cz-tab:hover { color: var(--cz-ink); }
-.cz-tab.is-active { background: linear-gradient(180deg, #ea948a, #d97a70); color: #fff; font-weight: 600; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 6px rgba(217, 122, 112, 0.4); }
-.cz-tab .cz-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: transparent; color: var(--cz-faint); font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
-.cz-tab.is-active .cz-count { background: rgba(255, 255, 255, 0.22); color: #fff; }
+.cz-tabs { display: inline-flex; flex-wrap: wrap; gap: 1px; padding: 2px; background: rgba(255, 255, 255, 0.9); border-radius: 999px; box-shadow: 0 0 0 1px var(--cz-line), 0 8px 20px -10px rgba(25, 25, 25, 0.18); }
+.cz-tab { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px; border: 0; border-radius: 999px; background: transparent; color: var(--cz-ink-2); font: 500 12px var(--cz-font); cursor: pointer; white-space: nowrap; transition: color .15s ease, background .15s ease; }
+.cz-tab svg { width: 12px; height: 12px; }
+.cz-tab:hover:not(.is-active) { color: var(--cz-ink); background: var(--cz-surface-2); }
+.cz-tab:focus-visible { outline: none; box-shadow: var(--cz-focus); }
+.cz-tab.is-active { background: linear-gradient(180deg, #ee9f95, #d97a70); color: #fff; font-weight: 600; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 2px 6px -2px rgba(217, 122, 112, 0.5); }
+.cz-tab .cz-count { color: var(--cz-faint); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.cz-tab.is-active .cz-count { color: rgba(255, 255, 255, 0.82); }
 
 /* ---------- tables ---------- */
 .cz-table-wrap { width: 100%; overflow-x: auto; }
@@ -223,3 +224,15 @@
 .cz-media-tile { position: relative; aspect-ratio: 1 / 1; border-radius: var(--cz-radius); overflow: hidden; background: var(--cz-sunken); border: 1px solid var(--cz-line); }
 .cz-media-tile img { width: 100%; height: 100%; object-fit: cover; }
 .cz-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+
+/* ✕ that clears a search field (components/ui/SearchClear.jsx) */
+.cz-search-clear { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); z-index: 1; width: 18px; height: 18px; flex: none; padding: 0; border: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--cz-sunken); color: var(--cz-muted); cursor: pointer; transition: background .12s ease, color .12s ease; }
+button.cz-search-clear svg { position: static; left: auto; top: auto; transform: none; width: 12px; height: 12px; color: inherit; pointer-events: none; }
+.cz-search-clear:hover { background: var(--cz-line); color: var(--cz-ink); }
+.cz-search-clear:focus-visible { outline: none; box-shadow: var(--cz-focus); }
+.cz-search-clear.is-inline { position: static; transform: none; }
+/* room for the ✕ inside the fields that have one */
+:is(.or-search, .cz-input-icon, .nt-find, .lp-menu-search):has(.cz-search-clear) input { padding-right: 30px; }
+.cz-input-icon .cz-search-clear { right: 9px; width: 20px; height: 20px; }
+.nt-find > .cz-search-clear { right: 10px; width: 20px; height: 20px; }
+.lp-menu-search > .cz-search-clear { right: 15px; }

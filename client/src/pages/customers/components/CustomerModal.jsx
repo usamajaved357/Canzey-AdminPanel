@@ -1,404 +1,395 @@
-import React, { useState, useEffect } from 'react';
-import { Save, User, Upload } from 'lucide-react';
-import { API_ENDPOINTS, getJsonHeaders } from '../../../config/api';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Save, Camera, ShoppingBag, Wallet, Ticket, Clock, Send, MessageCircle, Copy, Check, ChevronRight,
+  Bell, BellOff, Trash2, Package, Trophy, Mail, Heart, Shirt,
+} from 'lucide-react';
+import { API_ENDPOINTS, getJsonHeaders, getAuthHeaders, getImageUrl } from '../../../config/api';
 import Modal from '../../../components/ui/Modal';
-import StatusBadge from '../../../components/ui/StatusBadge';
+import { formatIQD } from '../../../utils/money';
+import { ORDER_STATES, PAY_STATES, PAY_METHODS, STEP_OF } from '../../orders/orderStates';
+import CustomerAvatar from './CustomerAvatar';
+import { CUSTOMER_STATES, SIGN_IN, fullName, waLink, agoLabel, datePart } from '../customerUtils';
 
-const CustomerModal = ({ customer, onClose, onUpdate, onCreate }) => {
-  const [loading, setLoading] = useState(false);
-  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+const GENDERS = [
+  { value: '', label: 'Not set' },
+  { value: 'male', label: 'Male' },
+  { value: 'female', label: 'Female' },
+  { value: 'other', label: 'Other' },
+  { value: 'prefer_not_to_say', label: 'Prefer not to say' },
+];
+
+// Product photo with a shirt icon when there is none (or it fails to load).
+const OrderThumb = ({ src }) => {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return <span className="cm-order-img is-empty"><Shirt size={16} /></span>;
+  return <img className="cm-order-img" src={getImageUrl(src)} alt="" loading="lazy" onError={() => setFailed(true)} />;
+};
+
+const EMPTY = { first_name: '', last_name: '', email: '', phone_number: '', password: '', date_of_birth: '', gender: '', profile_url: '' };
+
+const fromCustomer = (c) => ({
+  first_name: c.first_name || '',
+  last_name: c.last_name || '',
+  email: c.email || '',
+  phone_number: c.phone_number || '',
+  password: '',
+  date_of_birth: c.date_of_birth ? String(c.date_of_birth).slice(0, 10) : '',
+  gender: c.gender || '',
+  profile_url: c.profile_url || '',
+});
+
+/**
+ * Customer details (edit) or Add customer (create).
+ * Edit mode loads the customer's totals and latest orders from GET /api/admin/customers/:id.
+ */
+const CustomerModal = ({ customer, onClose, onUpdate, onCreate, onSaved, onStatus, onCopy, copied, readOnly = false, canNotify = true }) => {
+  const navigate = useNavigate();
+  const isCreate = !customer;
+  const [form, setForm] = useState(customer ? fromCustomer(customer) : EMPTY);
+  const [saved, setSaved] = useState(customer ? fromCustomer(customer) : EMPTY);
+  const [detail, setDetail] = useState(null);
+  const [status, setStatus] = useState(customer?.status || 'active');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [uploading, setUploading] = useState(false);
   const [avatarFile, setAvatarFile] = useState(null);
-  const [avatarPreview, setAvatarPreview] = useState(null);
-  const [formData, setFormData] = useState({
-    first_name: '',
-    last_name: '',
-    email: '',
-    phone_number: '',
-    password: '', // Only for create
-    profile_url: '',
-    status: 'active'
-  });
-
-  const isCreateMode = !customer;
+  const [preview, setPreview] = useState(null);
+  const fileRef = useRef(null);
 
   useEffect(() => {
-    if (customer) {
-      setFormData({
-        first_name: customer.first_name || '',
-        last_name: customer.last_name || '',
-        email: customer.email || '',
-        phone_number: customer.phone_number || '',
-        password: '', 
-        profile_url: customer.profile_url || '',
-        status: customer.status || 'active'
-      });
-    } else {
-      // Reset for create mode
-      setFormData({
-        first_name: '',
-        last_name: '',
-        email: '',
-        phone_number: '',
-        password: '',
-        profile_url: '',
-        status: 'active'
-      });
-    }
-  }, [customer]);
+    if (isCreate) return undefined;
+    let alive = true;
+    fetch(API_ENDPOINTS.ADMIN.UPDATE_CUSTOMER(customer.id), { headers: getAuthHeaders() })
+      .then(r => r.json())
+      .then((data) => {
+        if (!alive || !data.success) return;
+        setDetail(data);
+        const f = fromCustomer(data.customer);
+        setForm(f);
+        setSaved(f);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [isCreate, customer?.id]);
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  const set = (e) => setForm(prev => ({ ...prev, [e.target.name]: e.target.value }));
+  const dirty = !isCreate && ['first_name', 'last_name', 'phone_number', 'date_of_birth', 'gender', 'profile_url'].some(k => form[k] !== saved[k]);
+
+  const uploadAvatar = async (id, file) => {
+    const body = new FormData();
+    body.append('avatar', file);
+    const res = await fetch(API_ENDPOINTS.ADMIN.CUSTOMER_AVATAR(id), {
+      method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }, body,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) throw new Error(data.message || 'Could not upload the photo');
+    return data.customer;
   };
 
-  const handleAvatarFileChange = async (e) => {
+  const pickFile = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-
-    // Create preview for both modes
-    const previewUrl = URL.createObjectURL(file);
-    setAvatarPreview(previewUrl);
-
-    if (isCreateMode) {
-      // Store file for upload after customer creation
-      setAvatarFile(file);
-      return;
-    }
-
-    // Edit mode: upload immediately
-    if (!customer) return;
-
+    setPreview(URL.createObjectURL(file));
+    if (isCreate) { setAvatarFile(file); return; }
+    setUploading(true);
+    setError('');
     try {
-      setUploadingAvatar(true);
-      const formDataUpload = new FormData();
-      formDataUpload.append('avatar', file);
-
-      const response = await fetch(API_ENDPOINTS.ADMIN.CUSTOMER_AVATAR(customer.id), {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-        },
-        body: formDataUpload,
-      });
-
-      const data = await response.json();
-      if (data.success && data.customer) {
-        setFormData(prev => ({ ...prev, profile_url: data.customer.profile_url || '' }));
-        onUpdate && onUpdate(data.customer);
-      } else {
-        alert(data.message || 'Failed to upload avatar');
-      }
+      const updated = await uploadAvatar(customer.id, file);
+      setForm(prev => ({ ...prev, profile_url: updated.profile_url || '' }));
+      setSaved(prev => ({ ...prev, profile_url: updated.profile_url || '' }));
+      onUpdate?.({ id: customer.id, profile_url: updated.profile_url });
     } catch (err) {
-      console.error('Error uploading avatar:', err);
-      alert('Error uploading avatar');
+      setPreview(null);
+      setError(err.message);
     } finally {
-      setUploadingAvatar(false);
-      e.target.value = '';
+      setUploading(false);
     }
   };
 
-  // Upload avatar for newly created customer
-  const uploadAvatarForCustomer = async (customerId) => {
-    if (!avatarFile) return;
-
-    try {
-      const formDataUpload = new FormData();
-      formDataUpload.append('avatar', avatarFile);
-
-      const response = await fetch(API_ENDPOINTS.ADMIN.CUSTOMER_AVATAR(customerId), {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-        },
-        body: formDataUpload,
-      });
-
-      const data = await response.json();
-      return data.success ? data.customer : null;
-    } catch (err) {
-      console.error('Error uploading avatar for new customer:', err);
-      return null;
-    }
+  const removePhoto = () => {
+    setPreview(null);
+    setAvatarFile(null);
+    setForm(prev => ({ ...prev, profile_url: '' }));
   };
 
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    setLoading(true);
-
+    setSaving(true);
+    setError('');
     try {
-      let url, method, body;
-
-      if (isCreateMode) {
-        url = API_ENDPOINTS.ADMIN.ADD_CUSTOMER;
-        method = 'POST';
-        body = JSON.stringify(formData);
-      } else {
-        url = API_ENDPOINTS.ADMIN.UPDATE_CUSTOMER(customer.id);
-        method = 'PUT';
-        // Don't send password on update for now
-        const { password, ...updateData } = formData;
-        body = JSON.stringify(updateData);
-      }
-
-      const response = await fetch(url, {
-        method,
+      const { password, email, ...edit } = form;
+      const res = await fetch(isCreate ? API_ENDPOINTS.ADMIN.ADD_CUSTOMER : API_ENDPOINTS.ADMIN.UPDATE_CUSTOMER(customer.id), {
+        method: isCreate ? 'POST' : 'PUT',
         headers: getJsonHeaders(),
-        body
+        body: JSON.stringify(isCreate ? form : edit),
       });
-
-      const data = await response.json();
-
-      if (data.success) {
-        let finalCustomer = data.customer;
-        
-        if (isCreateMode && avatarFile) {
-          // Upload avatar for newly created customer
-          const updatedCustomer = await uploadAvatarForCustomer(data.customer.id);
-          if (updatedCustomer) {
-            finalCustomer = updatedCustomer;
-          }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || 'Could not save the customer');
+      let result = data.customer;
+      if (isCreate) {
+        if (avatarFile) {
+          try { result = await uploadAvatar(result.id, avatarFile); } catch { /* the customer exists; the photo can be added later */ }
         }
-        
-        if (isCreateMode) {
-          onCreate(finalCustomer);
-        } else {
-          onUpdate(finalCustomer);
-        }
-        onClose();
+        onCreate?.(result);
       } else {
-        alert(data.message || 'Failed to save customer');
+        onUpdate?.(result);
+        onSaved?.(result);
       }
-    } catch (error) {
-      console.error('Error saving customer:', error);
-      alert('Error saving customer');
+      onClose();
+    } catch (err) {
+      setError(err.message);
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
-  const toggleStatus = async () => {
-    if (isCreateMode) {
-        setFormData(prev => ({ ...prev, status: prev.status === 'active' ? 'inactive' : 'active' }));
-        return;
-    }
-
-    const newStatus = formData.status === 'active' ? 'inactive' : 'active';
-    // Optimistic update
-    setFormData(prev => ({ ...prev, status: newStatus }));
-
-    try {
-      const response = await fetch(API_ENDPOINTS.ADMIN.UPDATE_CUSTOMER_STATUS(customer.id), {
-        method: 'PATCH',
-        headers: getJsonHeaders(),
-        body: JSON.stringify({ status: newStatus })
-      });
-
-      const data = await response.json();
-      if (!data.success) {
-        // Revert on failure
-        setFormData(prev => ({ ...prev, status: formData.status }));
-        alert(data.message || 'Failed to update status');
-      } else {
-        // Notify parent of update
-        onUpdate({ ...customer, ...formData, status: newStatus });
-      }
-    } catch (error) {
-      console.error('Error updating status:', error);
-      setFormData(prev => ({ ...prev, status: formData.status }));
-      alert('Error updating status');
-    }
+  const pickStatus = async (to) => {
+    if (to === status) return;
+    if (await onStatus(customer, to)) setStatus(to);
   };
 
-  // Render logic changes for create mode
-  // if (!customer && !isCreateMode) return null; // handled by parent
+  const c = detail?.customer ? { ...customer, ...detail.customer } : customer;
+  const stats = detail?.stats || (customer && {
+    orders_count: customer.orders_count, open_orders: customer.open_orders, paid_total: customer.paid_total,
+    last_order_at: customer.last_order_at, tickets_count: customer.tickets_count, wins_count: customer.wins_count,
+  });
+  const recent = detail?.recent_orders;
+  const wa = c && waLink(form.phone_number || c.phone_number);
+  const photo = preview || null;
+  const hasPhoto = Boolean(preview || form.profile_url);
+  const deleted = Boolean(c?.deleted_at);
 
-  const statusControl = (
-    <div className="cm-status">
-      <StatusBadge status={formData.status} />
-      <button
-        type="button"
-        className="cz-btn cz-btn-secondary cz-btn-sm"
-        onClick={toggleStatus}
-      >
-        {formData.status === 'active' ? 'Deactivate' : 'Activate'}
-      </button>
-    </div>
+  const photoInput = (
+    <input ref={fileRef} type="file" accept="image/*" className="cm-file" onChange={pickFile} disabled={uploading} />
+  );
+
+  const fields = (
+    <form id="customer-form" onSubmit={submit} className="cz-form-grid cm-form">
+      <div className="cz-field">
+        <label className="cz-label" htmlFor="cm-first-name">First name</label>
+        <input id="cm-first-name" className="cz-input" name="first_name" value={form.first_name} onChange={set} required />
+      </div>
+      <div className="cz-field">
+        <label className="cz-label" htmlFor="cm-last-name">Last name</label>
+        <input id="cm-last-name" className="cz-input" name="last_name" value={form.last_name} onChange={set} required />
+      </div>
+      <div className="cz-field">
+        <label className="cz-label" htmlFor="cm-email">Email</label>
+        <input id="cm-email" className="cz-input" type="email" name="email" value={form.email} onChange={set} disabled={!isCreate} required />
+        {!isCreate && <span className="cz-hint">It's their sign-in, so it can't be changed here.</span>}
+      </div>
+      <div className="cz-field">
+        <label className="cz-label" htmlFor="cm-phone">Phone</label>
+        <input id="cm-phone" className="cz-input" type="tel" name="phone_number" value={form.phone_number} onChange={set} placeholder="07xx xxx xxxx" />
+      </div>
+      {isCreate && (
+        <div className="cz-field span-2">
+          <label className="cz-label" htmlFor="cm-password">Password</label>
+          <input id="cm-password" className="cz-input" type="password" name="password" value={form.password} onChange={set} required minLength={6} placeholder="At least 6 characters" autoComplete="new-password" />
+          <span className="cz-hint">They sign in to the app with this email and password.</span>
+        </div>
+      )}
+      <div className="cz-field">
+        <label className="cz-label" htmlFor="cm-dob">Date of birth</label>
+        <input id="cm-dob" className="cz-input" type="date" name="date_of_birth" value={form.date_of_birth} onChange={set} max={new Date().toISOString().slice(0, 10)} />
+      </div>
+      <div className="cz-field">
+        <label className="cz-label" htmlFor="cm-gender">Gender</label>
+        <select id="cm-gender" className="cz-select" name="gender" value={form.gender} onChange={set}>
+          {GENDERS.map(g => <option key={g.value} value={g.value}>{g.label}</option>)}
+        </select>
+      </div>
+      {isCreate && (
+        <div className="cz-field span-2">
+          <span className="cz-label">Profile photo</span>
+          <div className="cm-upload">
+            <CustomerAvatar customer={{ first_name: form.first_name, last_name: form.last_name }} src={photo || undefined} size="lg" />
+            <button type="button" className="cm-chip-btn" onClick={() => fileRef.current?.click()}><Camera size={13} />{hasPhoto ? 'Change photo' : 'Choose photo'}</button>
+            {hasPhoto && <button type="button" className="cm-chip-btn is-quiet" onClick={removePhoto}><Trash2 size={13} />Remove</button>}
+            {photoInput}
+          </div>
+        </div>
+      )}
+    </form>
   );
 
   return (
     <Modal
-      title={isCreateMode ? 'Add customer' : 'Customer details'}
+      title={isCreate ? 'Add customer' : 'Customer'}
       onClose={onClose}
       closeOnBackdrop={false}
+      size={isCreate ? undefined : 'wide'}
       footer={
         <>
-          <button type="button" className="cz-btn cz-btn-secondary" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" form="customer-form" className="cz-btn cz-btn-primary" disabled={loading}>
-            <Save />
-            {loading ? 'Saving...' : (isCreateMode ? 'Create customer' : 'Save changes')}
-          </button>
+          {error && <span className="cm-error" role="alert">{error}</span>}
+          <button type="button" className="cz-btn cz-btn-secondary" onClick={onClose}>{dirty ? 'Discard' : isCreate ? 'Cancel' : 'Close'}</button>
+          {(isCreate || dirty) && !readOnly && (
+            <button type="submit" form="customer-form" className="cz-btn cz-btn-primary" disabled={saving}>
+              <Save />{saving ? 'Saving…' : isCreate ? 'Create customer' : 'Save changes'}
+            </button>
+          )}
         </>
       }
     >
-      {!isCreateMode && (
-        <div className="cm-head">
-          <span className="cz-avatar">
-            {customer.profile_url ? (
-              <img src={customer.profile_url} alt={customer.first_name} />
-            ) : (
-              <>{customer.first_name?.[0]}{customer.last_name?.[0]}</>
-            )}
-          </span>
-          <div className="cm-head-main">
-            <div className="cz-cell-main">{customer.first_name} {customer.last_name}</div>
-            <div className="cz-cell-sub">{customer.email}</div>
+      {isCreate ? fields : (
+        <div className="cm">
+          {/* profile */}
+          <div className="cm-profile">
+            <div className="cm-photo">
+              <CustomerAvatar customer={{ ...c, profile_url: form.profile_url }} src={photo || undefined} size="xl" />
+              {!deleted && !readOnly && (
+                <button type="button" className="cm-photo-btn" onClick={() => fileRef.current?.click()} disabled={uploading} aria-label="Change profile photo" title="Change profile photo">
+                  {uploading ? <span className="cz-spinner" /> : <Camera size={13} />}
+                </button>
+              )}
+              {photoInput}
+            </div>
+            <div className="cm-id">
+              <h3>{fullName(c)} <span className="cu-id">#{c.id}</span></h3>
+              <span className="cm-email">
+                {c.email || 'No email'}
+                {c.email && (
+                  <button type="button" className="cm-copy" onClick={() => onCopy(c.email, 'email')} aria-label="Copy email">
+                    {copied === 'email' ? <Check size={12} /> : <Copy size={12} />}
+                  </button>
+                )}
+              </span>
+              <span className="cm-meta">
+                <span>Joined {datePart(c.created_at, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                <span><Mail size={12} />{SIGN_IN[c.auth_method] || 'Email'} sign-in</span>
+                <span className={c.has_push ? 'is-on' : ''}>{c.has_push ? <Bell size={12} /> : <BellOff size={12} />}{c.has_push ? 'Push on' : 'Push off'}</span>
+              </span>
+              {hasPhoto && !deleted && !readOnly && <button type="button" className="cm-link" onClick={removePhoto}>Remove photo</button>}
+            </div>
           </div>
-          {statusControl}
+
+          {/* status */}
+          {deleted ? (
+            <div className="cm-deleted">This customer deleted their account on {datePart(c.deleted_at, { day: 'numeric', month: 'short', year: 'numeric' })}. Their orders and tickets are kept.</div>
+          ) : readOnly ? (
+            <div className="cm-status-row">
+              <span className={`cu-status is-${CUSTOMER_STATES[status]?.tone || 'grey'}`}><i />{CUSTOMER_STATES[status]?.label || status}</span>
+              <span className="cm-status-note">{CUSTOMER_STATES[status]?.sub}</span>
+            </div>
+          ) : (
+            <div className="cm-status-row">
+              <div className="cm-seg" role="radiogroup" aria-label="Account status">
+                {Object.entries(CUSTOMER_STATES).map(([value, s]) => {
+                  const Icon = s.icon;
+                  return (
+                    <button key={value} type="button" role="radio" aria-checked={status === value} className={`cm-seg-btn is-${s.tone}${status === value ? ' is-on' : ''}`} onClick={() => pickStatus(value)}>
+                      <Icon size={13} />{s.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="cm-status-note">{CUSTOMER_STATES[status]?.sub}</span>
+            </div>
+          )}
+
+          {/* totals */}
+          <div className="cm-stats">
+            <div className="cm-stat is-blue">
+              <span className="cm-stat-ico"><ShoppingBag size={15} /></span>
+              <span><b>{stats?.orders_count ?? '—'}</b><small>{stats?.open_orders ? `Orders · ${stats.open_orders} open` : 'Orders'}</small></span>
+            </div>
+            <div className="cm-stat is-green">
+              <span className="cm-stat-ico"><Wallet size={15} /></span>
+              <span><b>{formatIQD(stats?.paid_total || 0)}</b><small>Paid</small></span>
+            </div>
+            <div className="cm-stat is-gold">
+              <span className="cm-stat-ico">{stats?.wins_count ? <Trophy size={15} /> : <Ticket size={15} />}</span>
+              <span><b>{stats?.tickets_count ?? '—'}</b><small>{stats?.wins_count ? `Tickets · ${stats.wins_count} won` : 'Tickets'}</small></span>
+            </div>
+            <div className="cm-stat is-amber">
+              <span className="cm-stat-ico"><Clock size={15} /></span>
+              <span><b>{stats?.last_order_at ? agoLabel(stats.last_order_at) : 'Never'}</b><small>Last order</small></span>
+            </div>
+          </div>
+
+          {/* quick actions */}
+          <div className="cm-actions">
+            <button type="button" className="cm-chip-btn" onClick={() => navigate(`/orders?search=${encodeURIComponent(c.email || fullName(c))}`)}><ShoppingBag size={13} />All orders</button>
+            {!deleted && canNotify && <button type="button" className="cm-chip-btn" onClick={() => navigate(`/notifications?customer=${c.id}`)}><Send size={13} />Send notification</button>}
+            {wa && <a className="cm-chip-btn is-wa" href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={13} />WhatsApp</a>}
+          </div>
+
+          {/* details */}
+          <section className="cm-section">
+            <h4>Details</h4>
+            <fieldset className="cm-fieldset" disabled={readOnly}>{fields}</fieldset>
+          </section>
+
+          {/* latest orders */}
+          <section className="cm-section">
+            <div className="cm-section-head">
+              <h4>Latest orders</h4>
+              {stats?.orders_count > 5 && (
+                <button type="button" className="cm-link-btn" onClick={() => navigate(`/orders?search=${encodeURIComponent(c.email || fullName(c))}`)}>
+                  See all {stats.orders_count} <ChevronRight size={13} />
+                </button>
+              )}
+            </div>
+            {!recent ? (
+              <div className="cm-muted"><span className="cz-spinner" /> Loading</div>
+            ) : recent.length === 0 ? (
+              <div className="cm-muted"><Package size={14} /> No orders yet.</div>
+            ) : (
+              <ul className="cm-orders">
+                {recent.map((o) => {
+                  const allDonated = o.total_units > 0 && o.donated_items >= o.total_units && o.order_status !== 'cancelled';
+                  const s = allDonated
+                    ? { label: 'Donated', tone: 'rose', icon: Heart }
+                    : (ORDER_STATES[o.order_status] || { label: o.order_status, tone: 'grey', icon: Clock });
+                  const p = PAY_STATES[o.payment_status] || { label: o.payment_status || 'Unpaid', tone: 'grey', icon: Wallet };
+                  const SIcon = s.icon;
+                  const PIcon = p.icon;
+                  const step = allDonated ? 0 : (STEP_OF[o.order_status] || 0);
+                  return (
+                    <li key={o.id}>
+                      <button type="button" className="cm-order" onClick={() => navigate(`/orders/${o.id}`)}>
+                        <span className="cm-order-photo">
+                          <OrderThumb src={o.first_image} />
+                          {o.items_count > 1 && <span className="cm-order-more">+{o.items_count - 1}</span>}
+                        </span>
+                        <span className="cm-order-main">
+                          <b>{o.first_item || 'Order'}{o.items_count > 1 && <em> +{o.items_count - 1} more</em>}</b>
+                          <span className="cm-order-num">{o.order_number || `#${o.id}`}</span>
+                          <span className="cm-order-facts">
+                            <span><Shirt size={12} />{o.total_units} shirt{o.total_units === 1 ? '' : 's'}</span>
+                            {o.donated_items > 0 && !allDonated && <span className="is-rose"><Heart size={12} />{o.donated_items} donated</span>}
+                          </span>
+                        </span>
+                        <span className={`cm-order-state is-${s.tone}`}>
+                          <span className="cm-order-st"><SIcon size={12} />{s.label}</span>
+                          {step > 0 && (
+                            <span className="cm-order-track" aria-hidden="true">
+                              {[1, 2, 3, 4].map(n => <i key={n} className={n <= step ? 'is-on' : ''} />)}
+                            </span>
+                          )}
+                        </span>
+                        <span className={`cm-order-pay is-${p.tone}`}>
+                          <PIcon size={12} />{p.label}
+                          <small>{PAY_METHODS[o.payment_method] || ''}</small>
+                        </span>
+                        <span className="cm-order-money">
+                          <b>{formatIQD(o.total_amount).replace('IQD ', '')}<small>IQD</small></b>
+                          <span>{agoLabel(o.created_at)}</span>
+                        </span>
+                        <ChevronRight size={15} className="cm-order-go" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
         </div>
       )}
-
-      <form id="customer-form" onSubmit={handleSubmit} className="cz-form-grid">
-        <div className="cz-field">
-          <label className="cz-label" htmlFor="cm-first-name">First name</label>
-          <input
-            id="cm-first-name"
-            className="cz-input"
-            type="text"
-            name="first_name"
-            value={formData.first_name}
-            onChange={handleChange}
-            required
-          />
-        </div>
-        <div className="cz-field">
-          <label className="cz-label" htmlFor="cm-last-name">Last name</label>
-          <input
-            id="cm-last-name"
-            className="cz-input"
-            type="text"
-            name="last_name"
-            value={formData.last_name}
-            onChange={handleChange}
-            required
-          />
-        </div>
-
-        <div className="cz-field">
-          <label className="cz-label" htmlFor="cm-email">Email</label>
-          <input
-            id="cm-email"
-            className="cz-input"
-            type="email"
-            name="email"
-            value={formData.email}
-            onChange={handleChange}
-            disabled={!isCreateMode}
-            required
-          />
-          {!isCreateMode && <span className="cz-hint">Email cannot be changed.</span>}
-        </div>
-
-        <div className="cz-field">
-          <label className="cz-label" htmlFor="cm-phone">Phone</label>
-          <input
-            id="cm-phone"
-            className="cz-input"
-            type="tel"
-            name="phone_number"
-            value={formData.phone_number}
-            onChange={handleChange}
-            placeholder={isCreateMode ? "+1234567890" : "Not provided"}
-          />
-        </div>
-
-        {isCreateMode && (
-          <div className="cz-field">
-            <label className="cz-label" htmlFor="cm-password">Password</label>
-            <input
-              id="cm-password"
-              className="cz-input"
-              type="password"
-              name="password"
-              value={formData.password}
-              onChange={handleChange}
-              required
-              placeholder="Min. 6 characters"
-              minLength={6}
-            />
-            <span className="cz-hint">Required for Firebase login.</span>
-          </div>
-        )}
-
-        {isCreateMode && (
-          <div className="cz-field">
-            <span className="cz-label">Status</span>
-            {statusControl}
-          </div>
-        )}
-
-        {!isCreateMode && (
-          <div className="cz-field span-2">
-            <label className="cz-label" htmlFor="cm-fcm">FCM token</label>
-            <input
-              id="cm-fcm"
-              className="cz-input cz-mono"
-              type="text"
-              value={customer?.fcm_token || ''}
-              disabled
-              placeholder="No FCM token"
-            />
-            <span className="cz-hint">Stored from the mobile app for push notifications.</span>
-          </div>
-        )}
-
-        <div className="cz-field span-2">
-          <span className="cz-label">Profile image</span>
-          <div className="cm-upload">
-            {(avatarPreview || formData.profile_url) ? (
-              <img
-                src={avatarPreview || (formData.profile_url.startsWith('http') ? formData.profile_url : `${window.location.origin}${formData.profile_url}`)}
-                alt="Profile preview"
-                className="cz-thumb cz-thumb-lg"
-              />
-            ) : (
-              <span className="cz-thumb cz-thumb-lg">
-                <User />
-              </span>
-            )}
-            <label className={`cz-btn cz-btn-secondary cz-btn-sm${uploadingAvatar ? ' is-disabled' : ''}`}>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleAvatarFileChange}
-                disabled={uploadingAvatar}
-                className="cm-file"
-              />
-              <Upload />
-              {uploadingAvatar ? 'Uploading...' : (avatarPreview || formData.profile_url ? 'Change image' : 'Choose image')}
-            </label>
-            {(avatarPreview || formData.profile_url) && !uploadingAvatar && (
-              <button
-                type="button"
-                className="cz-btn cz-btn-ghost cz-btn-sm"
-                onClick={() => {
-                  setAvatarPreview(null);
-                  setAvatarFile(null);
-                  if (!isCreateMode) {
-                    setFormData(prev => ({ ...prev, profile_url: '' }));
-                  }
-                }}
-              >
-                Remove
-              </button>
-            )}
-          </div>
-        </div>
-      </form>
     </Modal>
   );
 };

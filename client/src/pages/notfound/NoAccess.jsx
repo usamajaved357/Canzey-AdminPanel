@@ -10,7 +10,7 @@ const NoAccess = () => (
         <div className="cz-empty">
           <ShieldOff />
           <h1 className="cz-empty-title" style={{ margin: 0 }}>You don't have access</h1>
-          <p style={{ margin: 0 }}>Your role can manage your own profile and password only. Ask a super admin if you need more access.</p>
+          <p style={{ margin: 0 }}>Your account doesn't include this section. Ask an admin to give you access on Admin users.</p>
           <Link to="/profile" className="cz-btn cz-btn-primary" style={{ marginTop: 10 }}>Go to my profile</Link>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import express from 'express';
-import { authenticateToken, requireAdmin } from '../middleware/auth.js';
+import { authenticateToken, requireAccess } from '../middleware/auth.js';
 import {
   createOrder,
   getCustomerOrders,
@@ -17,28 +17,33 @@ const router = express.Router();
  */
 
 // Get all orders (admin)
-router.get('/admin/all', authenticateToken, requireAdmin, getAllOrders);
+router.get('/admin/all', authenticateToken, requireAccess('orders'), getAllOrders);
 
 // Update order status (admin)
-router.patch('/admin/:orderId/status', authenticateToken, requireAdmin, updateOrderStatus);
+router.patch('/admin/:orderId/status', authenticateToken, requireAccess('orders'), updateOrderStatus);
 
 // Update payment status (admin)
-router.patch('/admin/:orderId/payment', authenticateToken, requireAdmin, updatePaymentStatus);
+router.patch('/admin/:orderId/payment', authenticateToken, requireAccess('orders'), updatePaymentStatus);
 
 // Save private admin notes (admin)
-router.patch('/admin/:orderId/notes', authenticateToken, requireAdmin, updateAdminNotes);
+router.patch('/admin/:orderId/notes', authenticateToken, requireAccess('orders'), updateAdminNotes);
 
 /**
- * Public/Customer Routes
+ * Public/Customer Routes. Customer tokens pass; an admin token here needs
+ * Orders access (managers/staff without it can't read orders by id).
  */
+const adminsNeedOrders = (req, res, next) => {
+  if (req.user?.userType === 'customer' || !req.user?.role) return next();
+  return requireAccess('orders')(req, res, next);
+};
 
 // Create new order (requires authentication)
-router.post('/', authenticateToken, createOrder);
+router.post('/', authenticateToken, adminsNeedOrders, createOrder);
 
 // Get customer's orders
-router.get('/customer/:customerId', authenticateToken, getCustomerOrders);
+router.get('/customer/:customerId', authenticateToken, adminsNeedOrders, getCustomerOrders);
 
 // Get specific order details (MUST come after /admin/all)
-router.get('/:orderId', authenticateToken, getOrderById);
+router.get('/:orderId', authenticateToken, adminsNeedOrders, getOrderById);
 
 export default router;

@@ -35,7 +35,9 @@ export async function getDashboardStats(req, res) {
               CONCAT(c.first_name, ' ', c.last_name) as customer_name,
               c.email as customer_email,
               (SELECT product_name FROM order_items WHERE order_id = o.id ORDER BY id LIMIT 1) as first_item,
-              (SELECT product_image FROM order_items WHERE order_id = o.id ORDER BY id LIMIT 1) as first_image,
+              (SELECT COALESCE(NULLIF(oi.product_image, ''), p.main_image_url) FROM order_items oi
+                 LEFT JOIN products p ON p.id = oi.product_id
+                 WHERE oi.order_id = o.id ORDER BY oi.id LIMIT 1) as first_image,
               (SELECT COALESCE(SUM(quantity), 0) FROM order_items WHERE order_id = o.id) as units,
               (SELECT COALESCE(SUM(donated_quantity), 0) FROM order_items WHERE order_id = o.id) as donated,
               (SELECT COUNT(*) FROM order_items WHERE order_id = o.id) as items_count

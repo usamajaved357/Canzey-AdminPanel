@@ -1,49 +1,89 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search, Package, Clock, XCircle, Download, Heart, Shirt, ChevronDown, ChevronLeft, ChevronRight,
-  CalendarDays, LayoutList, Loader, Truck, PackageCheck, Wallet, CheckCircle2, RotateCcw,
+  CalendarDays, Wallet, Check, Copy, User, Ruler, Palette, ShoppingBag, AlertCircle, Globe2,
 } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import Toast from '../../components/ui/Toast';
 import Tabs from '../../components/ui/Tabs';
 import { API_BASE_URL, getImageUrl } from '../../config/api';
 import './Orders.css';
+import { ORDER_STATES, PAY_STATES, PAY_METHODS, STEPS, STEP_OF } from './orderStates';
 import { IRAQ_TZ } from '../../utils/time';
 import { formatIQD } from '../../utils/money';
 import { downloadOrdersCsv } from './ordersCsv';
+import SearchClear from '../../components/ui/SearchClear';
 
 const PAGE_SIZES = [25, 50, 100, 200];
 
-const ORDER_STATES = {
-  pending: { label: 'Pending', sub: 'Not packed yet', tone: 'amber', icon: Clock },
-  processing: { label: 'Processing', sub: 'Being packed', tone: 'blue', icon: Loader },
-  shipped: { label: 'Shipped', sub: 'With the courier', tone: 'rose', icon: Truck },
-  delivered: { label: 'Delivered', sub: 'Reached the customer', tone: 'green', icon: PackageCheck },
-  cancelled: { label: 'Cancelled', sub: 'Order stopped', tone: 'red', icon: XCircle },
-};
-const PAY_STATES = {
-  pending: { label: 'Unpaid', sub: 'Not confirmed yet', tone: 'amber', icon: Wallet },
-  paid: { label: 'Paid', sub: 'Money received', tone: 'green', icon: CheckCircle2 },
-  failed: { label: 'Failed', sub: 'Payment did not go through', tone: 'red', icon: XCircle },
-  refunded: { label: 'Refunded', sub: 'Money returned', tone: 'grey', icon: RotateCcw },
-};
-const PAY_METHODS = { cod: 'Cash on delivery', demo: 'Test payment', card: 'Card' };
-
-// Icon circle, coloured label and a short line under it. A click opens the native menu to change it.
-const StateCell = ({ states, value, sub, onChange, label }) => {
-  const s = states[value] || { label: value, sub: '', tone: 'grey', icon: Clock };
-  const Icon = s.icon;
+// Where the order is: headline + the app's 4-step track + a short note.
+const Progress = ({ order }) => {
+  const status = order.order_status || 'pending';
+  const donatedAll = order.is_fully_donated && status !== 'cancelled';
+  const s = ORDER_STATES[status] || { label: status, sub: '', tone: 'grey', icon: Clock };
+  const tone = donatedAll ? 'rose' : s.tone;
+  const Icon = donatedAll ? Heart : s.icon;
+  const step = donatedAll ? 0 : (STEP_OF[status] || 0);
   return (
-    <span className={`or-state is-${s.tone}`}>
-      <span className="or-state-icon"><Icon size={16} /></span>
-      <span className="or-state-text">
-        <span className="or-state-label">{s.label}<ChevronDown size={12} className="or-caret" /></span>
-        <span className="or-state-sub">{sub || s.sub}</span>
+    <span className={`or-prog is-${tone}`}>
+      <span className="or-prog-head"><Icon size={14} />{donatedAll ? 'Donated' : s.label}</span>
+      {step > 0 && (
+        <span className="or-track" role="img" aria-label={`Step ${step} of 4: ${STEPS[step - 1]}`}>
+          {STEPS.map((label, i) => <i key={label} title={label} className={i < step ? 'is-on' : ''} />)}
+        </span>
+      )}
+      <span className="or-cell-sub">{donatedAll ? 'Nothing to ship' : s.sub}</span>
+    </span>
+  );
+};
+
+// Payment: tinted icon tile, state and method.
+const PaymentCell = ({ order, method }) => {
+  const pay = order.payment_status || 'pending';
+  const p = PAY_STATES[pay] || { label: pay, sub: '', tone: 'grey', icon: Wallet };
+  const Icon = p.icon;
+  return (
+    <span className={`or-pay is-${p.tone}`}>
+      <span className="or-pay-icon"><Icon size={15} /></span>
+      <span className="or-pay-text">
+        <b>{p.label}</b>
+        <span className="or-cell-sub">{method || p.sub}</span>
       </span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
-        {Object.entries(states).map(([v, o]) => <option key={v} value={v}>{o.label}</option>)}
-      </select>
+    </span>
+  );
+};
+
+// Product photo with a shirt icon when there is none (or it fails to load).
+const Thumb = ({ src, size = 14, className = '' }) => {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return <span className={`or-thumb ${className}`}><Shirt size={size} /></span>;
+  return <img className={className} src={getImageUrl(src)} alt="" loading="lazy" onError={() => setFailed(true)} />;
+};
+
+// A short summary of the order: customer, sizes, colours, shirt count.
+// The full per-item breakdown is on the order page.
+const Facts = ({ lines, name, units }) => {
+  const sizes = [...new Set(lines.map(l => l.size).filter(Boolean))];
+  const colors = [];
+  lines.forEach((l) => {
+    const key = l.color || l.color_code;
+    if (key && !colors.some(c => c.key === key)) colors.push({ key, name: l.color, code: l.color_code });
+  });
+  return (
+    <span className="or-facts">
+      <span className="or-fact" title="Customer"><User size={13} />{name}</span>
+      {sizes.length > 0 && (
+        <span className="or-fact" title="Size"><Ruler size={13} />{sizes.slice(0, 3).join(', ')}{sizes.length > 3 ? '…' : ''}</span>
+      )}
+      {colors.length > 0 && (
+        <span className="or-fact" title={`Colour: ${colors.map(c => c.name || c.code).join(', ')}`}>
+          <Palette size={13} />
+          <span className="or-swatches">{colors.slice(0, 3).map(c => <i key={c.key} style={c.code ? { background: c.code } : undefined} />)}</span>
+          {colors.length === 1 ? (colors[0].name || 'Colour') : `${colors.length} colours`}
+        </span>
+      )}
+      <span className="or-fact" title="Shirts in this order"><Shirt size={13} />{units} {units === 1 ? 'shirt' : 'shirts'}</span>
     </span>
   );
 };
@@ -65,6 +105,7 @@ const iraqDay = (d) => d.toLocaleDateString('en-CA', { timeZone: IRAQ_TZ });
 
 const Orders = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -80,6 +121,26 @@ const Orders = () => {
   const [pagination, setPagination] = useState({ total: 0, pages: 1 });
   const [appliedSearch, setAppliedSearch] = useState('');
   const [stats, setStats] = useState(null);
+  const [copied, setCopied] = useState(null);
+  const copyNumber = async (num) => {
+    try {
+      await navigator.clipboard.writeText(num);
+      setCopied(num);
+      setTimeout(() => setCopied(c => (c === num ? null : c)), 1500);
+    } catch {
+      setToast({ type: 'error', message: 'Could not copy the order number' });
+    }
+  };
+
+  // The sidebar's "Go to order" sends order numbers here as ?search=.
+  useEffect(() => {
+    const q = searchParams.get('search');
+    if (q) {
+      setSearchTerm(q);
+      setAppliedSearch(q);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   // Search runs on the server across all orders; wait for typing to pause.
   useEffect(() => {
@@ -165,75 +226,33 @@ const Orders = () => {
     }
   };
 
-  const handleStatusUpdate = async (orderId, newStatus) => {
-    try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_BASE_URL}/api/orders/admin/${orderId}/status`, {
-        method: 'PATCH',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ status: newStatus })
-      });
-
-      if (response.ok) {
-        setToast({ type: 'success', message: 'Order status updated!' });
-        fetchOrders();
-      }
-    } catch (error) {
-      setToast({ type: 'error', message: 'Error updating status' });
-    }
-  };
-
-  const handlePaymentUpdate = async (orderId, newPaymentStatus) => {
-    try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_BASE_URL}/api/orders/admin/${orderId}/payment`, {
-        method: 'PATCH',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ payment_status: newPaymentStatus })
-      });
-      const data = await response.json().catch(() => ({}));
-      if (response.ok && data.success !== false) {
-        setToast({ type: 'success', message: `Payment marked ${newPaymentStatus}` });
-        fetchOrders();
-      } else {
-        setToast({ type: 'error', message: data.message || 'Could not update payment status' });
-      }
-    } catch (error) {
-      setToast({ type: 'error', message: 'Error updating payment status' });
-    }
-  };
-
   const handleViewOrder = (orderId) => {
     navigate(`/orders/${orderId}`);
   };
 
   const today = iraqDay(new Date());
-  const yesterday = iraqDay(new Date(Date.now() - 86400000));
-  const dayLabel = (iso) => {
-    const d = new Date(iso);
-    const key = iraqDay(d);
-    if (key === today) return 'Today';
-    if (key === yesterday) return 'Yesterday';
-    const sameYear = key.slice(0, 4) === today.slice(0, 4);
-    return d.toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
+  // How long ago, in Iraq days: Today, Yesterday, 3 days ago, 2 weeks ago, 5 months ago.
+  const agoLabel = (iso) => {
+    const days = Math.round((Date.parse(today) - Date.parse(iraqDay(new Date(iso)))) / 86400000);
+    if (days <= 0) return 'Today';
+    if (days === 1) return 'Yesterday';
+    if (days < 7) return `${days} days ago`;
+    if (days < 30) { const w = Math.floor(days / 7); return `${w} week${w === 1 ? '' : 's'} ago`; }
+    if (days < 365) { const m = Math.floor(days / 30); return `${m} month${m === 1 ? '' : 's'} ago`; }
+    const y = Math.floor(days / 365); return `${y} year${y === 1 ? '' : 's'} ago`;
   };
+  const datePart = (iso, opts) => new Date(iso).toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, ...opts });
   const timeLabel = (iso) =>
     new Date(iso).toLocaleTimeString('en-GB', { timeZone: IRAQ_TZ, hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase();
 
   const STATUS_TABS = [
-    { value: 'all', label: 'All orders', count: stats?.total_orders, icon: LayoutList },
+    { value: 'all', label: 'All orders', count: stats?.total_orders },
     { value: 'pending', label: 'Pending', count: stats?.pending_orders },
     { value: 'processing', label: 'Processing', count: stats?.processing_orders },
     { value: 'shipped', label: 'Shipped', count: stats?.shipped_orders },
     { value: 'delivered', label: 'Delivered', count: stats?.delivered_orders },
     { value: 'cancelled', label: 'Cancelled', count: stats?.cancelled_orders },
-  ].map(t => ({ ...t, count: filterStatus === 'all' && t.count !== undefined ? Number(t.count) : undefined }));
+  ].map(t => ({ ...t, count: t.count !== undefined ? Number(t.count) : undefined }));
 
   const hasFilters = Boolean(startDate || endDate || filterStatus !== 'all' || searchTerm);
   const datesSet = [startDate, endDate].filter(Boolean).length;
@@ -248,16 +267,22 @@ const Orders = () => {
 
         <div className="or-top">
           <div className="or-head-row">
-            <div>
+            <div className="or-head-text">
               <h1 className="or-title">Orders</h1>
-              <p className="or-sub">
-                {stats
-                  ? <>{stats.total_orders} order{Number(stats.total_orders) === 1 ? '' : 's'}{needAction > 0 && <> · <strong>{needAction} need action</strong></>} · {formatIQD(stats.paid_revenue)} paid · Dates are Iraq time</>
-                  : 'Every order from the app. Dates are Iraq time.'}
-              </p>
+              {stats ? (
+                <div className="or-stats">
+                  <span className="or-stat"><ShoppingBag size={13} /><b>{stats.total_orders}</b> order{Number(stats.total_orders) === 1 ? '' : 's'}</span>
+                  {needAction > 0 && (
+                    <span className="or-stat is-alert"><AlertCircle size={13} /><b>{needAction}</b> need action</span>
+                  )}
+                  <span className="or-stat"><Wallet size={13} /><b>{formatIQD(stats.paid_revenue)}</b> paid</span>
+                </div>
+              ) : (
+                <p className="or-sub">Every order from the app.</p>
+              )}
             </div>
             <button type="button" onClick={handleExportCSV} disabled={exporting || orders.length === 0} className="or-cta">
-              <span><Download size={14} /></span> {exporting ? 'Exporting…' : 'Export CSV'}
+              {exporting ? <span className="cz-spinner" /> : <Download size={13} />} {exporting ? 'Exporting…' : 'Export CSV'}
             </button>
           </div>
 
@@ -265,14 +290,15 @@ const Orders = () => {
             <Tabs label="Filter by status" value={filterStatus} onChange={setFilterStatus} items={STATUS_TABS} />
             <div className="or-bar-right">
               <div className="or-search">
-                <Search size={15} />
+                <Search size={13} />
                 <input
                   type="text"
-                  placeholder="Order #, name or email"
+                  placeholder="Order no., name or email"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   aria-label="Search orders"
                 />
+                <SearchClear value={searchTerm} onClear={() => setSearchTerm('')} />
               </div>
               <button
                 type="button"
@@ -280,13 +306,14 @@ const Orders = () => {
                 onClick={() => setShowDates(v => !v)}
                 aria-expanded={showDates}
               >
-                <CalendarDays size={14} /> {datesSet ? `Dates · ${datesSet}` : 'Any date'} <ChevronDown size={13} />
+                <CalendarDays size={12} /> {datesSet ? `Dates · ${datesSet}` : 'Any date'} <ChevronDown size={12} />
               </button>
             </div>
           </div>
 
           {showDates && (
             <div className="or-dates">
+              <span className="or-dates-note"><Globe2 size={12} /> Iraq time (UTC+3)</span>
               <label>
                 From
                 <input type="date" className="cz-input" value={startDate} max={endDate || undefined} onChange={(e) => setStartDate(e.target.value)} />
@@ -312,10 +339,10 @@ const Orders = () => {
           <div className="or-card" role="table" aria-label="Orders">
             <div className="or-row or-head" role="row">
               <span role="columnheader">Order</span>
-              <span role="columnheader">Status</span>
+              <span role="columnheader">Progress</span>
               <span role="columnheader">Payment</span>
-              <span role="columnheader" className="or-c">Total</span>
-              <span role="columnheader" className="or-c">Placed</span>
+              <span role="columnheader" className="or-r">Total</span>
+              <span role="columnheader" className="or-placed-col">Placed</span>
             </div>
 
             {loading && orders.length === 0 ? (
@@ -326,10 +353,8 @@ const Orders = () => {
               const name = `${order.first_name || ''} ${order.last_name || ''}`.trim() || 'Guest';
               const units = Number(order.total_units) || 0;
               const donated = Number(order.donated_items) || 0;
-              const extra = Number(order.items_count) - 1;
-              const status = order.order_status || 'pending';
-              const pay = order.payment_status || 'pending';
-              const statusSub = order.is_fully_donated && status !== 'cancelled' ? 'Donated, nothing to ship' : null;
+              const lines = Array.isArray(order.lines) ? order.lines : [];
+              const extra = (lines.length || Number(order.items_count)) - 1;
               const method = PAY_METHODS[order.payment_method] || (order.payment_method ? String(order.payment_method) : null);
               return (
                 <div
@@ -341,36 +366,53 @@ const Orders = () => {
                   onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) handleViewOrder(order.id); }}
                 >
                   <span role="cell" className="or-order">
-                    {order.first_image
-                      ? <img src={getImageUrl(order.first_image)} alt="" />
-                      : <span className="or-thumb"><Shirt size={18} /></span>}
+                    <span className="or-photo">
+                      <Thumb src={lines[0]?.image || order.first_image} size={18} />
+                      {lines.length > 1 && <span className="or-photo-more">+{lines.length - 1}</span>}
+                    </span>
                     <span className="or-order-text">
-                      <span className="or-order-title">{order.first_item || 'Order'}{extra > 0 ? ` + ${extra} more` : ''}</span>
-                      <span className="or-order-meta" title={order.order_number}>
-                        <span className="or-id">#{order.id}</span>
-                        <span>{name}</span>
-                        <span>{units} shirt{units === 1 ? '' : 's'}</span>
-                        {donated > 0 && <span className="or-don"><Heart size={11} /> {order.is_fully_donated ? 'all donated' : `${donated} donated`}</span>}
+                      <span className="or-order-line">
+                        <span className="or-order-title">{order.first_item || 'Order'}</span>
+                        {extra > 0 && <span className="or-extra">+{extra} more</span>}
+                        {donated > 0 && <span className="or-don"><Heart size={11} /> {order.is_fully_donated ? 'All donated' : `${donated} donated`}</span>}
                       </span>
+                      <span className="or-num" title="Order number the customer sees in the app">
+                        {order.order_number || `#${order.id}`}
+                        {order.order_number && (
+                          <button type="button" className="or-copy" aria-label={`Copy order number ${order.order_number}`}
+                            onClick={(e) => { e.stopPropagation(); copyNumber(order.order_number); }}
+                            onKeyDown={(e) => e.stopPropagation()}>
+                            {copied === order.order_number ? <Check size={12} /> : <Copy size={12} />}
+                          </button>
+                        )}
+                      </span>
+                      <Facts lines={lines} name={name} units={units} />
                     </span>
                   </span>
 
-                  <span role="cell" onClick={(e) => e.stopPropagation()}>
-                    <StateCell states={ORDER_STATES} value={status} sub={statusSub} onChange={(v) => handleStatusUpdate(order.id, v)} label={`Order status for order ${order.id}`} />
+                  <span role="cell" className="or-prog-cell">
+                    <Progress order={order} />
                   </span>
 
-                  <span role="cell" onClick={(e) => e.stopPropagation()}>
-                    <StateCell states={PAY_STATES} value={pay} onChange={(v) => handlePaymentUpdate(order.id, v)} label={`Payment for order ${order.id}`} />
+                  <span role="cell" className="or-pay-cell">
+                    <PaymentCell order={order} method={method} />
                   </span>
 
-                  <span role="cell" className="or-c or-total">
-                    <span className="or-amount"><small>IQD</small> {formatIQD(order.total_amount).replace('IQD ', '')}</span>
-                    {method && <span className="or-cell-sub">{method}</span>}
+                  <span role="cell" className="or-total">
+                    <span className={`or-amount${order.payment_status === 'refunded' ? ' is-refunded' : ''}`}>
+                      {formatIQD(order.total_amount).replace('IQD ', '')}<small>IQD</small>
+                    </span>
                   </span>
 
-                  <span role="cell" className="or-c or-placed">
-                    <span className="or-day">{dayLabel(order.created_at)}</span>
-                    <span className="or-cell-sub">{timeLabel(order.created_at)}</span>
+                  <span role="cell" className="or-placed or-placed-col" title={`${datePart(order.created_at, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${timeLabel(order.created_at)} (Iraq time)`}>
+                    <span className={`or-cal${iraqDay(new Date(order.created_at)) === today ? ' is-today' : ''}`} aria-hidden="true">
+                      <small>{datePart(order.created_at, { month: 'short' })}</small>
+                      <b>{datePart(order.created_at, { day: 'numeric' })}</b>
+                    </span>
+                    <span className="or-when">
+                      <span className="or-day">{agoLabel(order.created_at)}</span>
+                      <span className="or-cell-sub">{timeLabel(order.created_at)}</span>
+                    </span>
                   </span>
                 </div>
               );

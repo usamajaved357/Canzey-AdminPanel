@@ -1,59 +1,118 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, Bell, ChevronRight } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, Bell, ChevronRight, Eye, Clock3, Radio, FlaskConical } from 'lucide-react';
 import './Header.css';
-import { hasFullAccess } from '../../utils/roles';
+import { accessLevel, canOpenPath, hasFullAccess, sectionForPath } from '../../utils/roles';
+import { pageForPath } from '../sidebar/navConfig';
+import { IRAQ_TZ } from '../../utils/time';
+import { useZmcMode } from '../../utils/zmcMode';
 
-// Breadcrumb names for each top-level route.
-const PAGE_NAMES = {
-  home: 'Overview', dashboard: 'Overview', orders: 'Orders', customers: 'Customers',
-  campaigns: 'Prizes', products: 'Products', draws: 'Draws', tickets: 'Tickets',
-  notifications: 'Notifications', banners: 'Banners', promos: 'Promos',
-  users: 'Admin users', profile: 'My profile', settings: 'Testing',
+const iraqTime = () => new Date().toLocaleTimeString('en-GB', { timeZone: IRAQ_TZ, hour: '2-digit', minute: '2-digit' });
+
+/** Current Iraq time, refreshed every 20 s. Admin dates are entered in Iraq time. */
+const useIraqClock = () => {
+  const [now, setNow] = useState(iraqTime);
+  useEffect(() => {
+    const id = setInterval(() => setNow(iraqTime()), 20000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
 };
 
-/** Breadcrumb bar at the top of the page sheet. */
+/** Top bar of the page sheet: menu toggle, where you are, and the state that matters right now. */
 const Header = ({ setSidebarOpen, sidebarOpen, user }) => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const me = user || undefined;
   const [first, second] = pathname.split('/').filter(Boolean);
-  const page = PAGE_NAMES[first] || 'Page not found';
-  const crumbs = [{ label: 'Admin console', to: hasFullAccess(user?.role) ? '/home' : '/profile' }];
-  if (second) {
-    crumbs.push({ label: page, to: `/${first}` });
-    crumbs.push({ label: first === 'orders' ? `#${second}` : second });
-  } else {
-    crumbs.push({ label: page });
-  }
+  const page = pageForPath(pathname);
+  const section = sectionForPath(pathname);
+  const viewOnly = Boolean(section) && accessLevel(section, me) === 'view';
+  const canOrders = canOpenPath('/orders', me);
+  const canNotify = canOpenPath('/notifications', me);
+  const zmcMode = useZmcMode(canOrders);
+  const clock = useIraqClock();
+  const PageIcon = page?.icon;
+
+  const detail = second ? (first === 'orders' ? `#${second}` : second) : null;
+  const zmcLive = zmcMode === 'prod';
 
   return (
     <header className="admin-header">
       <div className="header-left">
-        <button className="header-icon-btn header-menu-btn" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Toggle menu">
-          <Menu size={17} />
-        </button>
-        <nav className="header-crumbs" aria-label="Breadcrumb">
-          {crumbs.map((c, i) => (
-            <React.Fragment key={i}>
-              {i > 0 && <ChevronRight size={14} className="header-crumb-sep" aria-hidden="true" />}
-              {c.to && i < crumbs.length - 1
-                ? <Link to={c.to}>{c.label}</Link>
-                : <strong aria-current="page">{c.label}</strong>}
-            </React.Fragment>
-          ))}
-        </nav>
-      </div>
-      {hasFullAccess(user?.role) && (
         <button
           type="button"
           className="header-icon-btn"
-          onClick={() => navigate('/notifications')}
-          title="Send notifications"
-          aria-label="Send notifications"
+          onClick={() => setSidebarOpen(!sidebarOpen)}
+          aria-label={sidebarOpen ? 'Hide menu' : 'Show menu'}
+          title={sidebarOpen ? 'Hide menu' : 'Show menu'}
         >
-          <Bell size={16} />
+          {sidebarOpen ? <PanelLeftClose size={17} /> : <PanelLeftOpen size={17} />}
         </button>
-      )}
+        <span className="header-divider" aria-hidden="true" />
+        <nav className="header-crumbs" aria-label="Breadcrumb">
+          {page ? (
+            <>
+              <span className="header-page-ico" aria-hidden="true">{PageIcon && <PageIcon size={15} />}</span>
+              <span className="header-group">{page.group}</span>
+              <ChevronRight size={13} className="header-crumb-sep" aria-hidden="true" />
+              {detail
+                ? <Link to={page.path}>{page.label}</Link>
+                : <strong aria-current="page">{page.label}</strong>}
+              {detail && (
+                <>
+                  <ChevronRight size={13} className="header-crumb-sep" aria-hidden="true" />
+                  <strong className="header-detail" aria-current="page">{detail}</strong>
+                </>
+              )}
+            </>
+          ) : (
+            <strong aria-current="page">Page not found</strong>
+          )}
+        </nav>
+      </div>
+
+      <div className="header-right">
+        {viewOnly && (
+          <span className="header-chip is-view" title="Your account can look at this section but not change it">
+            <Eye size={13} /> View only
+          </span>
+        )}
+        {zmcMode && (
+          hasFullAccess(me) ? (
+            <Link
+              to="/settings"
+              className={`header-chip ${zmcLive ? 'is-live' : 'is-sandbox'}`}
+              title={zmcLive ? 'New ZMC bookings are real shipments. Change on Settings.' : 'New ZMC bookings are tests. Change on Settings.'}
+            >
+              {zmcLive ? <Radio size={13} /> : <FlaskConical size={13} />}
+              ZMC {zmcLive ? 'Live' : 'Sandbox'}
+            </Link>
+          ) : (
+            <span className={`header-chip ${zmcLive ? 'is-live' : 'is-sandbox'}`} title={zmcLive ? 'New ZMC bookings are real shipments' : 'New ZMC bookings are tests'}>
+              {zmcLive ? <Radio size={13} /> : <FlaskConical size={13} />}
+              ZMC {zmcLive ? 'Live' : 'Sandbox'}
+            </span>
+          )
+        )}
+        <span className="header-clock" title="Iraq time (UTC+3). Dates you enter in the admin are Iraq time.">
+          <Clock3 size={13} /> {clock} <small>Iraq</small>
+        </span>
+        {canNotify && (
+          <>
+            <span className="header-divider" aria-hidden="true" />
+            <button
+              type="button"
+              className={`header-icon-btn ${first === 'notifications' ? 'is-on' : ''}`}
+              onClick={() => navigate('/notifications')}
+              title="Send a notification"
+              aria-label="Send a notification"
+            >
+              <Bell size={16} />
+            </button>
+          </>
+        )}
+      </div>
     </header>
   );
 };

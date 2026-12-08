@@ -5,17 +5,22 @@ import {
   getAdminByToken, 
   updateAdminInfo, 
   verifyToken, 
-  listAllCustomers,
+  listCustomersForAdmin,
+  getCustomerActivity,
+  CUSTOMER_STATUSES,
   getCustomerById,
   updateCustomer,
   updateCustomerStatus,
   listAdminUsers,
   updateAdminUser,
+  deleteAdminUser,
   changeOwnPassword
 } from '../controllers/adminController.js';
 import { firebaseCustomerSignUp } from '../controllers/firebaseCustomerController.js';
-import { authenticateToken, requireAdmin, requireAdminUser } from '../middleware/auth.js';
+import { authenticateToken, requireAdmin, requireAdminUser, requireAccess } from '../middleware/auth.js';
 import customerAvatarUpload from '../middleware/customerAvatarUpload.js';
+import adminAvatarUpload, { removeAdminAvatarFile } from '../middleware/adminAvatarUpload.js';
+import pool from '../database/connection.js';
 
 const router = express.Router();
 
@@ -49,8 +54,8 @@ router.post('/signin', async (req, res) => {
  * POST /api/admin/signup
  * Register new admin user (admin only)
  */
-router.post('/signup', authenticateToken, requireAdminUser, async (req, res) => {
-  const result = await adminSignUp(req.body, req.user.role);
+router.post('/signup', authenticateToken, requireAdmin, async (req, res) => {
+  const result = await adminSignUp(req.body || {}, req.user);
 
   if (!result.success) {
     return res.status(400).json({
@@ -86,8 +91,8 @@ router.get('/userinfo', authenticateToken, requireAdminUser, async (req, res) =>
  * GET /api/admin/customers
  * Get list of all customers (admin only)
  */
-router.get('/customers', authenticateToken, requireAdmin, async (req, res) => {
-  const result = await listAllCustomers();
+router.get('/customers', authenticateToken, requireAccess('customers'), async (req, res) => {
+  const result = await listCustomersForAdmin();
 
   if (!result.success) {
     return res.status(500).json({
@@ -106,7 +111,7 @@ router.get('/customers', authenticateToken, requireAdmin, async (req, res) => {
  * GET /api/admin/customers/:id
  * Get single customer details (admin only)
  */
-router.get('/customers/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/customers/:id', authenticateToken, requireAccess('customers'), async (req, res) => {
   try {
     const { id } = req.params;
     
@@ -126,9 +131,13 @@ router.get('/customers/:id', authenticateToken, requireAdmin, async (req, res) =
       });
     }
 
+    // Never send the push token itself; the admin only needs to know there is one.
+    const { fcm_token, ...customer } = result.customer;
+    const activity = await getCustomerActivity(customer.id);
     res.json({
       success: true,
-      customer: result.customer
+      customer: { ...customer, has_push: Boolean(fcm_token && fcm_token.trim()) },
+      ...activity
     });
   } catch (error) {
     console.error('Get customer details error:', error);
@@ -144,7 +153,7 @@ router.get('/customers/:id', authenticateToken, requireAdmin, async (req, res) =
  * Create new customer (admin only)
  * Creates Firebase user and MySQL record
  */
-router.post('/customers', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/customers', authenticateToken, requireAccess('customers'), async (req, res) => {
   const { email, password, first_name, last_name, phone_number, date_of_birth, gender } = req.body;
 
   // Basic validation
@@ -184,16 +193,62 @@ router.post('/customers', authenticateToken, requireAdmin, async (req, res) => {
  * Update admin info
  */
 router.put('/edit', authenticateToken, requireAdminUser, async (req, res) => {
-  const result = await updateAdminInfo(req.user.userId, req.body);
+  const result = await updateAdminInfo(req.user.userId, req.body || {});
 
   if (!result.success) {
-    return res.status(400).json({
+    return res.status(result.status || 400).json({
       success: false,
       message: result.error
     });
   }
 
   res.json(result);
+});
+
+/**
+ * POST /api/admin/avatar   (multipart, field "avatar": JPG/PNG/WebP, max 3 MB)
+ * DELETE /api/admin/avatar
+ * The signed-in admin's own profile photo.
+ */
+const readOwnPhoto = async (userId) => {
+  const [rows] = await pool.execute('SELECT profile_url FROM admin_users WHERE id = ?', [userId]);
+  return rows[0]?.profile_url || null;
+};
+
+router.post('/avatar', authenticateToken, requireAdminUser, (req, res) => {
+  adminAvatarUpload.single('avatar')(req, res, async (err) => {
+    if (err) {
+      const message = err.code === 'LIMIT_FILE_SIZE' ? 'The photo must be 3 MB or smaller' : err.message;
+      return res.status(400).json({ success: false, message });
+    }
+    if (!req.file) return res.status(400).json({ success: false, message: 'Choose a photo to upload' });
+    try {
+      const previous = await readOwnPhoto(req.user.userId);
+      const result = await updateAdminInfo(req.user.userId, { profile_url: `/uploads/admins/${req.file.filename}` });
+      if (!result.success) {
+        removeAdminAvatarFile(`/uploads/admins/${req.file.filename}`);
+        return res.status(result.status || 400).json({ success: false, message: result.error });
+      }
+      removeAdminAvatarFile(previous);
+      res.json({ success: true, message: 'Photo updated', user: result.user });
+    } catch (error) {
+      console.error('❌ [ADMIN AVATAR] upload:', error.message);
+      res.status(500).json({ success: false, message: 'Server error while saving the photo' });
+    }
+  });
+});
+
+router.delete('/avatar', authenticateToken, requireAdminUser, async (req, res) => {
+  try {
+    const previous = await readOwnPhoto(req.user.userId);
+    const result = await updateAdminInfo(req.user.userId, { profile_url: '' });
+    if (!result.success) return res.status(result.status || 400).json({ success: false, message: result.error });
+    removeAdminAvatarFile(previous);
+    res.json({ success: true, message: 'Photo removed', user: result.user });
+  } catch (error) {
+    console.error('❌ [ADMIN AVATAR] remove:', error.message);
+    res.status(500).json({ success: false, message: 'Server error while removing the photo' });
+  }
 });
 
 /**
@@ -211,7 +266,7 @@ router.post('/logout', authenticateToken, requireAdminUser, (req, res) => {
  * PUT /api/admin/customers/:id
  * Update customer info (admin only)
  */
-router.put('/customers/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.put('/customers/:id', authenticateToken, requireAccess('customers'), async (req, res) => {
   const result = await updateCustomer(req.params.id, req.body);
 
   if (!result.success) {
@@ -228,8 +283,14 @@ router.put('/customers/:id', authenticateToken, requireAdmin, async (req, res) =
  * PATCH /api/admin/customers/:id/status
  * Update customer status (admin only)
  */
-router.patch('/customers/:id/status', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/customers/:id/status', authenticateToken, requireAccess('customers'), async (req, res) => {
   const { status } = req.body;
+  if (!CUSTOMER_STATUSES.includes(status)) {
+    return res.status(400).json({
+      success: false,
+      message: `Status must be one of: ${CUSTOMER_STATUSES.join(', ')}`
+    });
+  }
   const result = await updateCustomerStatus(req.params.id, status);
 
   if (!result.success) {
@@ -247,7 +308,7 @@ router.patch('/customers/:id/status', authenticateToken, requireAdmin, async (re
  * Upload/update customer profile image (admin only)
  * Body: multipart/form-data with field "avatar"
  */
-router.post('/customers/:id/avatar', authenticateToken, requireAdmin, customerAvatarUpload.single('avatar'), async (req, res) => {
+router.post('/customers/:id/avatar', authenticateToken, requireAccess('customers'), customerAvatarUpload.single('avatar'), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({
       success: false,
@@ -289,8 +350,9 @@ router.get('/users', authenticateToken, requireAdmin, async (req, res) => {
 
 /**
  * PUT /api/admin/users/:id
- * Body: { first_name?, last_name?, phone_number?, role?, status? }
- * Role/status changes need a super admin and can't target yourself.
+ * Body: { first_name?, last_name?, email?, phone_number?, role?, status?, permissions?, password? }
+ * Super admins manage everyone; admins manage managers and staff. Never your
+ * own role/status/access/password; always keep one active super admin.
  */
 router.put('/users/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
@@ -302,6 +364,23 @@ router.put('/users/:id', authenticateToken, requireAdmin, async (req, res) => {
   } catch (error) {
     console.error('❌ [ADMIN USERS] update:', error.message);
     res.status(500).json({ success: false, message: 'Server error while updating admin user' });
+  }
+});
+
+/**
+ * DELETE /api/admin/users/:id
+ * Same rules as editing; never yourself or the last active super admin.
+ */
+router.delete('/users/:id', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const result = await deleteAdminUser(req.params.id, req.user);
+    if (!result.success) {
+      return res.status(result.status || 400).json({ success: false, message: result.error });
+    }
+    res.json({ success: true, message: 'Admin user deleted', data: result.data });
+  } catch (error) {
+    console.error('❌ [ADMIN USERS] delete:', error.message);
+    res.status(500).json({ success: false, message: 'Server error while deleting admin user' });
   }
 });
 

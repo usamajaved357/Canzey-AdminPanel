@@ -1,6 +1,14 @@
 import express from 'express';
-import { authenticateToken, requireAdmin } from '../middleware/auth.js';
+import { authenticateToken, requireAccess } from '../middleware/auth.js';
 import productUpload from '../middleware/productUpload.js';
+import fs from 'fs';
+
+// A refused save must not leave its uploaded photos behind in uploads/products.
+const removeUploads = (files) => {
+  for (const f of files || []) {
+    fs.unlink(f.path, () => {});
+  }
+};
 import { verifyToken } from '../controllers/adminController.js';
 import {
   listProducts,
@@ -15,12 +23,15 @@ import {
 
 const router = express.Router();
 
-/** True when the request carries a valid admin/super_admin token (optional auth). */
+/**
+ * True when the request carries an admin panel token (optional auth). Any
+ * admin role: product pickers on Banners/Promos/Prizes need hidden products too.
+ */
 function isAdminRequest(req) {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
   const user = token ? verifyToken(token) : null;
-  return user?.role === 'admin' || user?.role === 'super_admin';
+  return Boolean(user?.role) && user?.userType !== 'customer';
 }
 
 /**
@@ -79,7 +90,7 @@ router.get('/:id', async (req, res) => {
  *  - category_ids: number[]
  *  - images: files (up to 10)
  */
-router.post('/', authenticateToken, requireAdmin, productUpload.array('images', 10), async (req, res) => {
+router.post('/', authenticateToken, requireAccess('products'), productUpload.array('images', 10), async (req, res) => {
   try {
     const productData = req.body;
     
@@ -103,6 +114,7 @@ router.post('/', authenticateToken, requireAdmin, productUpload.array('images', 
     const result = await createProduct(productData);
 
     if (!result.success) {
+      removeUploads(req.files);
       return res.status(400).json({ success: false, message: result.error });
     }
 
@@ -117,7 +129,7 @@ router.post('/', authenticateToken, requireAdmin, productUpload.array('images', 
  * PUT /api/admin/products/:id
  * Update product (admin)
  */
-router.put('/:id', authenticateToken, requireAdmin, productUpload.array('images', 10), async (req, res) => {
+router.put('/:id', authenticateToken, requireAccess('products'), productUpload.array('images', 10), async (req, res) => {
   try {
     const productId = parseInt(req.params.id);
     const productData = req.body;
@@ -156,6 +168,7 @@ router.put('/:id', authenticateToken, requireAdmin, productUpload.array('images'
     const result = await updateProduct(productId, productData);
 
     if (!result.success) {
+      removeUploads(req.files);
       return res.status(400).json({ success: false, message: result.error });
     }
 
@@ -170,19 +183,19 @@ router.put('/:id', authenticateToken, requireAdmin, productUpload.array('images'
  * PATCH /api/admin/products/:id/status
  * Update product status only (admin)
  */
-router.patch('/:id/status', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/:id/status', authenticateToken, requireAccess('products'), async (req, res) => {
   try {
     const productId = parseInt(req.params.id);
     const { status } = req.body;
 
-    if (!status || !['active', 'inactive'].includes(status)) {
+    if (!status || !['active', 'inactive', 'draft'].includes(status)) {
       return res.status(400).json({ success: false, message: 'Invalid status' });
     }
 
     const result = await updateProductStatus(productId, status);
 
     if (!result.success) {
-      return res.status(500).json({ success: false, message: result.error });
+      return res.status(result.code === 'INCOMPLETE' ? 400 : 500).json({ success: false, code: result.code, message: result.error });
     }
 
     res.json(result);
@@ -196,12 +209,19 @@ router.patch('/:id/status', authenticateToken, requireAdmin, async (req, res) =>
  * DELETE /api/admin/products/:id
  * Soft delete product (admin)
  */
-router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.delete('/:id', authenticateToken, requireAccess('products'), async (req, res) => {
   const productId = parseInt(req.params.id);
-  const result = await deleteProduct(productId);
+  const force = req.query.force === '1' || req.query.force === 'true';
+  const result = await deleteProduct(productId, { force });
 
   if (!result.success) {
-    return res.status(400).json({ success: false, message: result.error });
+    return res.status(result.code === 'HAS_ORDERS' ? 409 : 400).json({
+      success: false,
+      code: result.code,
+      orders_count: result.orders_count,
+      tickets_count: result.tickets_count,
+      message: result.error,
+    });
   }
 
   res.json(result);
@@ -211,7 +231,7 @@ router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
  * GET /api/admin/products/categories
  * List categories for dropdowns
  */
-router.get('/categories/list/all', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/categories/list/all', authenticateToken, requireAccess('products'), async (req, res) => {
   const result = await listCategories();
 
   if (!result.success) {
@@ -225,7 +245,7 @@ router.get('/categories/list/all', authenticateToken, requireAdmin, async (req, 
  * POST /api/admin/products/categories
  * Create new category
  */
-router.post('/categories', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/categories', authenticateToken, requireAccess('products'), async (req, res) => {
   const result = await createCategory(req.body);
 
   if (!result.success) {

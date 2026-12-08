@@ -1,709 +1,425 @@
-import React, { useState, useEffect } from 'react';
-import { Plus, Pencil, Package, Search, Ticket, Lock, Calendar } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  Plus, Search, ChevronDown, Check, ArrowDownUp, MoreHorizontal, Eye, Pencil, Trash2, Shirt, Trophy,
+  ShoppingBag, Wallet, AlertCircle, AlertTriangle, Link2, CalendarClock, CalendarDays, Dices, PackageX, Package, Timer,
+} from 'lucide-react';
 import Layout from '../../components/layout/Layout';
-import PageHeader from '../../components/ui/PageHeader';
-import StatusBadge from '../../components/ui/StatusBadge';
-import ProductModal from './components/ProductModal';
+import Tabs from '../../components/ui/Tabs';
 import Toast from '../../components/ui/Toast';
-import { API_ENDPOINTS, getAuthHeaders, getImageUrl, API_BASE_URL } from '../../config/api';
-import '../../components/ui/ToggleSwitch.css';
-import './Products.css';
-import { IRAQ_TZ, toIraqInputValue } from '../../utils/time';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import Pager from '../../components/ui/Pager';
+import usePaged from '../../hooks/usePaged';
+import Dropdown, { MenuItem } from '../../components/ui/Dropdown';
+import { API_ENDPOINTS, getImageUrl, API_BASE_URL } from '../../config/api';
 import { formatIQD } from '../../utils/money';
+import ProductFormModal from './ProductFormModal';
+import ProductDetailModal from './ProductDetailModal';
+import {
+  PRODUCT_STATUS, PRIZE_STAGE, statusOf, stageOf, tabOf, priceOf, imageOf, LOW_STOCK, fmtDay, relative, statusAsk,
+} from './productUtils';
+import '../orders/Orders.css';
+import '../customers/Customers.css';
+import '../campaigns/Campaigns.css';
+import './Products.css';
+import SearchClear from '../../components/ui/SearchClear';
+import useAccess from '../../utils/useAccess';
+
+const CARD_PAGE_SIZES = [12, 24, 48, 96];
+
+const SORTS = [
+  { value: 'newest', label: 'Newest first', fn: (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id },
+  { value: 'name', label: 'Name A–Z', fn: (a, b) => a.name.localeCompare(b.name) },
+  { value: 'ordered', label: 'Most ordered', fn: (a, b) => (b.units_ordered || 0) - (a.units_ordered || 0) },
+  { value: 'stock', label: 'Lowest stock', fn: (a, b) => (a.stock_quantity || 0) - (b.stock_quantity || 0) },
+  { value: 'price', label: 'Highest price', fn: (a, b) => priceOf(b) - priceOf(a) },
+];
+
+const Img = ({ src, className, fallback }) => {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  if (!src || failed) return fallback;
+  return <img className={className} src={getImageUrl(src)} alt="" loading="lazy" onError={() => setFailed(true)} />;
+};
+
+const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` });
 
 const Products = () => {
+  const { canManage } = useAccess('products');
+  const navigate = useNavigate();
   const [products, setProducts] = useState([]);
   const [campaigns, setCampaigns] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [drawTab, setDrawTab] = useState('all');
-  const [isLocked, setIsLocked] = useState(false); // true when viewing a past-draw product
-  const [showModal, setShowModal] = useState(false);
-  const [editingProduct, setEditingProduct] = useState(null);
-  const [selectedImages, setSelectedImages] = useState([]);
-  const [imagePreviews, setImagePreviews] = useState([]);
-  const [existingImages, setExistingImages] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [tab, setTab] = useState('all');
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState('newest');
+  const [form, setForm] = useState(null); // { product, focus } | { create: true }
+  const [detailId, setDetailId] = useState(null);
   const [toast, setToast] = useState(null);
-  const [formData, setFormData] = useState({
-    name: '',
-    slug: '',
-    description: '',
-    sku: '',
-    price: '',
-    sale_price: '',
-    stock_quantity: '',
-    status: 'active',
-    category: '',
-    sub_category: '',
-    for_gender: '',
-    is_customized: false,
-    tags: '',
-    campaign_id: '',
-    tickets_required: '',
-    countdown_start_tickets: '',
-    tickets_remaining: '',
-    draw_date: '',
-    prize_end_date: '',
-    colors: [],
-    sizes: []
-  });
+  const [dialog, setDialog] = useState(null);
 
-  const fetchProducts = async () => {
-    setLoading(true);
+  const fetchAll = useCallback(async () => {
+    setLoadError(false);
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(API_ENDPOINTS.PRODUCTS.LIST, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      const data = await response.json();
-      if (data.success) {
-        console.log('📦 [DEBUG] Products fetched:', data.products?.length);
-        if (data.products?.length > 0) {
-          console.log('📦 [DEBUG] Sample product prize info:', {
-            id: data.products[0].id,
-            name: data.products[0].name,
-            tickets: data.products[0].tickets_required,
-            countdown: data.products[0].countdown_start_tickets
-          });
-        }
-        setProducts(data.products || []);
-      } else {
-        setToast({ type: 'error', message: 'Failed to fetch products' });
-      }
-    } catch (error) {
-      console.error('Error fetching products:', error);
-      setToast({ type: 'error', message: 'Error fetching products' });
+      const [pr, cr] = await Promise.all([
+        fetch(API_ENDPOINTS.PRODUCTS.LIST, { headers: authHeaders() }),
+        fetch(`${API_BASE_URL}/api/admin/campaigns`, { headers: authHeaders() }),
+      ]);
+      const pd = await pr.json().catch(() => ({}));
+      const cd = await cr.json().catch(() => ({}));
+      if (!pr.ok || !pd.success) throw new Error(pd.message || 'Could not load T-shirts');
+      setProducts(pd.products || []);
+      if (cd.success) setCampaigns(cd.campaigns || []);
+    } catch (err) {
+      setLoadError(true);
+      setToast({ type: 'error', message: err.message });
     } finally {
       setLoading(false);
     }
-  };
-
-  const fetchCampaigns = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      const response = await fetch('/api/admin/campaigns', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await response.json();
-      if (data.success) {
-        setCampaigns(data.campaigns || []);
-      }
-    } catch (error) {
-      console.error('Error fetching campaigns:', error);
-    }
-  };
-
-  useEffect(() => {
-    console.log('🚀 [VERSION] Canzey Admin Dashboard v' + __APP_VERSION__ + ' - Build: ' + __BUILD_DATE__);
-    fetchProducts();
-    fetchCampaigns();
   }, []);
 
-  const handleInputChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value
-    }));
-  };
+  useEffect(() => { fetchAll(); }, [fetchAll]);
 
-  const handleAddColor = (color) => {
-    setFormData(prev => ({
-      ...prev,
-      colors: [...prev.colors, color]
-    }));
-  };
+  // ?product=<id> opens that T-shirt; with &focus=draw|prize it opens the edit form there (Draws page links here).
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const id = Number(searchParams.get('product'));
+    if (!id || loading) return;
+    const found = products.find(p => p.id === id);
+    const focus = searchParams.get('focus');
+    if (found) {
+      if (focus === 'draw' || focus === 'prize') setForm({ product: found, focus });
+      else setDetailId(found.id);
+    }
+    setSearchParams({}, { replace: true });
+  }, [searchParams, loading, products, setSearchParams]);
 
-  const handleRemoveColor = (index) => {
-    setFormData(prev => ({
-      ...prev,
-      colors: prev.colors.filter((_, i) => i !== index)
-    }));
-  };
+  const campaignById = useMemo(() => Object.fromEntries(campaigns.map(c => [c.id, c])), [campaigns]);
+  const detail = detailId != null ? products.find(p => p.id === detailId) || null : null;
 
-  const handleAddSize = (sizeData) => {
-    // Accept either string or object { size, stock_quantity }
-    const sizeObj = typeof sizeData === 'string' 
-      ? { size: sizeData, stock_quantity: 0 } 
-      : sizeData;
-    setFormData(prev => ({
-      ...prev,
-      sizes: [...prev.sizes, sizeObj]
-    }));
-  };
+  const ask = (a, subject) => new Promise(resolve => setDialog({ ask: a, subject, resolve }));
+  const closeDialog = useCallback((answer) => { setDialog(d => { d?.resolve(answer); return null; }); }, []);
 
-  const handleRemoveSize = (index) => {
-    setFormData(prev => ({
-      ...prev,
-      sizes: prev.sizes.filter((_, i) => i !== index)
-    }));
-  };
-
-  const handleImageChange = (e) => {
-    const files = Array.from(e.target.files);
-    setSelectedImages(prev => [...prev, ...files]);
-    const newPreviews = files.map(file => URL.createObjectURL(file));
-    setImagePreviews(prev => [...prev, ...newPreviews]);
-  };
-
-  const removeNewImage = (index) => {
-    setSelectedImages(prev => prev.filter((_, i) => i !== index));
-    setImagePreviews(prev => prev.filter((_, i) => i !== index));
-  };
-
-  const removeExistingImage = (index) => {
-    setExistingImages(prev => prev.filter((_, i) => i !== index));
-  };
-
-  const handleStatusToggle = async (id, currentStatus) => {
-    const newStatus = currentStatus === 'active' ? 'inactive' : 'active';
-    setProducts(prev => prev.map(p => 
-      p.id === id ? { ...p, status: newStatus } : p
-    ));
-
+  const changeStatus = async (p, to) => {
+    if (p.status === to) return;
+    if (!(await ask(statusAsk(to), p.name))) return;
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(API_ENDPOINTS.PRODUCTS.UPDATE(id), {
-        method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ status: newStatus })
+      const res = await fetch(API_ENDPOINTS.PRODUCTS.UPDATE_STATUS(p.id), {
+        method: 'PATCH', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ status: to }),
       });
-      
-      const data = await response.json();
-      if (!data.success) {
-        setProducts(prev => prev.map(p => 
-          p.id === id ? { ...p, status: currentStatus } : p
-        ));
-        setToast({ type: 'error', message: 'Failed to update status' });
-      }
-    } catch (error) {
-      console.error('Error updating status:', error);
-      setProducts(prev => prev.map(p => 
-        p.id === id ? { ...p, status: currentStatus } : p
-      ));
-      setToast({ type: 'error', message: 'Error updating status' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || 'Could not change the status');
+      setProducts(prev => prev.map(x => (x.id === p.id ? { ...x, status: to } : x)));
+      setToast({ type: 'success', message: { active: 'T-shirt is on sale', inactive: 'T-shirt hidden from the app', draft: 'T-shirt moved to drafts' }[to] });
+    } catch (err) {
+      setToast({ type: 'error', message: err.message });
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this product?')) return;
-
+  const deleteProduct = async (p) => {
+    const first = await ask({
+      title: 'Delete this T-shirt?', tone: 'red', icon: Trash2, confirm: 'Delete T-shirt', cancel: 'Keep it',
+      body: 'The T-shirt, its photos, colours and sizes are removed, and it is unlinked from its prize. This cannot be undone.',
+    }, p.name);
+    if (!first) return;
+    const send = (force) => fetch(`${API_ENDPOINTS.PRODUCTS.DELETE(p.id)}${force ? '?force=1' : ''}`, { method: 'DELETE', headers: authHeaders() });
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(API_ENDPOINTS.PRODUCTS.DELETE(id), {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-
-      const data = await response.json();
-      if (data.success) {
-        setToast({ type: 'success', message: 'Product deleted successfully' });
-        if (showModal) setShowModal(false);
-        fetchProducts();
-      } else {
-        setToast({ type: 'error', message: data.error || 'Failed to delete product' });
+      let res = await send(false);
+      if (res.status === 409) {
+        const info = await res.json();
+        const parts = [];
+        if (info.orders_count) parts.push(`${info.orders_count} order${info.orders_count === 1 ? '' : 's'}`);
+        if (info.tickets_count) parts.push(`${info.tickets_count} prize ticket${info.tickets_count === 1 ? '' : 's'}`);
+        const again = await ask({
+          title: 'This T-shirt has sales history', tone: 'red', icon: AlertTriangle, confirm: 'Delete anyway', cancel: 'Keep it',
+          body: `It is in ${parts.join(' and ')}. Those orders keep their line, but lose the link to this T-shirt. Hiding it keeps everything and removes it from the app.`,
+        }, p.name);
+        if (!again) return;
+        res = await send(true);
       }
-    } catch (error) {
-      console.error('Error deleting product:', error);
-      setToast({ type: 'error', message: 'Error deleting product' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) throw new Error(data.message || 'Could not delete the T-shirt');
+      setDetailId(null);
+      await fetchAll();
+      setToast({ type: 'success', message: 'T-shirt deleted' });
+    } catch (err) {
+      setToast({ type: 'error', message: err.message });
     }
   };
 
-  const saveProductPrize = async (productId) => {
-    try {
-      const token = localStorage.getItem('token');
-      const prizeData = {
-        product_id: productId,
-        campaign_id: formData.campaign_id,
-        tickets_required: parseInt(formData.tickets_required),
-        countdown_start_tickets: parseInt(formData.countdown_start_tickets) || 0
-      };
+  const counts = useMemo(() => {
+    const by = { all: products.length, selling: 0, ready: 0, drawn: 0, unlinked: 0, hidden: 0 };
+    products.forEach(p => { by[tabOf(p)] += 1; });
+    return {
+      ...by,
+      onSale: products.filter(p => p.status === 'active').length,
+      lowStock: products.filter(p => p.status === 'active' && Number(p.stock_quantity) <= LOW_STOCK).length,
+      ordered: products.reduce((n, p) => n + (p.units_ordered || 0), 0),
+      revenue: products.reduce((n, p) => n + (p.paid_revenue || 0), 0),
+    };
+  }, [products]);
 
-      const response = await fetch(`${API_BASE_URL}/api/admin/product-prizes`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(prizeData)
-      });
-
-      const result = await response.json();
-      if (!result.success) {
-        console.error('Failed to save product prize:', result.message);
-      }
-    } catch (error) {
-      console.error('Error saving product prize:', error);
+  const shown = useMemo(() => {
+    let list = tab === 'all' ? products : products.filter(p => tabOf(p) === tab);
+    const q = search.trim().toLowerCase();
+    if (q) {
+      list = list.filter(p => p.name?.toLowerCase().includes(q) || p.sku?.toLowerCase().includes(q)
+        || campaignById[p.campaign_id]?.title?.toLowerCase().includes(q) || String(p.id) === q.replace(/^#/, ''));
     }
-  };
+    return [...list].sort((SORTS.find(s => s.value === sort) || SORTS[0]).fn);
+  }, [products, tab, search, sort, campaignById]);
+  const { rows, pager } = usePaged(shown, `${tab}|${search}|${sort}`, 12);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-
-    try {
-      const token = localStorage.getItem('token');
-      const url = editingProduct 
-        ? API_ENDPOINTS.PRODUCTS.UPDATE(editingProduct.id)
-        : API_ENDPOINTS.PRODUCTS.CREATE;
-      
-      const method = editingProduct ? 'PUT' : 'POST';
-
-      // Create FormData for file upload
-      const formDataToSend = new FormData();
-      
-      // Add all form fields
-      formDataToSend.append('name', formData.name);
-      formDataToSend.append('slug', formData.slug || '');
-      formDataToSend.append('description', formData.description || '');
-      formDataToSend.append('sku', formData.sku || '');
-      formDataToSend.append('price', formData.price);
-      formDataToSend.append('sale_price', formData.sale_price || '');
-      formDataToSend.append('stock_quantity', formData.stock_quantity || 0);
-      formDataToSend.append('status', formData.status);
-      formDataToSend.append('category', formData.category || '');
-      formDataToSend.append('sub_category', formData.sub_category || '');
-      formDataToSend.append('for_gender', formData.for_gender || '');
-      formDataToSend.append('is_customized', formData.is_customized ? '1' : '0');
-      formDataToSend.append('tags', formData.tags || '');
-      formDataToSend.append('campaign_id', formData.campaign_id || '');
-      formDataToSend.append('tickets_required', formData.tickets_required || '');
-      formDataToSend.append('countdown_start_tickets', formData.countdown_start_tickets || '');
-      formDataToSend.append('draw_date', formData.draw_date || '');
-      formDataToSend.append('prize_end_date', formData.prize_end_date || '');
-      formDataToSend.append('colors', JSON.stringify(formData.colors || []));
-      formDataToSend.append('sizes', JSON.stringify(formData.sizes || []));
-      
-      // Add existing images if editing
-      if (editingProduct && existingImages.length > 0) {
-        formDataToSend.append('existing_images', JSON.stringify(existingImages));
-      }
-      
-      // Add new image files
-      selectedImages.forEach(file => {
-        formDataToSend.append('images', file);
-      });
-
-      const response = await fetch(url, {
-        method,
-        headers: {
-          'Authorization': `Bearer ${token}`
-        },
-        body: formDataToSend
-      });
-
-      const data = await response.json();
-
-      if (data.success) {
-        setToast({
-          type: 'success',
-          message: editingProduct ? 'Product updated successfully!' : 'Product created successfully!'
-        });
-        setShowModal(false);
-        resetForm();
-        fetchProducts();
-      } else {
-        setToast({
-          type: 'error',
-          message: data.error || data.message || 'Failed to save product'
-        });
-      }
-    } catch (error) {
-      console.error('Error saving product:', error);
-      setToast({ type: 'error', message: 'Error saving product' });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleEdit = async (product) => {
-    console.log('📝 [DEBUG] Editing product:', product.id, product.name);
-    
-    let tickets = product.tickets_required || '';
-    let countdown = product.countdown_start_tickets || '';
-    let drawDate = product.draw_date || '';
-    let prizeEndDate = product.prize_end_date || '';
-
-    // If prize info is missing from list view, try fetching individually
-    if (!tickets && product.campaign_id) {
-      try {
-        const token = localStorage.getItem('token');
-        const response = await fetch(`${API_BASE_URL}/api/admin/product-prizes?product_id=${product.id}`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        const data = await response.json();
-        if (data.success) {
-          const prizeInfo = data.product_prizes.find(pp => pp.product_id === product.id);
-          if (prizeInfo) {
-            tickets = prizeInfo.tickets_required;
-            countdown = prizeInfo.countdown_start_tickets;
-            drawDate = prizeInfo.draw_date;
-            prizeEndDate = prizeInfo.end_date;
-            console.log('🎯 [DEBUG] Found prize info via secondary fetch:', { tickets, countdown, drawDate, prizeEndDate });
-          }
-        }
-      } catch (err) {
-        console.error('Error fetching secondary prize info:', err);
-      }
-    }
-
-    setEditingProduct(product);
-    setFormData({
-      name: product.name || '',
-      slug: product.slug || '',
-      description: product.description || '',
-      sku: product.sku || '',
-      price: product.price || '',
-      sale_price: product.sale_price || '',
-      stock_quantity: product.stock_quantity || 0,
-      status: product.status || 'active',
-      category: product.category || '',
-      sub_category: product.sub_category || '',
-      for_gender: product.for_gender || '',
-      is_customized: product.is_customized === 1 || product.is_customized === true,
-      tags: product.tags || '',
-      campaign_id: product.campaign_id || '',
-      tickets_required: tickets || '',
-      countdown_start_tickets: countdown || '',
-      tickets_remaining: product.tickets_remaining ?? '',
-      draw_date: toIraqInputValue(drawDate),
-      prize_end_date: prizeEndDate || '',
-      colors: product.colors || [],
-      sizes: product.sizes || []
-    });
-    
-    // Set existing images
-    const existingImageUrls = product.images?.map(img => img.image_url) || [];
-    setExistingImages(existingImageUrls);
-    
-    // Clear new images
-    setSelectedImages([]);
-    setImagePreviews([]);
-    
-    setShowModal(true);
-  };
-
-  const resetForm = () => {
-    setFormData({
-      name: '',
-      slug: '',
-      description: '',
-      sku: '',
-      price: '',
-      sale_price: '',
-      stock_quantity: '',
-      status: 'active',
-      category: '',
-      sub_category: '',
-      for_gender: '',
-      is_customized: false,
-      tags: '',
-      campaign_id: '',
-      tickets_required: '',
-      countdown_start_tickets: '',
-      tickets_remaining: '',
-      draw_date: '',
-      prize_end_date: '',
-      colors: [],
-      sizes: []
-    });
-    setEditingProduct(null);
-    setSelectedImages([]);
-    setImagePreviews([]);
-    setExistingImages([]);
-  };
-
-  const openCreateModal = () => {
-    resetForm();
-    setShowModal(true);
-  };
-
-  // Open modal in VIEW-ONLY mode for past/locked draws
-  const handleView = (product) => {
-    handleEdit(product);
-    setIsLocked(true);
-  };
-
-
-  const productLifecycle = (p) => p.lifecycle || (
-    p.has_winner === 1 || p.has_winner === true
-      ? 'ended'
-      : (p.tickets_remaining !== null && p.tickets_remaining !== undefined && Number(p.tickets_remaining) <= 0)
-        ? 'ready_to_draw'
-        : 'active'
-  );
-
-  const isPastDraw = (p) => p.campaign_id && productLifecycle(p) === 'ended';
-  const isReadyForDraw = (p) => p.campaign_id && productLifecycle(p) === 'ready_to_draw';
-  const isActiveDraw = (p) => p.campaign_id && productLifecycle(p) === 'active';
-
-
-  const tabCounts = {
-    all:      products.length,
-    active:   products.filter(isActiveDraw).length,
-    upcoming: products.filter(isReadyForDraw).length,
-    past:     products.filter(isPastDraw).length,
-  };
-
-  const filteredProducts = products
-    .filter(product => {
-      if (drawTab === 'active')   return isActiveDraw(product);
-      if (drawTab === 'upcoming') return isReadyForDraw(product);
-      if (drawTab === 'past')     return isPastDraw(product);
-      return true; // 'all'
-    })
-    .filter(product =>
-      product.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      product.sku?.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-
-  const tabs = [
-    { key: 'all', label: 'All products', count: tabCounts.all },
-    { key: 'active', label: 'Active draw', count: tabCounts.active },
-    { key: 'upcoming', label: 'Ready for draw', count: tabCounts.upcoming },
-    { key: 'past', label: 'Past draws', count: tabCounts.past },
+  const TABS = [
+    { value: 'all', label: 'All', count: counts.all },
+    { value: 'selling', label: 'Selling', count: counts.selling },
+    { value: 'ready', label: 'Ready to draw', count: counts.ready },
+    { value: 'drawn', label: 'Drawn', count: counts.drawn },
+    { value: 'unlinked', label: 'No prize', count: counts.unlinked },
+    { value: 'hidden', label: 'Hidden & drafts', count: counts.hidden },
   ];
-  const colCount = drawTab === 'past' ? 4 : 6;
 
-  return (
-    <Layout>
-      <div className="cz-page prd-page">
-        {toast && (
-          <Toast 
-            message={toast.message} 
-            type={toast.type} 
-            onClose={() => setToast(null)} 
-          />
-        )}
+  const ordersLink = (p) => navigate(`/orders?search=${encodeURIComponent(p.name)}`);
+  const prizeLink = (p) => navigate(`/campaigns?prize=${p.campaign_id}`);
 
-        <PageHeader
-          title="Products"
-          subtitle={`${products.length} T-shirts in the catalogue. Link one to a prize to sell it with raffle tickets.`}
-          actions={(
-            <button type="button" className="cz-btn cz-btn-primary" onClick={openCreateModal}>
-              <Plus /> Add product
-            </button>
-          )}
-        />
-
-        <div className="cz-card">
-          <div className="cz-toolbar">
-            <div className="cz-tabs" role="tablist">
-              {tabs.map(tab => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={drawTab === tab.key}
-                  className={`cz-tab${drawTab === tab.key ? ' is-active' : ''}`}
-                  onClick={() => setDrawTab(tab.key)}
-                >
-                  {tab.label} <span className="cz-count">{tab.count}</span>
-                </button>
+  const menu = (p, close) => {
+    const st = stageOf(p);
+    return (
+      <>
+        <div className="cz-menu-group">
+          <MenuItem close={close} icon={Eye} tone="rose" label="Open details" onClick={() => setDetailId(p.id)} />
+          {canManage && <MenuItem close={close} icon={Pencil} tone="blue" label="Edit T-shirt" onClick={() => setForm({ product: p })} />}
+          <MenuItem close={close} icon={ShoppingBag} tone="amber" label={p.orders_count ? `View ${p.orders_count} order${p.orders_count === 1 ? '' : 's'}` : 'View orders'} onClick={() => ordersLink(p)} />
+        </div>
+        <div className="cz-menu-group">
+          <span className="cz-menu-title">Prize</span>
+          {st === 'none' && canManage && <MenuItem close={close} icon={Link2} tone="blue" label="Link to a prize" onClick={() => setForm({ product: p, focus: 'prize' })} />}
+          {st !== 'none' && <MenuItem close={close} icon={Trophy} tone="amber" label="Open prize" onClick={() => prizeLink(p)} />}
+          {st === 'ready' && canManage && <MenuItem close={close} icon={CalendarClock} tone="blue" label={p.draw_date ? 'Change draw date' : 'Set draw date'} onClick={() => setForm({ product: p, focus: 'draw' })} />}
+          {st === 'ready' && <MenuItem close={close} icon={Dices} tone="green" label="Pick the winner" onClick={() => navigate(`/draws?prize=${p.campaign_id}`)} />}
+        </div>
+        {canManage && (
+          <>
+            <div className="cz-menu-group">
+              <span className="cz-menu-title">In the app</span>
+              {Object.entries(PRODUCT_STATUS).map(([value, s]) => (
+                <MenuItem key={value} close={close} icon={s.icon} tone={s.tone === 'grey' ? undefined : s.tone} label={s.label} current={p.status === value} onClick={() => changeStatus(p, value)} />
               ))}
             </div>
-            <div className="cz-input-icon cz-grow prd-search">
-              <Search />
-              <input
-                type="text"
-                className="cz-input"
-                placeholder="Search by name or SKU"
-                aria-label="Search products"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
+            <div className="cz-menu-group">
+              <MenuItem close={close} icon={Trash2} tone="danger" label="Delete T-shirt" onClick={() => deleteProduct(p)} />
             </div>
+          </>
+        )}
+      </>
+    );
+  };
+
+  return (
+    <Layout fill>
+      <div className="orders-page prd-page">
+        {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+        {dialog && <ConfirmDialog ask={dialog.ask} subject={dialog.subject} onDone={closeDialog} />}
+
+        <div className="or-top">
+          <div className="or-head-row">
+            <div className="or-head-text">
+              <h1 className="or-title">Products</h1>
+              {products.length > 0 ? (
+                <div className="or-stats">
+                  <span className="or-stat"><Shirt size={13} /><b>{counts.all}</b> T-shirt{counts.all === 1 ? '' : 's'}</span>
+                  <span className="or-stat"><Package size={13} /><b>{counts.onSale}</b> on sale</span>
+                  {counts.ready > 0 && <span className="or-stat is-alert"><AlertCircle size={13} /><b>{counts.ready}</b> ready to draw</span>}
+                  {counts.lowStock > 0 && <span className="or-stat is-alert"><PackageX size={13} /><b>{counts.lowStock}</b> low on stock</span>}
+                  <span className="or-stat"><ShoppingBag size={13} /><b>{counts.ordered}</b> ordered</span>
+                  <span className="or-stat"><Wallet size={13} /><b>{formatIQD(counts.revenue)}</b> paid</span>
+                </div>
+              ) : (
+                <p className="or-sub">T-shirts in the shop. Link one to a prize to sell it with raffle tickets.</p>
+              )}
+            </div>
+            {canManage && (
+              <button type="button" className="cu-add" onClick={() => setForm({ create: true })}>
+                <Plus size={14} /> Add product
+              </button>
+            )}
           </div>
 
+          <div className="or-bar">
+            <Tabs label="Filter T-shirts" value={tab} onChange={setTab} items={TABS} />
+            <div className="or-bar-right">
+              <div className="or-search">
+                <Search size={13} />
+                <input type="text" placeholder="Name, SKU, prize or ID" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search T-shirts" />
+                <SearchClear value={search} onClear={() => setSearch('')} />
+              </div>
+              <Dropdown
+                label="Sort T-shirts"
+                button={({ open, toggle }) => (
+                  <button type="button" className={`or-filter-btn${open || sort !== 'newest' ? ' is-on' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open}>
+                    <ArrowDownUp size={12} /> {SORTS.find(s => s.value === sort)?.label} <ChevronDown size={12} />
+                  </button>
+                )}
+              >
+                {(close) => SORTS.map(s => (
+                  <button key={s.value} type="button" role="menuitem" className={`cz-menu-item is-plain${sort === s.value ? ' is-current' : ''}`} onClick={() => { setSort(s.value); close(); }}>
+                    <span className="cz-menu-label">{s.label}</span>
+                    {sort === s.value && <span className="cz-menu-check"><Check size={11} strokeWidth={3} /></span>}
+                  </button>
+                ))}
+              </Dropdown>
+            </div>
+          </div>
+        </div>
+
+        <div className="or-scroll">
           {loading && products.length === 0 ? (
-            <div className="cz-loading"><span className="cz-spinner" /> Loading products</div>
+            <div className="or-card"><div className="cz-loading"><span className="cz-spinner" /> Loading T-shirts</div></div>
+          ) : loadError && products.length === 0 ? (
+            <div className="or-card"><div className="cz-empty"><Shirt /><span className="cz-empty-title">Could not load T-shirts</span>
+              <button type="button" className="or-cta" onClick={fetchAll}>Try again</button></div></div>
+          ) : shown.length === 0 ? (
+            <div className="or-card"><div className="cz-empty"><Shirt />
+              <span className="cz-empty-title">{products.length === 0 ? 'No T-shirts yet' : 'Nothing here'}</span>
+              {products.length === 0 ? 'Add your first T-shirt to start selling.' : search ? 'No T-shirts match this search.' : 'No T-shirts in this tab.'}</div></div>
           ) : (
-            <div className="cz-table-wrap">
-              <table className="cz-table">
-                <thead>
-                  <tr>
-                    <th>Product</th>
-                    <th className="num">Price</th>
-                    {drawTab === 'past' ? (
-                      <th>Winner</th>
-                    ) : (
-                      <>
-                        <th className={drawTab === 'active' ? '' : 'num'}>{drawTab === 'active' ? 'Tickets' : 'Stock'}</th>
-                        <th>Status</th>
-                        <th>Draw</th>
-                      </>
-                    )}
-                    <th className="actions"><span className="prd-sr">Actions</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredProducts.length === 0 && (
-                    <tr>
-                      <td colSpan={colCount} className="prd-empty-cell">
-                        <div className="cz-empty">
-                          <Package />
-                          <span className="cz-empty-title">{products.length === 0 ? 'No products yet' : 'No products found'}</span>
-                          {products.length === 0 ? 'Add your first T-shirt to start selling.' : 'Try another tab or search term.'}
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                  {filteredProducts.map(product => {
-                    const sold = (product.tickets_required ?? 0) - (product.tickets_remaining ?? 0);
-                    const pct  = product.tickets_required > 0
-                      ? Math.min(100, Math.round((sold / product.tickets_required) * 100))
-                      : 0;
-                    const wonDate = product.winner_won_at
-                      ? new Date(product.winner_won_at).toLocaleDateString('en-US', { timeZone: IRAQ_TZ, month: 'short', day: 'numeric', year: 'numeric' })
-                      : null;
-
-                    return (
-                      <tr key={product.id} className={product.has_winner === 1 ? 'prd-row-past' : ''}>
-                        <td className="prd-product">
-                          <div className="cz-cell-media">
-                            {product.main_image_url ? (
-                              <img src={getImageUrl(product.main_image_url)} alt={product.name} className="cz-thumb" />
-                            ) : (
-                              <span className="cz-thumb prd-noimg"><Package /></span>
-                            )}
-                            <div>
-                              <div className="cz-cell-main">{product.name}</div>
-                              <div className="cz-cell-sub cz-mono">{product.sku || 'No SKU'}</div>
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="num">
-                          {product.sale_price ? (
-                            <div className="prd-price">
-                              <span className="cz-cell-main">{formatIQD(product.sale_price)}</span>
-                              <s className="cz-cell-sub">{formatIQD(product.price)}</s>
-                            </div>
-                          ) : (
-                            <span className="cz-cell-main">{formatIQD(product.price)}</span>
+            <div className="prz-grid">
+              {rows.map((p) => {
+                const S = statusOf(p);
+                const SIcon = S.icon;
+                const st = stageOf(p);
+                const G = PRIZE_STAGE[st];
+                const prize = campaignById[p.campaign_id];
+                const stock = Number(p.stock_quantity) || 0;
+                const total = Number(p.tickets_required) || 0;
+                const sold = Number(p.tickets_sold) || 0;
+                const onSale = Number(p.sale_price) > 0 && Number(p.sale_price) < Number(p.price);
+                const off = onSale ? Math.round((1 - Number(p.sale_price) / Number(p.price)) * 100) : 0;
+                return (
+                  <article
+                    key={p.id}
+                    className={`prz-card prd-card is-${st === 'none' ? 'rose' : G.tone}${p.status !== 'active' ? ' is-off' : ''}`}
+                    tabIndex={0}
+                    onClick={() => setDetailId(p.id)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setDetailId(p.id); }}
+                  >
+                    <div className="prz-cover prd-cover">
+                      <Img src={imageOf(p)} className="prz-cover-img" fallback={<span className="prz-cover-img is-empty"><Shirt size={34} /></span>} />
+                      <span className={`prz-state is-${S.tone}`}><SIcon size={12} />{S.label}</span>
+                      {onSale && <span className="prd-off">−{off}%</span>}
+                      <span className="prz-kebab-wrap">
+                        <Dropdown
+                          label={`Actions for ${p.name}`}
+                          button={({ open, toggle }) => (
+                            <button type="button" className={`prz-kebab${open ? ' is-open' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open} aria-label={`Actions for ${p.name}`}>
+                              <MoreHorizontal size={16} />
+                            </button>
                           )}
-                        </td>
+                        >
+                          {(close) => menu(p, close)}
+                        </Dropdown>
+                      </span>
+                    </div>
 
-                        {drawTab === 'past' ? (
-                          <td>
-                            {product.winner_name ? (
-                              <div className="cz-cell-media">
-                                <span className="cz-avatar">{product.winner_name[0]?.toUpperCase()}</span>
-                                <div>
-                                  <div className="cz-cell-main">{product.winner_name}</div>
-                                  <div className="cz-cell-sub prd-winner-sub">
-                                    <span className="prd-inline"><Ticket /> <span className="cz-mono">{product.winner_ticket}</span></span>
-                                    {wonDate && <span>Won {wonDate}</span>}
-                                  </div>
-                                </div>
-                              </div>
-                            ) : (
-                              <span className="cz-muted">—</span>
-                            )}
-                          </td>
-                        ) : (
-                          <>
-                            {drawTab === 'active' ? (
-                              <td className="prd-tickets">
-                                <div className="prd-tickets-line">
-                                  <span className="cz-num">{sold}/{product.tickets_required}</span>
-                                  <span className="cz-muted cz-num">{pct}%</span>
-                                </div>
-                                <div className={`cz-progress${pct >= 100 ? '' : ' is-rose'}`}><span style={{ width: `${pct}%` }} /></div>
-                              </td>
-                            ) : (
-                              <td className={`num${product.stock_quantity > 0 ? '' : ' prd-out'}`}>
-                                {product.stock_quantity}
-                              </td>
-                            )}
-                            <td><StatusBadge status={product.status} /></td>
-                            <td>
-                              {product.campaign_id ? (
-                                <div className="prd-draw">
-                                  {productLifecycle(product) === 'ready_to_draw' && (
-                                    <StatusBadge status="ready_to_draw" label="Sold out, ready to draw" />
-                                  )}
-                                  {product.draw_date ? (
-                                    <StatusBadge
-                                      tone="blue"
-                                      icon={Calendar}
-                                      label={`Draw ${new Date(product.draw_date).toLocaleDateString('en-US', { timeZone: IRAQ_TZ, month: 'short', day: 'numeric' })}`}
-                                    />
-                                  ) : (
-                                    <span className="cz-cell-sub">Draw date after sell-out</span>
-                                  )}
-                                </div>
-                              ) : (
-                                <span className="cz-cell-sub">No prize linked</span>
-                              )}
-                            </td>
-                          </>
+                    <div className="prz-body prd-body">
+                      <div className="prd-line">
+                        <h3>{p.name}</h3>
+                        <span className="prd-price"><b>{formatIQD(priceOf(p))}</b>{onSale && <s>{formatIQD(p.price)}</s>}</span>
+                      </div>
+                      <div className="prd-meta">
+                        <span className="prd-id">#{p.id}</span>
+                        <span className={`prd-stock${stock <= 0 ? ' is-out' : stock <= LOW_STOCK ? ' is-low' : ''}`}>
+                          {stock <= 0 ? 'Out of stock' : `${stock} in stock`}
+                        </span>
+                        {p.colors?.length > 0 && (
+                          <span className="prd-dots" title={p.colors.map(c => c.name).join(', ')}>
+                            {p.colors.slice(0, 4).map(c => <i key={c.id || c.name} style={{ background: c.code }} />)}
+                            {p.colors.length > 4 && <em>+{p.colors.length - 4}</em>}
+                          </span>
                         )}
+                      </div>
 
-                        <td className="actions">
-                          {isPastDraw(product) ? (
-                            <button
-                              type="button"
-                              className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm"
-                              onClick={() => handleView(product)}
-                              title="Draw completed — view only"
-                              aria-label="View product (read only)"
-                            >
-                              <Lock />
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm"
-                              onClick={() => { setIsLocked(false); handleEdit(product); }}
-                              title={isReadyForDraw(product) ? 'Sold out — set the draw date' : 'Edit product'}
-                              aria-label="Edit product"
-                            >
-                              <Pencil />
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                      {st === 'none' ? (
+                        <button type="button" className="prd-prize is-missing" disabled={!canManage} onClick={(e) => { e.stopPropagation(); if (canManage) setForm({ product: p, focus: 'prize' }); }}>
+                          <span className="prd-ring is-empty"><Link2 size={13} /></span>
+                          <span className="prd-prize-text"><b>No prize linked</b><small>Sells without tickets</small></span>
+                          {canManage && <em>Link</em>}
+                        </button>
+                      ) : (() => {
+                        const pct = total > 0 ? Math.min(100, Math.round((sold / total) * 100)) : 0;
+                        return (
+                          <div className="prd-prize" title={prize?.title || `Prize #${p.campaign_id}`}>
+                            <span className="prd-ring">
+                              <svg className="prd-ring-svg" viewBox="0 0 36 36" aria-hidden="true">
+                                <circle cx="18" cy="18" r="15.5" className="prd-ring-track" />
+                                <circle cx="18" cy="18" r="15.5" className="prd-ring-fill" strokeDasharray={`${(pct * 97.4) / 100} 97.4`} transform="rotate(-90 18 18)" />
+                              </svg>
+                              {st === 'drawn' ? <Trophy size={12} /> : <b>{pct}%</b>}
+                            </span>
+                            <span className="prd-prize-text">
+                              <b>{prize?.title || `Prize #${p.campaign_id}`}</b>
+                              <small>{total > 0 ? <>{sold} of {total} ticket{total === 1 ? '' : 's'} sold</> : 'Prize linked'}</small>
+                            </span>
+                          </div>
+                        );
+                      })()}
+                    </div>
+
+                    <div className="prd-foot">
+                      <span className={`prd-foot-note${st === 'drawn' ? ' is-gold' : st === 'ready' ? ' is-amber' : ''}`}>
+                        {st === 'drawn' ? <><Trophy size={12} /> {p.winner_name || 'Winner picked'} won</>
+                          : st === 'none' ? <>Added {fmtDay(p.created_at)}</>
+                          : st === 'ready' ? <><Timer size={12} /> {p.draw_date ? `Draw ${relative(p.draw_date)}` : 'Ready to draw'}</>
+                          : p.draw_date ? <><CalendarDays size={12} /> Draw {relative(p.draw_date)}</>
+                          : <>{total - sold} left to sell</>}
+                      </span>
+                      {st === 'ready' ? (
+                        <button type="button" className="prz-go" onClick={(e) => { e.stopPropagation(); navigate(`/draws?prize=${p.campaign_id}`); }}>
+                          <Dices size={13} /> Draw
+                        </button>
+                      ) : (
+                        <span className="prd-sold" title={`${p.units_ordered || 0} ordered · ${formatIQD(p.paid_revenue || 0)} paid`}><b>{p.units_ordered || 0}</b> ordered</span>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
         </div>
 
-        {/* Product Modal */}
-        <ProductModal
-          show={showModal}
-          onClose={() => { setShowModal(false); setIsLocked(false); }}
-          onSubmit={handleSubmit}
-          formData={formData}
-          onInputChange={handleInputChange}
-          existingImages={existingImages}
-          imagePreviews={imagePreviews}
-          selectedImages={selectedImages}
-          onImageChange={handleImageChange}
-          onRemoveExistingImage={removeExistingImage}
-          onRemoveNewImage={removeNewImage}
-          loading={loading}
-          isEditing={!!editingProduct}
-          isLocked={isLocked}
-          onDelete={() => handleDelete(editingProduct?.id)}
-          onAddColor={handleAddColor}
-          onRemoveColor={handleRemoveColor}
-          onAddSize={handleAddSize}
-          onRemoveSize={handleRemoveSize}
-          campaigns={campaigns}
-          allProducts={products}
-          editingProductId={editingProduct?.id || null}
-        />
+        <Pager {...pager} noun="T-shirts" sizes={CARD_PAGE_SIZES} />
+
+        {detail && (
+          <ProductDetailModal
+            product={detail}
+            prize={campaignById[detail.campaign_id]}
+            onClose={() => setDetailId(null)}
+            onEdit={(focus) => setForm({ product: detail, focus })}
+            onDelete={() => deleteProduct(detail)}
+            onStatus={(to) => changeStatus(detail, to)}
+            canManage={canManage}
+            onOrders={() => ordersLink(detail)}
+            onPrize={() => prizeLink(detail)}
+            onDraw={() => navigate(`/draws?prize=${detail.campaign_id}`)}
+          />
+        )}
+
+        {form && (
+          <ProductFormModal
+            product={form.product || null}
+            focus={form.focus}
+            products={products}
+            campaigns={campaigns}
+            onClose={() => setForm(null)}
+            onSaved={async (msg) => {
+              setForm(null);
+              await fetchAll();
+              setToast({ type: 'success', message: msg });
+            }}
+          />
+        )}
       </div>
     </Layout>
   );

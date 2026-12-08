@@ -1,279 +1,279 @@
-import React, { useState, useEffect } from 'react';
-import { Plus, Pencil, Trash2, Image as ImageIcon, Eye, EyeOff } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  Plus, Pencil, Trash2, Image as ImageIcon, Eye, EyeOff, ArrowUp, ArrowDown, MoreHorizontal, Smartphone,
+  Timer, Layers, ExternalLink, GripVertical,
+} from 'lucide-react';
 import Layout from '../../components/layout/Layout';
-import PageHeader from '../../components/ui/PageHeader';
-import StatusBadge from '../../components/ui/StatusBadge';
-import BannerModal from './components/BannerModal';
 import Toast from '../../components/ui/Toast';
-import { API_BASE_URL } from '../../config/api';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import Dropdown, { MenuItem } from '../../components/ui/Dropdown';
+import BannerModal from './components/BannerModal';
+import AppHomePreview from './components/AppHomePreview';
+import { API_BASE_URL, API_ENDPOINTS, getAuthHeaders } from '../../config/api';
+import { assetUrl, linkLabel, fmtDay, byCarousel, ROTATE_MS } from './bannerUtils';
+import '../orders/Orders.css';
+import '../customers/Customers.css';
+import '../../components/ui/ToggleSwitch.css';
 import './Banners.css';
+import useAccess from '../../utils/useAccess';
+
+const BANNERS_URL = `${API_BASE_URL}/api/admin/banners`;
+
+/** PUT needs every field (the backend rewrites the whole row). */
+const putBanner = (b, changes) => {
+  const next = { ...b, ...changes };
+  const body = new FormData();
+  body.append('title', next.title || '');
+  body.append('width', next.width || 1080);
+  body.append('height', next.height || 560);
+  body.append('priority', next.priority ?? 0);
+  body.append('is_active', String(Boolean(next.is_active)));
+  body.append('link_url', next.link_url || '');
+  return fetch(`${BANNERS_URL}/${b.id}`, { method: 'PUT', headers: getAuthHeaders(), body }).then(r => r.json());
+};
 
 const Banners = () => {
+  const { canManage } = useAccess('banners');
   const [banners, setBanners] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [showModal, setShowModal] = useState(false);
-  const [editingBanner, setEditingBanner] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState(null); // null | 'new' | banner
   const [toast, setToast] = useState(null);
-  const [formData, setFormData] = useState({
-    title: '',
-    image: null,
-    imagePreview: '',
-    width: 1080,
-    height: 400,
-    priority: 0,
-    is_active: true,
-    link_url: ''
-  });
+  const [dialog, setDialog] = useState(null);
+  const [slide, setSlide] = useState(0);
+  const [busy, setBusy] = useState(null);
 
-  const fetchBanners = async () => {
-    setLoading(true);
+  const ask = (a, subject) => new Promise(resolve => setDialog({ ask: a, subject, resolve }));
+  const closeDialog = useCallback((answer) => { setDialog(d => { d?.resolve(answer); return null; }); }, []);
+
+  const fetchBanners = useCallback(async () => {
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_BASE_URL}/api/admin/banners`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      const data = await response.json();
-      if (data.success) {
-        setBanners(data.banners || []);
-      } else {
-        setToast({ type: 'error', message: 'Failed to fetch banners' });
-      }
-    } catch (error) {
-      console.error('Error fetching banners:', error);
-      setToast({ type: 'error', message: 'Error fetching banners' });
+      const res = await fetch(BANNERS_URL, { headers: getAuthHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || 'Could not load banners');
+      setBanners(data.banners || []);
+    } catch (err) {
+      setToast({ type: 'error', message: err.message });
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchBanners();
-  }, []);
+    fetch(API_ENDPOINTS.PRODUCTS.LIST, { headers: getAuthHeaders() })
+      .then(r => r.json()).then(d => { if (d.success) setProducts(d.products || []); })
+      .catch(() => {});
+  }, [fetchBanners]);
 
-  const handleAddBanner = () => {
-    setEditingBanner(null);
-    setFormData({
-      title: '',
-      image: null,
-      imagePreview: '',
-      width: 1080,
-      height: 400,
-      priority: 0,
-      is_active: true,
-      link_url: ''
-    });
-    setShowModal(true);
-  };
+  const live = useMemo(() => banners.filter(b => b.is_active).sort(byCarousel), [banners]);
+  const hidden = useMemo(() => banners.filter(b => !b.is_active).sort(byCarousel), [banners]);
+  const slides = live.map(b => ({ key: b.id, src: assetUrl(b.image_url) }));
+  const nextPriority = banners.reduce((m, b) => Math.max(m, Number(b.priority) || 0), 0) + 1;
 
-  const handleEditBanner = (banner) => {
-    setEditingBanner(banner);
-    setFormData({
-      title: banner.title,
-      image: null,
-      imagePreview: `${API_BASE_URL}${banner.image_url}`,
-      width: banner.width,
-      height: banner.height,
-      priority: banner.priority,
-      is_active: banner.is_active,
-      link_url: banner.link_url || ''
-    });
-    setShowModal(true);
-  };
+  useEffect(() => { if (slide >= live.length) setSlide(0); }, [live.length, slide]);
 
-  const handleDeleteBanner = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this banner?')) return;
-
+  const toggle = async (b) => {
+    setBusy(b.id);
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_BASE_URL}/api/admin/banners/${id}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+      const res = await fetch(`${BANNERS_URL}/${b.id}/toggle`, {
+        method: 'PATCH', headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active: !b.is_active }),
       });
-      const data = await response.json();
-      if (data.success) {
-        setToast({ type: 'success', message: 'Banner deleted successfully' });
-        fetchBanners();
-      } else {
-        setToast({ type: 'error', message: data.message || 'Failed to delete banner' });
-      }
-    } catch (error) {
-      console.error('Error deleting banner:', error);
-      setToast({ type: 'error', message: 'Error deleting banner' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || 'Could not change the banner');
+      setBanners(list => list.map(x => (x.id === b.id ? { ...x, is_active: !b.is_active } : x)));
+      setToast({ type: 'success', message: b.is_active ? 'Hidden from the app' : 'Now live in the app' });
+    } catch (err) {
+      setToast({ type: 'error', message: err.message });
+    } finally {
+      setBusy(null);
     }
   };
 
-  const handleToggleActive = async (id, currentStatus) => {
+  // Reordering rewrites the live banners' priorities to n..1 in the new order.
+  const reorder = async (b, to) => {
+    const order = [...live];
+    const from = order.findIndex(x => x.id === b.id);
+    if (from < 0 || to < 0 || to >= order.length || to === from) return;
+    order.splice(from, 1);
+    order.splice(to, 0, b);
+    const changes = order.map((x, i) => ({ b: x, priority: order.length - i })).filter(c => Number(c.b.priority) !== c.priority);
+    const before = banners;
+    setBanners(list => list.map(x => { const c = changes.find(y => y.b.id === x.id); return c ? { ...x, priority: c.priority } : x; }));
+    setSlide(to);
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_BASE_URL}/api/admin/banners/${id}/toggle`, {
-        method: 'PATCH',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ is_active: !currentStatus })
-      });
-      const data = await response.json();
-      if (data.success) {
-        setToast({ type: 'success', message: 'Banner status updated' });
-        fetchBanners();
-      } else {
-        setToast({ type: 'error', message: 'Failed to update banner status' });
-      }
-    } catch (error) {
-      console.error('Error updating banner:', error);
-      setToast({ type: 'error', message: 'Error updating banner' });
+      const results = await Promise.all(changes.map(c => putBanner(c.b, { priority: c.priority })));
+      if (results.some(r => !r.success)) throw new Error('Could not save the new order');
+    } catch (err) {
+      setBanners(before);
+      setToast({ type: 'error', message: err.message });
     }
   };
 
-  const handleSaveBanner = async (data) => {
+  const remove = async (b) => {
+    const ok = await ask({
+      title: 'Delete this banner?', tone: 'red', icon: Trash2, confirm: 'Delete banner', cancel: 'Keep it',
+      body: b.is_active ? 'It disappears from the app home screen straight away. This cannot be undone.' : 'The banner and its image are deleted. This cannot be undone.',
+    }, b.title || 'Untitled banner');
+    if (!ok) return;
     try {
-      const token = localStorage.getItem('token');
-      const formDataToSend = new FormData();
-      formDataToSend.append('title', data.title);
-      formDataToSend.append('width', data.width);
-      formDataToSend.append('height', data.height);
-      formDataToSend.append('priority', data.priority);
-      formDataToSend.append('is_active', data.is_active);
-      formDataToSend.append('link_url', data.link_url);
-      
-      if (data.image) {
-        formDataToSend.append('image', data.image);
-      }
-
-      const url = editingBanner 
-        ? `${API_BASE_URL}/api/admin/banners/${editingBanner.id}`
-        : `${API_BASE_URL}/api/admin/banners`;
-      
-      const method = editingBanner ? 'PUT' : 'POST';
-
-      const response = await fetch(url, {
-        method,
-        headers: {
-          'Authorization': `Bearer ${token}`
-        },
-        body: formDataToSend
-      });
-
-      const result = await response.json();
-      if (result.success) {
-        setToast({ type: 'success', message: editingBanner ? 'Banner updated successfully' : 'Banner created successfully' });
-        setShowModal(false);
-        fetchBanners();
-      } else {
-        setToast({ type: 'error', message: result.message || 'Failed to save banner' });
-      }
-    } catch (error) {
-      console.error('Error saving banner:', error);
-      setToast({ type: 'error', message: 'Error saving banner' });
+      const res = await fetch(`${BANNERS_URL}/${b.id}`, { method: 'DELETE', headers: getAuthHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || 'Could not delete the banner');
+      setBanners(list => list.filter(x => x.id !== b.id));
+      setToast({ type: 'success', message: 'Banner deleted' });
+    } catch (err) {
+      setToast({ type: 'error', message: err.message });
     }
   };
 
-  const activeCount = banners.filter(b => b.is_active).length;
+  const saved = (msg) => {
+    setEditing(null);
+    setToast({ type: 'success', message: msg });
+    fetchBanners();
+  };
+
+  const row = (b, i, list, isLive) => {
+    const L = linkLabel(b.link_url, products);
+    const showing = isLive && i === slide % Math.max(live.length, 1);
+    return (
+      <li
+        key={b.id}
+        className={`bn-row${isLive ? '' : ' is-hidden'}${showing ? ' is-showing' : ''}`}
+        onMouseEnter={() => isLive && setSlide(i)}
+      >
+        {isLive ? <span className="bn-pos" title={`Shown ${i + 1}${['st', 'nd', 'rd'][i] || 'th'} in the carousel`}>{i + 1}</span> : <span className="bn-pos is-off"><EyeOff size={12} /></span>}
+
+        <button type="button" className="bn-thumb" onClick={() => canManage && setEditing(b)} disabled={!canManage} aria-label={canManage ? `Edit ${b.title || 'banner'}` : (b.title || 'Banner')}>
+          <img src={assetUrl(b.image_url)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
+        </button>
+
+        <div className="bn-info">
+          <b className="bn-name">{b.title || 'Untitled banner'}</b>
+          <span className={`bn-link${L.muted ? ' is-muted' : ''}`} title={b.link_url || 'Tapping does nothing'}>
+            <L.icon size={12} />Opens <em>{L.text}</em>{L.external && <ExternalLink size={11} />}
+          </span>
+          <small className="bn-meta">Added {fmtDay(b.created_at)}{b.width && b.height ? ` · ${b.width} × ${b.height}` : ''}</small>
+        </div>
+
+        <label className="bn-switch" title={b.is_active ? 'Live in the app. Click to hide.' : 'Hidden. Click to show it in the app.'}>
+          <span className="toggle-switch">
+            <input type="checkbox" checked={Boolean(b.is_active)} disabled={busy === b.id || !canManage} onChange={() => toggle(b)} />
+            <span className="slider" />
+          </span>
+          <span className={`bn-state${b.is_active ? ' is-on' : ''}`}>{b.is_active ? 'Live' : 'Hidden'}</span>
+        </label>
+
+        {!isLive || !canManage ? <span className="bn-order is-empty" aria-hidden="true" /> : (
+          <span className="bn-order">
+            <button type="button" onClick={() => reorder(b, i - 1)} disabled={i === 0} aria-label="Move up" title="Show earlier"><ArrowUp size={13} /></button>
+            <button type="button" onClick={() => reorder(b, i + 1)} disabled={i === list.length - 1} aria-label="Move down" title="Show later"><ArrowDown size={13} /></button>
+          </span>
+        )}
+
+        {!canManage ? <span className="cu-kebab is-spacer" aria-hidden="true" /> : <Dropdown
+          label="Banner actions"
+          button={({ open, toggle: t }) => (
+            <button type="button" className={`cu-kebab${open ? ' is-open' : ''}`} onClick={t} aria-label="Banner actions" aria-haspopup="menu" aria-expanded={open}><MoreHorizontal size={16} /></button>
+          )}
+        >
+          {(close) => (
+            <>
+              <MenuItem icon={Pencil} label="Edit banner" onClick={() => setEditing(b)} close={close} />
+              <MenuItem icon={b.is_active ? EyeOff : Eye} tone={b.is_active ? 'amber' : 'green'} label={b.is_active ? 'Hide from the app' : 'Show in the app'} onClick={() => toggle(b)} close={close} />
+              {isLive && i > 0 && <MenuItem icon={ArrowUp} label="Move to first" onClick={() => reorder(b, 0)} close={close} />}
+              <div className="cz-menu-group"><MenuItem icon={Trash2} tone="danger" label="Delete" onClick={() => remove(b)} close={close} /></div>
+            </>
+          )}
+        </Dropdown>}
+      </li>
+    );
+  };
 
   return (
-    <Layout>
-      <div className="cz-page bn-page">
-        <PageHeader
-          title="Banners"
-          subtitle={loading ? 'Home screen banners in the app.' : `${banners.length} banner${banners.length !== 1 ? 's' : ''} · ${activeCount} active on the app home screen.`}
-          actions={
-            <button type="button" className="cz-btn cz-btn-primary" onClick={handleAddBanner}>
-              <Plus /> Add banner
-            </button>
-          }
-        />
+    <Layout fill>
+      <div className="orders-page bn-page">
+        {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+        {dialog && <ConfirmDialog ask={dialog.ask} subject={dialog.subject} onDone={closeDialog} />}
 
-        {loading ? (
-          <div className="cz-card"><div className="cz-loading"><span className="cz-spinner" /> Loading banners</div></div>
-        ) : banners.length === 0 ? (
-          <div className="cz-card">
-            <div className="cz-empty">
-              <ImageIcon />
-              <span className="cz-empty-title">No banners yet</span>
-              Banners you add here show on the app home screen.
-              <button type="button" className="cz-btn cz-btn-secondary cz-btn-sm" style={{ marginTop: 8 }} onClick={handleAddBanner}>
-                <Plus /> Add banner
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="cz-card-grid bn-grid">
-            {banners.map((banner) => (
-              <div key={banner.id} className="cz-card bn-tile">
-                <div className="cz-media-tile bn-media">
-                  <img
-                    src={`${API_BASE_URL}${banner.image_url}`}
-                    alt={banner.title}
-                  />
-                </div>
-
-                <div className="bn-body">
-                  <div className="bn-title-row">
-                    <span className="cz-cell-main bn-title">{banner.title}</span>
-                    <StatusBadge status={banner.is_active ? 'active' : 'inactive'} />
-                  </div>
-                  <div className="cz-cell-sub">
-                    <span className="cz-num">{banner.width}×{banner.height}</span> · Priority {banner.priority}
-                  </div>
-                  {banner.link_url && (
-                    <div className="cz-cell-sub bn-link" title={banner.link_url}>{banner.link_url}</div>
-                  )}
-                </div>
-
-                <div className="bn-foot">
-                  <button
-                    type="button"
-                    className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm"
-                    onClick={() => handleToggleActive(banner.id, banner.is_active)}
-                    title={banner.is_active ? 'Deactivate' : 'Activate'}
-                    aria-label={banner.is_active ? 'Deactivate' : 'Activate'}
-                  >
-                    {banner.is_active ? <Eye /> : <EyeOff />}
-                  </button>
-                  <button
-                    type="button"
-                    className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm"
-                    onClick={() => handleEditBanner(banner)}
-                    title="Edit"
-                    aria-label="Edit"
-                  >
-                    <Pencil />
-                  </button>
-                  <button
-                    type="button"
-                    className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm bn-delete"
-                    onClick={() => handleDeleteBanner(banner.id)}
-                    title="Delete"
-                    aria-label="Delete"
-                  >
-                    <Trash2 />
-                  </button>
-                </div>
+        <div className="or-top">
+          <div className="or-head-row">
+            <div className="or-head-text">
+              <h1 className="or-title">Banners</h1>
+              <div className="or-stats">
+                <span className="or-stat"><Layers size={13} /><b>{live.length}</b> live in the app</span>
+                <span className="or-stat"><EyeOff size={13} /><b>{hidden.length}</b> hidden</span>
+                <span className="or-stat"><Timer size={13} />Rotates every <b>{ROTATE_MS / 1000}s</b></span>
               </div>
-            ))}
+            </div>
+            {canManage && <button type="button" className="or-cta" onClick={() => setEditing('new')}><Plus size={14} /> Add banner</button>}
           </div>
-        )}
+        </div>
 
-        {showModal && (
+        <div className="or-scroll bn-scroll">
+          <div className="bn-grid">
+            <div className="bn-main">
+              {loading ? (
+                <section className="bn-card"><div className="cz-loading"><span className="cz-spinner" /> Loading banners</div></section>
+              ) : banners.length === 0 ? (
+                <section className="bn-card bn-empty">
+                  <span className="bn-empty-art"><ImageIcon size={26} /></span>
+                  <b>Add your first banner</b>
+                  <small>Banners rotate at the top of the app's Home screen. Use them for a new prize, a draw date or new T-shirts.</small>
+                  {canManage && <button type="button" className="cz-btn cz-btn-primary" onClick={() => setEditing('new')}><Plus /> Add banner</button>}
+                </section>
+              ) : (
+                <>
+                  <section className="bn-card">
+                    <div className="bn-card-head">
+                      <h2>In the app</h2>
+                      <span>{live.length ? (canManage ? 'Shown in this order. Use the arrows to change it.' : 'Shown in this order.') : canManage ? 'Nothing live. Turn a banner on to show it.' : 'Nothing live right now.'}</span>
+                    </div>
+                    {live.length > 0 ? (
+                      <ul className="bn-list">{live.map((b, i, l) => row(b, i, l, true))}</ul>
+                    ) : (
+                      <div className="bn-none"><GripVertical size={14} />The Home screen shows the default picture until a banner is live.</div>
+                    )}
+                  </section>
+
+                  {hidden.length > 0 && (
+                    <section className="bn-card">
+                      <div className="bn-card-head">
+                        <h2>Hidden</h2>
+                        <span>Saved, but customers don't see these.</span>
+                      </div>
+                      <ul className="bn-list">{hidden.map((b, i, l) => row(b, i, l, false))}</ul>
+                    </section>
+                  )}
+                </>
+              )}
+            </div>
+
+            <aside className="bn-side">
+              <div className="bn-preview-card">
+                <div className="bn-preview-head"><Smartphone size={13} />How it looks in the app</div>
+                <div className="bn-preview-body">
+                  <AppHomePreview slides={slides} index={slide} onIndex={setSlide} />
+                </div>
+                {live.length > 0 && (
+                  <div className="bn-preview-foot">
+                    <b>{live[slide % live.length]?.title || 'Untitled banner'}</b>
+                    <span>{slide % live.length + 1} of {live.length}</span>
+                  </div>
+                )}
+              </div>
+              <p className="bn-tip">Best image size <b>1080 × 560 px</b>. The app fills the space and trims the edges, so keep text and faces away from the sides.</p>
+            </aside>
+          </div>
+        </div>
+
+        {editing && (
           <BannerModal
-            banner={editingBanner}
-            formData={formData}
-            setFormData={setFormData}
-            onSave={handleSaveBanner}
-            onClose={() => setShowModal(false)}
-          />
-        )}
-
-        {toast && (
-          <Toast
-            type={toast.type}
-            message={toast.message}
-            onClose={() => setToast(null)}
+            banner={editing === 'new' ? null : editing}
+            products={products}
+            nextPriority={nextPriority}
+            onClose={() => setEditing(null)}
+            onSaved={saved}
           />
         )}
       </div>

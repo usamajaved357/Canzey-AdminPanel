@@ -579,7 +579,7 @@ export async function getOrderById(req, res) {
     const { orderId } = req.params;
 
     const [orders] = await pool.query(
-      `SELECT o.*, c.first_name, c.last_name, c.email 
+      `SELECT o.*, c.first_name, c.last_name, c.email, c.phone_number AS customer_phone
        FROM orders o 
        JOIN customers c ON o.customer_id = c.id 
        WHERE o.id = ?`,
@@ -598,14 +598,33 @@ export async function getOrderById(req, res) {
     // Admin notes are private to the team.
     if (isCustomerToken(req)) delete order.admin_notes;
 
+    // Admin only: how many orders this customer has, and which one this is.
+    if (!isCustomerToken(req)) {
+      const [[counts]] = await pool.query(
+        `SELECT COUNT(*) AS total, SUM(id <= ?) AS position FROM orders WHERE customer_id = ?`,
+        [order.id, order.customer_id]
+      );
+      order.customer_order_count = Number(counts.total) || 1;
+      order.customer_order_number = Number(counts.position) || 1;
+    }
+
     // Get order items
     const [orderItems] = await pool.execute(
       `SELECT 
         oi.*,
-        c.title as campaign_title
+        c.title as campaign_title,
+        COALESCE(NULLIF(oi.product_image, ''), p.main_image_url) AS image,
+        (SELECT pc.color_name FROM product_colors pc
+          WHERE pc.product_id = oi.product_id AND (pc.color_code = oi.color OR pc.color_name = oi.color)
+          LIMIT 1) AS color_name,
+        (SELECT pc.color_code FROM product_colors pc
+          WHERE pc.product_id = oi.product_id AND (pc.color_code = oi.color OR pc.color_name = oi.color)
+          LIMIT 1) AS color_hex
       FROM order_items oi
       LEFT JOIN campaigns c ON oi.campaign_id = c.id
-      WHERE oi.order_id = ?`,
+      LEFT JOIN products p ON p.id = oi.product_id
+      WHERE oi.order_id = ?
+      ORDER BY oi.id`,
       [orderId]
     );
 
@@ -631,8 +650,13 @@ export async function getOrderById(req, res) {
     const items = orderItems.map(item => {
       const quantity = Number(item.quantity) || 0;
       const donated = Math.min(Number(item.donated_quantity) || 0, quantity);
+      // Readable colour for the admin: product_colors name, else the raw value; hex kept for a swatch.
+      const isHex = /^#?[0-9a-f]{6}$/i.test(String(item.color || ''));
       return {
         ...item,
+        image: item.image || null,
+        color_name: item.color_name || (item.color && !isHex ? item.color : null),
+        color_hex: item.color_hex || (isHex ? (String(item.color).startsWith('#') ? item.color : `#${item.color}`) : null),
         donated_quantity: donated,
         deliverable_quantity: quantity - donated,
       };
@@ -706,7 +730,9 @@ export async function getAllOrders(req, res) {
           (SELECT COALESCE(SUM(quantity), 0) FROM order_items WHERE order_id = o.id) as total_units,
           (SELECT COALESCE(SUM(donated_quantity), 0) FROM order_items WHERE order_id = o.id) as donated_items,
           (SELECT product_name FROM order_items WHERE order_id = o.id ORDER BY id LIMIT 1) as first_item,
-          (SELECT product_image FROM order_items WHERE order_id = o.id ORDER BY id LIMIT 1) as first_image
+          (SELECT COALESCE(NULLIF(oi.product_image, ''), p.main_image_url)
+             FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id
+            WHERE oi.order_id = o.id ORDER BY oi.id LIMIT 1) as first_image
         FROM orders o
         LEFT JOIN customers c ON o.customer_id = c.id
         WHERE 1=1
@@ -714,13 +740,10 @@ export async function getAllOrders(req, res) {
     }
     // Shared filters for the page, the total count and the stats.
     // Dates are Iraq calendar days (YYYY-MM-DD); the DB stores UTC.
+    // The status filter is added last: the stats (tab counts) ignore it, so every
+    // tab keeps its count whichever tab is open.
     let where = '';
     const params = [];
-
-    if (status) {
-      where += ` AND o.order_status = ?`;
-      params.push(status);
-    }
 
     if (customer_id) {
       where += ` AND o.customer_id = ?`;
@@ -742,9 +765,19 @@ export async function getAllOrders(req, res) {
     const term = String(search || '').trim();
     if (term) {
       const like = `%${term}%`;
+      // Also matches the T-shirt in the order (Products and Prizes link here by T-shirt name)
       where += ` AND (o.order_number LIKE ? OR CAST(o.id AS CHAR) = ? OR c.email LIKE ?
-                 OR CONCAT(COALESCE(c.first_name, ''), ' ', COALESCE(c.last_name, '')) LIKE ?)`;
-      params.push(like, term, like, like);
+                 OR CONCAT(COALESCE(c.first_name, ''), ' ', COALESCE(c.last_name, '')) LIKE ?
+                 OR EXISTS (SELECT 1 FROM order_items si WHERE si.order_id = o.id
+                            AND (si.product_name LIKE ? OR si.product_sku LIKE ?)))`;
+      params.push(like, term, like, like, like, like);
+    }
+
+    const baseWhere = where;
+    const baseParams = [...params];
+    if (status) {
+      where += ` AND o.order_status = ?`;
+      params.push(status);
     }
 
     query += where + ` ORDER BY o.created_at DESC LIMIT ? OFFSET ?`;
@@ -766,17 +799,60 @@ export async function getAllOrders(req, res) {
                 SUM(o.order_status = 'cancelled') AS cancelled_orders
          FROM orders o
          LEFT JOIN customers c ON o.customer_id = c.id
-         WHERE 1=1 ${where}`,
-        params
+         WHERE 1=1 ${baseWhere}`,
+        baseParams
       );
-      total = Number(summary.total_orders) || 0;
       stats = Object.fromEntries(Object.entries(summary).map(([k, v]) => [k, Number(v) || 0]));
+      total = status ? (stats[`${status}_orders`] ?? 0) : stats.total_orders;
+    }
+
+    // What to pack: every line of the orders on this page, with photo, size and colour.
+    const linesByOrder = new Map();
+    if (!isExport && orders.length > 0) {
+      const ids = orders.map(o => o.id);
+      const [lines] = await pool.query(
+        `SELECT oi.order_id, oi.id, oi.product_id, oi.product_name, oi.product_sku,
+                COALESCE(NULLIF(oi.product_image, ''), p.main_image_url) AS image,
+                oi.size, oi.color, oi.quantity, oi.donated_quantity,
+                (SELECT pc.color_name FROM product_colors pc
+                  WHERE pc.product_id = oi.product_id AND (pc.color_code = oi.color OR pc.color_name = oi.color)
+                  LIMIT 1) AS color_name,
+                (SELECT pc.color_code FROM product_colors pc
+                  WHERE pc.product_id = oi.product_id AND (pc.color_code = oi.color OR pc.color_name = oi.color)
+                  LIMIT 1) AS color_code
+         FROM order_items oi
+         LEFT JOIN products p ON p.id = oi.product_id
+         WHERE oi.order_id IN (?)
+         ORDER BY oi.order_id, oi.id`,
+        [ids]
+      );
+      for (const l of lines) {
+        const qty = Number(l.quantity) || 0;
+        const donated = Math.min(qty, Number(l.donated_quantity) || 0);
+        const isHex = /^#?[0-9a-f]{6}$/i.test(String(l.color || ''));
+        const list = linesByOrder.get(l.order_id) || [];
+        list.push({
+          id: l.id,
+          product_id: l.product_id,
+          name: l.product_name,
+          sku: l.product_sku || null,
+          image: l.image || null,
+          size: l.size || null,
+          color: l.color_name || (l.color && !isHex ? l.color : null),
+          color_code: l.color_code || (isHex ? (String(l.color).startsWith('#') ? l.color : `#${l.color}`) : null),
+          quantity: qty,
+          donated,
+          to_ship: qty - donated,
+        });
+        linesByOrder.set(l.order_id, list);
+      }
     }
 
     // Parse shipping_address JSON
     const ordersWithParsedAddress = orders.map(order => {
       const parsed = { ...order, shipping_address: parseShippingAddress(order.shipping_address) };
-      return isExport ? parsed : withDonationCounts(parsed);
+      if (isExport) return parsed;
+      return { ...withDonationCounts(parsed), lines: linesByOrder.get(order.id) || [] };
     });
 
     res.json({

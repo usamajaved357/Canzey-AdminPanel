@@ -1,6 +1,6 @@
 import express from 'express';
-import { createCampaign, listAllCampaignsAdmin, updateCampaign, deleteCampaign } from '../controllers/campaignController.js';
-import { authenticateToken, requireAdmin } from '../middleware/auth.js';
+import { createCampaign, listAllCampaignsAdmin, updateCampaign, updateCampaignStatus, deleteCampaign } from '../controllers/campaignController.js';
+import { authenticateToken, requireAccess } from '../middleware/auth.js';
 import upload from '../middleware/upload.js';
 
 const router = express.Router();
@@ -9,7 +9,7 @@ const router = express.Router();
  * POST /api/admin/campaigns
  * Create new campaign (admin only)
  */
-router.post('/', authenticateToken, requireAdmin, upload.array('images', 5), async (req, res) => {
+router.post('/', authenticateToken, requireAccess('prizes'), upload.array('images', 5), async (req, res) => {
   try {
     // Add image paths to request body if files were uploaded
     const campaignData = { ...req.body };
@@ -41,7 +41,7 @@ router.post('/', authenticateToken, requireAdmin, upload.array('images', 5), asy
  * GET /api/admin/campaigns
  * Get all campaigns (admin only)
  */
-router.get('/', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/', authenticateToken, requireAccess(['prizes', 'products', 'draws', 'tickets']), async (req, res) => {
   const result = await listAllCampaignsAdmin();
 
   if (!result.success) {
@@ -61,7 +61,7 @@ router.get('/', authenticateToken, requireAdmin, async (req, res) => {
  * PUT /api/admin/campaigns/:id
  * Update campaign (admin only)
  */
-router.put('/:id', authenticateToken, requireAdmin, upload.array('images', 5), async (req, res) => {
+router.put('/:id', authenticateToken, requireAccess('prizes'), upload.array('images', 5), async (req, res) => {
   try {
     const campaignId = parseInt(req.params.id);
     
@@ -92,10 +92,25 @@ router.put('/:id', authenticateToken, requireAdmin, upload.array('images', 5), a
 });
 
 /**
+ * PATCH /api/admin/campaigns/:id/status
+ * Body: { status: 'active' | 'inactive' | 'closed' }
+ */
+router.patch('/:id/status', authenticateToken, requireAccess('prizes'), async (req, res) => {
+  try {
+    const result = await updateCampaignStatus(parseInt(req.params.id, 10), req.body?.status);
+    if (!result.success) return res.status(400).json({ success: false, message: result.error });
+    res.json(result);
+  } catch (error) {
+    console.error('Campaign status error:', error);
+    res.status(500).json({ success: false, message: 'Error updating prize status' });
+  }
+});
+
+/**
  * DELETE /api/admin/campaigns/:id
  * Delete campaign (admin only)
  */
-router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.delete('/:id', authenticateToken, requireAccess('prizes'), async (req, res) => {
   const campaignId = parseInt(req.params.id);
   const force = req.query.force === '1' || req.query.force === 'true';
   const result = await deleteCampaign(campaignId, { force });

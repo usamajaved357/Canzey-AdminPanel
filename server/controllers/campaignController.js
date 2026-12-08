@@ -103,7 +103,21 @@ export async function listAllCampaignsAdmin() {
         pp.tickets_sold AS shirts_sold,
         pp.tickets_remaining AS shirts_remaining,
         pp.draw_date,
-        (SELECT COUNT(*) FROM campaign_tickets ct WHERE ct.campaign_id = c.id AND ct.is_winner = 1) AS winner_count
+        pp.countdown_start_tickets,
+        lp.name AS product_name,
+        lp.main_image_url AS product_image,
+        lp.status AS product_status,
+        (SELECT COUNT(*) FROM campaign_tickets ct WHERE ct.campaign_id = c.id AND ct.is_winner = 1) AS winner_count,
+        (SELECT COUNT(*) FROM campaign_tickets ct WHERE ct.campaign_id = c.id) AS tickets_count,
+        (SELECT COUNT(*) FROM campaign_tickets ct WHERE ct.campaign_id = c.id AND ct.source = 'donation') AS donated_tickets,
+        (SELECT COUNT(DISTINCT ct.customer_id) FROM campaign_tickets ct WHERE ct.campaign_id = c.id) AS participants,
+        (SELECT COALESCE(SUM(oi.total_price), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
+          WHERE oi.campaign_id = c.id AND o.payment_status = 'paid') AS paid_revenue,
+        (SELECT ct.ticket_number FROM campaign_tickets ct WHERE ct.campaign_id = c.id AND ct.is_winner = 1 ORDER BY ct.won_at LIMIT 1) AS winner_ticket,
+        (SELECT ct.won_at FROM campaign_tickets ct WHERE ct.campaign_id = c.id AND ct.is_winner = 1 ORDER BY ct.won_at LIMIT 1) AS winner_at,
+        (SELECT ct.customer_id FROM campaign_tickets ct WHERE ct.campaign_id = c.id AND ct.is_winner = 1 ORDER BY ct.won_at LIMIT 1) AS winner_customer_id,
+        (SELECT CONCAT_WS(' ', cu.first_name, cu.last_name) FROM campaign_tickets ct JOIN customers cu ON cu.id = ct.customer_id
+          WHERE ct.campaign_id = c.id AND ct.is_winner = 1 ORDER BY ct.won_at LIMIT 1) AS winner_name
        FROM campaigns c
        LEFT JOIN product_prizes pp
          ON pp.id = (
@@ -111,6 +125,7 @@ export async function listAllCampaignsAdmin() {
            WHERE campaign_id = c.id AND is_active = 1
            ORDER BY id DESC LIMIT 1
          )
+       LEFT JOIN products lp ON lp.id = pp.product_id
        ORDER BY c.created_at DESC`
     );
 
@@ -173,6 +188,10 @@ export async function listAllCampaignsAdmin() {
         ...campaign,
         lifecycle,
         sales_progress_percent: salesProgressPercent(campaign.shirts_sold, campaign.shirts_allocated),
+        tickets_count: Number(campaign.tickets_count) || 0,
+        donated_tickets: Number(campaign.donated_tickets) || 0,
+        participants: Number(campaign.participants) || 0,
+        paid_revenue: Number(campaign.paid_revenue) || 0,
         products: productsByCampaign[campaign.id] || [],
         images: imagesByCampaign[campaign.id] || []
       };
@@ -284,6 +303,21 @@ export async function listActiveCampaigns() {
 /**
  * Update campaign (admin only)
  */
+export const CAMPAIGN_STATUSES = ['active', 'inactive', 'closed'];
+
+/**
+ * Change only a prize's status (admin quick action).
+ * active: shown and on sale; inactive: hidden from the app; closed: ended, no more sales.
+ */
+export async function updateCampaignStatus(campaignId, status) {
+  if (!CAMPAIGN_STATUSES.includes(status)) {
+    return { success: false, error: `Status must be one of: ${CAMPAIGN_STATUSES.join(', ')}` };
+  }
+  const [result] = await pool.execute('UPDATE campaigns SET status = ? WHERE id = ?', [status, campaignId]);
+  if (result.affectedRows === 0) return { success: false, error: 'Prize not found' };
+  return { success: true, status };
+}
+
 export async function updateCampaign(campaignId, updateData) {
   try {
     console.log('📝 [UPDATE CAMPAIGN] Request received');
@@ -354,16 +388,23 @@ export async function updateCampaign(campaignId, updateData) {
       );
     }
 
-    // Handle images: delete old ones and insert new ones if new images uploaded
-    if (image_urls && image_urls.length > 0) {
+    // Handle images: rebuild the gallery when new images were uploaded, or when the
+    // admin sent the list of images to keep (so removing an image alone also saves).
+    if ((image_urls && image_urls.length > 0) || existing_images !== undefined) {
       // Parse existing_images if provided
       let keepImages = [];
       if (existing_images) {
         try {
           keepImages = typeof existing_images === 'string' ? JSON.parse(existing_images) : existing_images;
         } catch (e) {
-          keepImages = [];
+          keepImages = null;
         }
+        if (!Array.isArray(keepImages)) {
+          // Unreadable list: never wipe the gallery on a bad request
+          connection.release();
+          return { success: false, error: 'existing_images must be a JSON array of image URLs' };
+        }
+        keepImages = keepImages.filter(u => typeof u === 'string' && u);
       }
 
       // Delete images not in keepImages
@@ -386,11 +427,9 @@ export async function updateCampaign(campaignId, updateData) {
         );
       }
 
-      // Update main image_url to first image
+      // Main image_url follows the first image (cleared when none are left)
       const allImages = [...keepImages, ...image_urls];
-      if (allImages.length > 0) {
-        await connection.execute('UPDATE campaigns SET image_url = ? WHERE id = ?', [allImages[0], campaignId]);
-      }
+      await connection.execute('UPDATE campaigns SET image_url = ? WHERE id = ?', [allImages[0] || null, campaignId]);
     }
     
     const [campaigns] = await connection.execute('SELECT * FROM campaigns WHERE id = ?', [campaignId]);

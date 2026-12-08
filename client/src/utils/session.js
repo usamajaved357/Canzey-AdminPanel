@@ -40,11 +40,16 @@ function isApiCall(url) {
   return typeof url === 'string' && url.includes('/api/') && !url.includes('/api/admin/signin');
 }
 
-async function isAuthFailure(status, readMessage) {
-  if (status === 401) return true;
-  if (status !== 403) return false;
-  const message = await readMessage();
-  return AUTH_FAILURE_MESSAGES.includes(message);
+// Codes middleware/auth.js sends when the admin account was switched off or removed.
+const ACCOUNT_OFF_CODES = ['admin_inactive', 'admin_removed'];
+
+/** null when the call is fine; otherwise the reason to end the session. */
+async function authFailure(status, readBody) {
+  if (status !== 401 && status !== 403) return null;
+  const body = (await readBody()) || {};
+  if (ACCOUNT_OFF_CODES.includes(body.code)) return 'inactive';
+  if (status === 401) return 'expired';
+  return AUTH_FAILURE_MESSAGES.includes(body.message) ? 'expired' : null;
 }
 
 /** Watch every fetch/axios call for an expired or rejected admin login. */
@@ -54,14 +59,14 @@ export function installSessionGuards() {
     const response = await originalFetch(input, init);
     const url = typeof input === 'string' ? input : input?.url;
     if (isApiCall(url) && localStorage.getItem('token')) {
-      const failed = await isAuthFailure(response.status, async () => {
+      const reason = await authFailure(response.status, async () => {
         try {
-          return (await response.clone().json())?.message;
+          return await response.clone().json();
         } catch {
           return undefined;
         }
       });
-      if (failed) endSession('expired');
+      if (reason) endSession(reason);
     }
     return response;
   };
@@ -71,8 +76,8 @@ export function installSessionGuards() {
     async (error) => {
       const res = error?.response;
       if (res && isApiCall(res.config?.url) && localStorage.getItem('token')) {
-        const failed = await isAuthFailure(res.status, async () => res.data?.message);
-        if (failed) endSession('expired');
+        const reason = await authFailure(res.status, async () => res.data);
+        if (reason) endSession(reason);
       }
       return Promise.reject(error);
     }

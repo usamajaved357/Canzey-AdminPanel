@@ -1,49 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  LayoutDashboard, ShoppingBag, Users, Trophy, Shirt, Dices, Ticket, Bell, Image, Tag,
-  ShieldCheck, FlaskConical, X, Search, LogOut,
-} from 'lucide-react';
+import { X, Search, LogOut, CornerDownLeft, ChevronRight } from 'lucide-react';
+import { SECTIONS } from './navConfig';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { canOpenPath, hasFullAccess } from '../../utils/roles';
+import { canOpenPath, homePathFor } from '../../utils/roles';
 import { getImageUrl } from '../../config/api';
 import './Sidebar.css';
-
-const SECTIONS = [
-  {
-    title: 'Sales',
-    items: [
-      { icon: LayoutDashboard, label: 'Overview', path: '/home' },
-      { icon: ShoppingBag, label: 'Orders', path: '/orders' },
-      { icon: Users, label: 'Customers', path: '/customers' },
-    ],
-  },
-  {
-    title: 'Prizes',
-    items: [
-      { icon: Trophy, label: 'Prizes', path: '/campaigns' },
-      { icon: Shirt, label: 'Products', path: '/products' },
-      { icon: Dices, label: 'Draws', path: '/draws' },
-      { icon: Ticket, label: 'Tickets', path: '/tickets' },
-    ],
-  },
-  {
-    title: 'Marketing',
-    items: [
-      { icon: Bell, label: 'Notifications', path: '/notifications' },
-      { icon: Image, label: 'Banners', path: '/banners' },
-      { icon: Tag, label: 'Promos', path: '/promos' },
-    ],
-  },
-  {
-    title: 'Admin',
-    items: [
-      { icon: ShieldCheck, label: 'Admin users', path: '/users' },
-      { icon: FlaskConical, label: 'Testing', path: '/settings' },
-    ],
-  },
-];
+import SearchClear from '../ui/SearchClear';
 
 const ROLE_LABELS = { super_admin: 'Super admin', admin: 'Admin', manager: 'Manager', staff: 'Staff' };
+const ROLE_TONES = { super_admin: 'rose', admin: 'violet', manager: 'blue', staff: 'grey' };
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
 
 const isActive = (pathname, path) =>
   pathname === path || pathname.startsWith(`${path}/`) || (path === '/home' && pathname === '/dashboard');
@@ -55,15 +21,16 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user, onLogout }) => {
   const navigate = useNavigate();
   const [orderQuery, setOrderQuery] = useState('');
   const searchRef = useRef(null);
-  const fullAccess = hasFullAccess(user?.role);
+  const me = user || undefined;
+  const canSearchOrders = canOpenPath('/orders', me); // ⌘K order search
 
   const sections = SECTIONS
-    .map(section => ({ ...section, items: section.items.filter(item => canOpenPath(item.path)) }))
+    .map(section => ({ ...section, items: section.items.filter(item => canOpenPath(item.path, me)) }))
     .filter(section => section.items.length > 0);
 
   // ⌘K / Ctrl+K jumps to the order search.
   useEffect(() => {
-    if (!fullAccess) return undefined;
+    if (!canSearchOrders) return undefined;
     const onKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -73,26 +40,32 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user, onLogout }) => {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [fullAccess, setSidebarOpen]);
+  }, [canSearchOrders, setSidebarOpen]);
 
   const closeOnMobile = () => { if (window.innerWidth < 1024) setSidebarOpen(false); };
 
   const goToOrder = (e) => {
     e.preventDefault();
-    const id = orderQuery.replace(/\D/g, '');
-    if (!id) return;
+    const q = orderQuery.trim().replace(/^#/, '');
+    if (!q) return;
     setOrderQuery('');
     closeOnMobile();
-    navigate(`/orders/${id}`);
+    // A short number is the order id; anything else (e.g. ORD-1796644316971-885,
+    // as the app shows it) is searched on the Orders page.
+    if (/^\d{1,9}$/.test(q)) navigate(`/orders/${q}`);
+    else navigate(`/orders?search=${encodeURIComponent(q)}`);
   };
 
   const displayName = [user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.email || 'Admin';
+  const q = orderQuery.trim().replace(/^#/, '');
+  const hint = !q ? null : /^\d{1,9}$/.test(q) ? `Open order #${q}` : `Search orders for “${q}”`;
+  const tone = ROLE_TONES[user?.role] || 'grey';
 
   return (
     <aside className={`sidebar ${sidebarOpen ? 'open' : 'closed'}`}>
       <div className="sidebar-content">
         <div className="sidebar-header">
-          <Link to={fullAccess ? '/home' : '/profile'} className="sidebar-brand" onClick={closeOnMobile}>
+          <Link to={homePathFor(me)} className="sidebar-brand" onClick={closeOnMobile}>
             <img src="/favicon.svg" alt="" className="sidebar-brand-mark" />
             <span className="sidebar-brand-text">
               <strong>Canzey</strong>
@@ -104,19 +77,29 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user, onLogout }) => {
           </button>
         </div>
 
-        {fullAccess && (
-          <form className="sidebar-search" onSubmit={goToOrder} role="search">
-            <Search size={15} />
-            <input
-              ref={searchRef}
-              type="text"
-              inputMode="numeric"
-              placeholder="Go to order #"
-              value={orderQuery}
-              onChange={(e) => setOrderQuery(e.target.value)}
-              aria-label="Go to order number"
-            />
-            <kbd>⌘K</kbd>
+        {canSearchOrders && (
+          <form className={`sidebar-search${hint ? ' has-hint' : ''}`} onSubmit={goToOrder} role="search">
+            <div className="sidebar-search-field">
+              <Search size={15} className="sidebar-search-ico" />
+              <input
+                ref={searchRef}
+                type="text"
+                placeholder="Find an order"
+                value={orderQuery}
+                onChange={(e) => setOrderQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Escape') { setOrderQuery(''); e.currentTarget.blur(); } }}
+                aria-label="Go to order number"
+              />
+              {orderQuery
+                ? <SearchClear inline value={orderQuery} onClear={() => setOrderQuery('')} />
+                : <kbd title="Keyboard shortcut">{IS_MAC ? '⌘' : 'Ctrl'} K</kbd>}
+            </div>
+            {hint && (
+              <button type="submit" className="sidebar-search-hint">
+                <CornerDownLeft size={13} />
+                <span>{hint}</span>
+              </button>
+            )}
           </form>
         )}
 
@@ -124,42 +107,49 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user, onLogout }) => {
           {sections.map(section => (
             <div className="sidebar-section" key={section.title}>
               <div className="sidebar-section-title">{section.title}</div>
-              {section.items.map(item => (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  className={`sidebar-nav-item ${isActive(location.pathname, item.path) ? 'active' : ''}`}
-                  aria-current={isActive(location.pathname, item.path) ? 'page' : undefined}
-                  onClick={closeOnMobile}
-                >
-                  <item.icon size={17} className="sidebar-nav-icon" />
-                  <span className="sidebar-nav-text">{item.label}</span>
-                </Link>
-              ))}
+              {section.items.map(item => {
+                const active = isActive(location.pathname, item.path);
+                return (
+                  <Link
+                    key={item.path}
+                    to={item.path}
+                    className={`sidebar-nav-item ${active ? 'active' : ''}`}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={closeOnMobile}
+                  >
+                    <span className="sidebar-nav-icon"><item.icon size={16} /></span>
+                    <span className="sidebar-nav-text">{item.label}</span>
+                  </Link>
+                );
+              })}
             </div>
           ))}
         </nav>
 
-        <div className="sidebar-user">
-          <Link
-            to="/profile"
-            className={`sidebar-user-link ${location.pathname.startsWith('/profile') ? 'active' : ''}`}
-            onClick={closeOnMobile}
-            title="My profile"
-          >
-            <span className="cz-avatar">
-              {user?.profile_url ? <img src={getImageUrl(user.profile_url)} alt="" /> : initials(displayName)}
-            </span>
-            <span className="sidebar-user-text">
-              <strong>{displayName}</strong>
-              <span>{ROLE_LABELS[user?.role] || user?.role || ''}</span>
-            </span>
-          </Link>
-          <button type="button" className="sidebar-logout" onClick={onLogout} title="Log out" aria-label="Log out">
-            <LogOut size={16} />
-          </button>
+        <div className="sidebar-foot">
+          <div className={`sidebar-user is-${tone}`}>
+            <Link
+              to="/profile"
+              className={`sidebar-user-link ${location.pathname.startsWith('/profile') ? 'active' : ''}`}
+              onClick={closeOnMobile}
+              title="My profile"
+            >
+              <span className="sidebar-avatar">
+                {user?.profile_url ? <img src={getImageUrl(user.profile_url)} alt="" /> : initials(displayName)}
+                <i className="sidebar-online" aria-hidden="true" />
+              </span>
+              <span className="sidebar-user-text">
+                <strong>{displayName}</strong>
+                <span className="sidebar-role">{ROLE_LABELS[user?.role] || user?.role || ''}</span>
+              </span>
+              <ChevronRight size={14} className="sidebar-user-chev" />
+            </Link>
+            <button type="button" className="sidebar-logout" onClick={onLogout} title="Log out" aria-label="Log out">
+              <LogOut size={15} />
+            </button>
+          </div>
+          <div className="sidebar-version">v{__APP_VERSION__} · {__BUILD_DATE__}</div>
         </div>
-        <div className="sidebar-version">v{__APP_VERSION__} · {__BUILD_DATE__}</div>
       </div>
     </aside>
   );

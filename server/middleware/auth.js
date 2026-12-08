@@ -1,5 +1,6 @@
 import { verifyToken } from '../controllers/adminController.js';
 import pool from '../database/connection.js';
+import { FULL_ACCESS_ROLES, hasAccess, normalizePermissions } from '../utils/adminAccess.js';
 
 /**
  * Authenticate JWT token middleware
@@ -28,10 +29,50 @@ export const authenticateToken = (req, res, next) => {
 };
 
 /**
+ * Load the signed-in admin from the DB (role, status, permissions) once per
+ * request. The JWT only proves who it is: a role change or suspension applies
+ * on the next request, not after the 24h token expires.
+ * Returns null and sends the error response when the admin can't continue.
+ */
+async function loadActiveAdmin(req, res) {
+  if (req.admin) return req.admin;
+  if (!req.user?.role || req.user?.userType === 'customer') {
+    res.status(403).json({ success: false, message: 'Admin access required' });
+    return null;
+  }
+  try {
+    const [rows] = await pool.execute(
+      'SELECT id, email, role, status, permissions FROM admin_users WHERE id = ?',
+      [req.user.userId]
+    );
+    const admin = rows[0];
+    if (!admin) {
+      res.status(401).json({ success: false, code: 'admin_removed', message: 'This admin account no longer exists' });
+      return null;
+    }
+    if (admin.status !== 'active') {
+      res.status(401).json({ success: false, code: 'admin_inactive', message: 'This admin account is not active' });
+      return null;
+    }
+    admin.permissions = normalizePermissions(admin.permissions);
+    req.admin = admin;
+    // Later handlers read req.user.role: keep it in step with the DB.
+    req.user = { ...req.user, role: admin.role };
+    return admin;
+  } catch (error) {
+    console.error('❌ [AUTH] admin check:', error.message);
+    res.status(500).json({ success: false, message: 'Server error while checking access' });
+    return null;
+  }
+}
+
+/**
  * Require super admin role middleware
  */
-export const requireSuperAdmin = (req, res, next) => {
-  if (req.user.role !== 'super_admin') {
+export const requireSuperAdmin = async (req, res, next) => {
+  const admin = await loadActiveAdmin(req, res);
+  if (!admin) return;
+  if (admin.role !== 'super_admin') {
     return res.status(403).json({
       success: false,
       message: 'Super admin access required'
@@ -41,16 +82,35 @@ export const requireSuperAdmin = (req, res, next) => {
 };
 
 /**
- * Require admin role middleware
+ * Require admin role middleware (admin or super admin only)
  */
-export const requireAdmin = (req, res, next) => {
-  if (req.user.role !== 'admin' && req.user.role !== 'super_admin') {
+export const requireAdmin = async (req, res, next) => {
+  const admin = await loadActiveAdmin(req, res);
+  if (!admin) return;
+  if (!FULL_ACCESS_ROLES.includes(admin.role)) {
     return res.status(403).json({
       success: false,
       message: 'Admin access required'
     });
   }
   next();
+};
+
+/**
+ * Admins, or a manager/staff user with access to any of `sections`.
+ * GET/HEAD need 'view'; anything else needs 'manage' (or pass `level`).
+ */
+export const requireAccess = (sections, level) => async (req, res, next) => {
+  const admin = await loadActiveAdmin(req, res);
+  if (!admin) return;
+  const need = level || (req.method === 'GET' || req.method === 'HEAD' ? 'view' : 'manage');
+  const list = Array.isArray(sections) ? sections : [sections];
+  if (list.some((section) => hasAccess(admin, section, need))) return next();
+  return res.status(403).json({
+    success: false,
+    code: 'no_access',
+    message: need === 'manage' ? 'You have view-only access here' : 'You do not have access to this section'
+  });
 };
 
 /**
@@ -100,10 +160,9 @@ export async function isDeletedCustomer(customerId) {
   }
 }
 
-/** Any admin panel user (any role), but never a customer token. */
-export const requireAdminUser = (req, res, next) => {
-  if (!req.user?.role || req.user?.userType === 'customer') {
-    return res.status(403).json({ success: false, message: 'Admin access required' });
-  }
+/** Any active admin panel user (any role), but never a customer token. */
+export const requireAdminUser = async (req, res, next) => {
+  const admin = await loadActiveAdmin(req, res);
+  if (!admin) return;
   next();
 };

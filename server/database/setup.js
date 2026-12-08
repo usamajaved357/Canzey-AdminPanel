@@ -568,6 +568,9 @@ export async function setupDatabase() {
     // Account deletion: the row stays (tickets/orders point at it), personal data is cleared.
     await ensureColumn(connection, 'customers', 'deleted_at', 'TIMESTAMP NULL DEFAULT NULL');
 
+    // Per-section access for manager/staff admin users ({ section: 'view' | 'manage' }).
+    await ensureColumn(connection, 'admin_users', 'permissions', 'JSON NULL DEFAULT NULL');
+
     // Tickets of a drawn campaign that didn't win are 'expired'. Idempotent; it also
     // fixes campaigns drawn before the winner endpoint started doing this (2026-12-07).
     const [lost] = await connection.execute(`

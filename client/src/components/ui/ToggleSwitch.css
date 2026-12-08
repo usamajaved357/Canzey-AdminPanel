@@ -57,3 +57,6 @@
 .toggle-switch input:checked:hover+.slider {
     background-color: #059669;
 }
+/* Disabled (saving, or view-only access): still shows on/off, but clearly not clickable */
+.toggle-switch input:disabled + .slider { opacity: 0.55; cursor: default; }
+label:has(> .toggle-switch input:disabled) { cursor: default; }
