@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
-import { Truck, RefreshCw, Send, Download, FlaskConical, ExternalLink, MapPin, Package, Heart } from 'lucide-react';
+import { Truck, RefreshCw, Send, FlaskConical, ExternalLink, MapPin, Package, Heart, Copy, Check, Printer, Radio } from 'lucide-react';
+import { IRAQ_TZ } from '../../../utils/time';
 import { API_BASE_URL } from '../../../config/api';
-import StatusBadge from '../../../components/ui/StatusBadge';
 import { formatIQD } from '../../../utils/money';
 import '../../../components/ui/ToggleSwitch.css';
 
@@ -36,7 +36,9 @@ const norm = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, 
 const formatWhen = (iso) => {
   if (!iso) return '';
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', {
+    timeZone: IRAQ_TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true,
+  });
 };
 
 const ShippingSection = ({ order, onUpdate }) => {
@@ -47,6 +49,7 @@ const ShippingSection = ({ order, onUpdate }) => {
   const [trackingInfo, setTrackingInfo] = useState(null);
   const [trackingError, setTrackingError] = useState('');
   const [showShipForm, setShowShipForm] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [prefilled, setPrefilled] = useState(false);
   const [testMode, setTestMode] = useState(() => {
     try {
@@ -264,7 +267,7 @@ const ShippingSection = ({ order, onUpdate }) => {
           try {
             await downloadLabel(res.data.trackId);
           } catch (downloadErr) {
-            labelNote = '\n\nThe label could not be downloaded yet. Use "Download / Print Label" later.';
+            labelNote = '\n\nThe label could not be downloaded yet. Use "Print label" later.';
           }
         }
         alert(`${res.data.message}${labelNote}`);
@@ -296,33 +299,32 @@ const ShippingSection = ({ order, onUpdate }) => {
     }
   };
 
+  const copyTrack = async () => {
+    try {
+      await navigator.clipboard.writeText(order.shipping_track_id);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1400);
+    } catch { /* ignore */ }
+  };
+
   const renderTestModeRow = () => (
-    <div className="shipping-test-row">
-      <div className="shipping-test-toggle">
-        <label className="toggle-switch" title="Book in the ZMC sandbox (no real shipment)">
-          <input
-            type="checkbox"
-            checked={testMode}
-            onChange={(e) => handleTestModeChange(e.target.checked)}
-            disabled={hasLiveShipment}
-          />
-          <span className="slider" />
-        </label>
-        <div>
-          <span className="shipping-test-label">
-            {testMode ? 'Sandbox (test) — no real shipment' : 'LIVE — real ZMC shipment'}
-          </span>
-          <Link to="/settings" className="shipping-test-link">
-            Open full testing page <ExternalLink size={12} />
-          </Link>
-        </div>
+    <div className={`ship-mode ${testMode ? 'is-sandbox' : 'is-live'}`}>
+      <label className="toggle-switch" title="Book in the ZMC sandbox (no real shipment)">
+        <input
+          type="checkbox"
+          checked={testMode}
+          onChange={(e) => handleTestModeChange(e.target.checked)}
+          disabled={hasLiveShipment}
+        />
+        <span className="slider" />
+      </label>
+      <div className="ship-mode-text">
+        <strong>{testMode ? 'Sandbox mode' : 'Live mode'}</strong>
+        <span>{testMode ? 'Test bookings only, nothing is shipped' : 'Bookings are real ZMC shipments'}</span>
       </div>
-      {(existingIsTest || (!hasShipment && testMode)) && (
-        <span className="cz-badge tone-amber no-dot">
-          <FlaskConical size={12} />
-          Testing Shipment
-        </span>
-      )}
+      <Link to="/settings" className="ship-mode-link" title="Open the ZMC testing page">
+        Testing page <ExternalLink size={11} />
+      </Link>
     </div>
   );
 
@@ -350,27 +352,37 @@ const ShippingSection = ({ order, onUpdate }) => {
     if (trackingError) {
       return <div className="cz-alert tone-red">{trackingError}</div>;
     }
-    if (!trackingInfo) return null;
+    if (!trackingInfo) {
+      return loading ? <p className="ship-muted">Checking ZMC…</p> : null;
+    }
+    const history = trackingInfo.history || [];
     return (
-      <div className="ship-tracking">
-        <div className="track-details-row">
-          <span>ZMC status: {trackingInfo.status_name || '—'}</span>
-          <span>{formatWhen(trackingInfo.status_date)}</span>
-        </div>
+      <>
+        {history.length === 0 && <div className="ship-now">
+          <span className="ship-now-dot" />
+          <div>
+            <span className="ship-now-label">Courier status</span>
+            <strong>{trackingInfo.status_name || '—'}</strong>
+            {trackingInfo.status_date && <span className="ship-now-date">{formatWhen(trackingInfo.status_date)}</span>}
+          </div>
+        </div>}
         {trackingInfo.reject_reason && (
           <div className="cz-alert tone-red">Rejected: {trackingInfo.reject_reason}</div>
         )}
-        {trackingInfo.history?.length > 0 && (
-          <ol className="ship-history">
-            {trackingInfo.history.map((h, i) => (
-              <li key={`${h.statusCode}-${h.date}-${i}`}>
-                <span className="ship-history-status">{h.status}</span>
-                <span className="ship-history-date">{formatWhen(h.date)}</span>
+        {history.length > 0 && (
+          <ol className="ship-timeline" aria-label="Courier history">
+            {[...history].reverse().map((h, i) => (
+              <li key={`${h.statusCode}-${h.date}-${i}`} className={i === 0 ? 'is-latest' : ''}>
+                <span className="ship-tl-dot" />
+                <div>
+                  <strong>{h.status}</strong>
+                  <span>{formatWhen(h.date)}</span>
+                </div>
               </li>
             ))}
           </ol>
         )}
-      </div>
+      </>
     );
   };
 
@@ -493,53 +505,51 @@ const ShippingSection = ({ order, onUpdate }) => {
   if (hasShipment) {
     return (
       <div className="shipping-section-container embedded">
-        {renderTestModeRow()}
-        <div className="shipping-info-box">
-          <div className="shipping-info-header">
-            <div className="company-logo">
-              <Truck size={20} />
-              <span>{order.shipping_company || 'ZMC Cargo'}</span>
-            </div>
-            <button type="button" className="cz-btn cz-btn-secondary cz-btn-sm" onClick={fetchTrackingInfo} disabled={loading}>
-              <RefreshCw size={14} className={loading ? 'spin' : ''} />
-              Update Status
-            </button>
+        <div className="ship-courier">
+          <span className="ship-tile is-blue"><Truck size={16} /></span>
+          <div className="ship-courier-text">
+            <strong>{(order.shipping_company || 'ZMC Cargo').replace(/\s*\(test\)/i, '')}</strong>
+            <span>{existingIsTest ? 'Sandbox booking, nothing ships' : 'Booked with the courier'}</span>
           </div>
-
-          <div className="tracking-main">
-            <div className="track-id">
-              <span className="label">ZMC Tracking No.</span>
-              <span className="value">#{order.shipping_track_id}</span>
-            </div>
-            <div className="track-status">
-              <span className="label">Order Status</span>
-              <StatusBadge status={order.order_status || 'pending'} />
-            </div>
-          </div>
-
-          {renderTracking()}
-
-          <div className="track-footer">
-            <button type="button" className="cz-btn cz-btn-primary cz-btn-sm" onClick={handleManualLabelDownload} disabled={loading}>
-              <Download size={14} />
-              {loading ? 'Working...' : 'Download / Print Label'}
-            </button>
-            <span className="label-hint">
-              {existingIsTest
-                ? 'Sandbox test — the label does not change the order.'
-                : 'Label download marks this order as shipped.'}
-            </span>
-          </div>
+          {existingIsTest
+            ? <span className="ship-chip is-amber"><FlaskConical size={11} /> Test</span>
+            : <span className="ship-chip is-green"><Radio size={11} /> Live</span>}
         </div>
 
-        {existingIsTest && !showShipForm && (
-          <div className="ship-rebook-row">
-            <button type="button" className="cz-btn cz-btn-secondary" onClick={handleOpenShipForm}>
-              <Send size={14} /> Replace test shipment
-            </button>
+        <div className="ship-track">
+          <div>
+            <span className="ship-track-label">Tracking number</span>
+            <span className="ship-track-no">{order.shipping_track_id}</span>
           </div>
-        )}
+          <button type="button" className="ship-icon-btn" onClick={copyTrack} aria-label="Copy tracking number" title="Copy tracking number">
+            {copied ? <Check size={14} /> : <Copy size={14} />}
+          </button>
+          <button type="button" className="ship-icon-btn" onClick={fetchTrackingInfo} disabled={loading} aria-label="Refresh courier status" title="Refresh courier status">
+            <RefreshCw size={14} className={loading ? 'spin' : ''} />
+          </button>
+        </div>
+
+        {renderTracking()}
+
+        <div className="ship-actions">
+          <button type="button" className="ship-btn ship-btn-primary" onClick={handleManualLabelDownload} disabled={loading}>
+            <Printer size={14} />
+            {loading ? 'Working…' : 'Print label'}
+          </button>
+          {existingIsTest && !showShipForm && (
+            <button type="button" className="ship-btn" onClick={handleOpenShipForm}>
+              <Send size={13} /> Rebook
+            </button>
+          )}
+        </div>
+        <p className="ship-muted">
+          {existingIsTest
+            ? 'Test label only. Printing it does not change the order.'
+            : 'Printing the label marks this order as shipped.'}
+        </p>
+
         {existingIsTest && showShipForm && renderForm()}
+        {renderTestModeRow()}
       </div>
     );
   }
@@ -547,15 +557,12 @@ const ShippingSection = ({ order, onUpdate }) => {
   if (isFullyDonated) {
     return (
       <div className="shipping-section-container embedded">
-        <div className="no-shipment donated-no-shipment">
-          <div className="no-shipment-icon">
-            <Heart size={28} />
+        <div className="ship-empty is-rose">
+          <span className="ship-tile is-rose"><Heart size={16} /></span>
+          <div>
+            <strong>Donated, nothing to ship</strong>
+            <p>The customer donated all {donatedCount} shirt{donatedCount === 1 ? '' : 's'}. Nothing goes to the courier and no stock was deducted.</p>
           </div>
-          <h4>Donated to charity — no shipment</h4>
-          <p>
-            The customer donated all {donatedCount} item(s) in this order. Nothing is sent to the
-            delivery company and no stock was deducted.
-          </p>
         </div>
       </div>
     );
@@ -563,33 +570,29 @@ const ShippingSection = ({ order, onUpdate }) => {
 
   return (
     <div className="shipping-section-container embedded">
-      {renderTestModeRow()}
-
-      {donatedCount > 0 && (
-        <div className="cz-alert tone-rose">
-          <Heart size={14} />
-          Ship only {itemCount} item(s). {donatedCount} item(s) were donated to charity and must not be shipped.
-        </div>
-      )}
-
       {!showShipForm ? (
-        <div className="no-shipment">
-          <div className="no-shipment-icon">
-            <Truck size={28} />
-          </div>
-          <h4>Ready to ship</h4>
-          <p>This order has not been shipped yet. ZMC fields will auto-fill from the customer address.</p>
-          {order?.shipping_address && (
-            <div className="no-shipment-preview">
-              <Package size={14} />
-              {itemCount} item(s) → {order.shipping_address.city}, {order.shipping_address.country}
+        <>
+          <div className="ship-empty">
+            <span className="ship-tile is-blue"><Package size={16} /></span>
+            <div>
+              <strong>Not booked yet</strong>
+              <p>
+                {order?.shipping_address
+                  ? <>{itemCount} shirt{itemCount === 1 ? '' : 's'} to {[order.shipping_address.city, order.shipping_address.country].filter(Boolean).join(', ')}</>
+                  : 'No delivery address on this order.'}
+              </p>
             </div>
+          </div>
+          {donatedCount > 0 && (
+            <div className="ship-donated"><Heart size={13} /> Ship {itemCount} only. {donatedCount} donated shirt{donatedCount === 1 ? '' : 's'} must not be sent.</div>
           )}
-          <button type="button" className="cz-btn cz-btn-primary ship-cta" onClick={handleOpenShipForm}>
-            <Send size={16} /> {testMode ? 'Create Test Shipment' : 'Create Shipment'}
+          <button type="button" className="ship-btn ship-btn-primary ship-btn-block" onClick={handleOpenShipForm}>
+            <Send size={14} /> {testMode ? 'Book test shipment' : 'Book ZMC shipment'}
           </button>
-        </div>
+          <p className="ship-muted">Province, city and address fill in from the order.</p>
+        </>
       ) : renderForm()}
+      {renderTestModeRow()}
     </div>
   );
 };

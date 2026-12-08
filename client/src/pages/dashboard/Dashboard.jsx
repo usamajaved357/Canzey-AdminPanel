@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Wallet, ShoppingBag, Users, Ticket, Trophy, Truck, Shirt, Activity, Flag, ChevronRight, Plus,
-  Clock, Heart, ChevronLeft, CalendarClock,
+  Heart, ChevronLeft, CalendarClock, CalendarDays, AlertCircle, CheckCircle2, User, ArrowRight,
 } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
-import StatusBadge from '../../components/ui/StatusBadge';
+import Tabs from '../../components/ui/Tabs';
+import { ORDER_STATES } from '../orders/orderStates';
 import LineChart from '../../components/charts/LineChart';
 import { useUser } from '../../context/UserContext';
 import { API_BASE_URL, getImageUrl } from '../../config/api';
@@ -43,8 +44,12 @@ const ago = (iso) => {
   return `${Math.round(hrs / 24)} d ago`;
 };
 
-const initials = (name) => (name || '?').split(' ').filter(Boolean).map(w => w[0]).join('').toUpperCase().slice(0, 2);
-const AVATAR_TONES = ['rose', 'amber', 'blue', 'green', 'gold'];
+// Product photo with a shirt icon when there is none (or it fails to load).
+const Thumb = ({ src }) => {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return <span className="ov-thumb"><Shirt size={15} /></span>;
+  return <img src={getImageUrl(src)} alt="" loading="lazy" onError={() => setFailed(true)} />;
+};
 
 const greeting = () => {
   const hour = Number(new Date().toLocaleString('en-GB', { timeZone: IRAQ_TZ, hour: '2-digit', hour12: false }));
@@ -108,11 +113,11 @@ const Dashboard = () => {
   const custChange = change(totals.customers, prev.customers);
 
   const strip = [
-    { icon: Wallet, label: 'Paid revenue, 30 days', value: formatIQD(totals.revenue), meta: revChange.text, tone: revChange.tone },
-    { icon: ShoppingBag, label: 'Orders, 30 days', value: totals.orders, meta: `${stats.activeOrders ?? 0} need action` },
-    { icon: Ticket, label: 'Tickets, 30 days', value: totals.tickets, meta: `${stats.donationTickets ?? 0} from donated shirts` },
-    { icon: Users, label: 'New customers, 30 days', value: totals.customers, meta: custChange.text, tone: custChange.tone },
-    { icon: Trophy, label: 'Prizes selling', value: health.prizesSelling ?? 0, meta: `${health.prizesReady ?? 0} ready to draw` },
+    { icon: Wallet, color: 'green', label: 'Paid revenue', value: formatIQD(totals.revenue), meta: revChange.text, tone: revChange.tone },
+    { icon: ShoppingBag, color: 'blue', label: 'Orders', value: totals.orders, meta: `${stats.activeOrders ?? 0} need action` },
+    { icon: Ticket, color: 'rose', label: 'Tickets issued', value: totals.tickets, meta: `${stats.donationTickets ?? 0} from donated shirts` },
+    { icon: Users, color: 'amber', label: 'New customers', value: totals.customers, meta: custChange.text, tone: custChange.tone },
+    { icon: Trophy, color: 'grey', label: 'Prizes selling', value: health.prizesSelling ?? 0, meta: `${health.prizesReady ?? 0} ready to draw` },
   ];
 
 
@@ -121,48 +126,45 @@ const Dashboard = () => {
       <div className="cz-page ov">
         {error && <div className="cz-alert tone-red">{error}</div>}
 
-        <section className="ov-hero">
-          <div className="ov-hero-top">
-            <div>
-              <div className="ov-date">{today}</div>
-              <h1 className="ov-title">{greeting()}, {firstName}</h1>
-              <p className="ov-lede">
-                {loading ? 'Reading the business…' : needItems.length
-                  ? <><strong>{needItems.length} thing{needItems.length === 1 ? '' : 's'} need{needItems.length === 1 ? 's' : ''} you today.</strong> The rest is running as it should.</>
-                  : <><strong>Nothing needs you today.</strong> Everything is running as it should.</>}
-              </p>
+        <header className="ov-head">
+          <div className="ov-head-text">
+            <h1 className="ov-title">{greeting()}, {firstName}</h1>
+            <div className="ov-stats">
+              <span className="ov-stat"><CalendarDays size={13} />{today}</span>
+              {loading ? (
+                <span className="ov-stat">Reading the business…</span>
+              ) : needItems.length ? (
+                <span className="ov-stat is-alert"><AlertCircle size={13} /><b>{needItems.length}</b> thing{needItems.length === 1 ? '' : 's'} need{needItems.length === 1 ? 's' : ''} you</span>
+              ) : (
+                <span className="ov-stat is-ok"><CheckCircle2 size={13} />All clear today</span>
+              )}
+              <span className="ov-stat">Last 30 days, Iraq time</span>
             </div>
-            <Link to="/campaigns" className="ov-cta"><span><Plus size={14} /></span> New prize</Link>
           </div>
-          <div className="ov-strip">
-            {strip.map(s => (
-              <div className="ov-strip-item" key={s.label}>
-                <span className="ov-tile"><s.icon size={16} /></span>
-                <div className="ov-strip-text">
-                  <div className="ov-strip-label">{s.label}</div>
-                  <div className="ov-strip-value">{loading ? '—' : s.value}</div>
-                  <div className={`ov-strip-meta ${s.tone || ''}`}>{s.meta}</div>
-                </div>
+          <Link to="/campaigns" className="ov-cta"><Plus size={13} /> New prize</Link>
+        </header>
+
+        <div className="ov-kpis">
+          {strip.map(s => (
+            <div className="ov-kpi" key={s.label}>
+              <div className="ov-kpi-top">
+                <span className={`ov-ico is-${s.color}`}><s.icon size={14} /></span>
+                <span className="ov-kpi-label">{s.label}</span>
               </div>
-            ))}
-          </div>
-        </section>
+              <div className="ov-kpi-value">{loading ? '—' : s.value}</div>
+              <div className={`ov-kpi-meta ${s.tone || ''}`}>{s.meta}</div>
+            </div>
+          ))}
+        </div>
 
         <div className="ov-row">
           <section className="ov-card">
             <div className="ov-card-head">
-              <span className="ov-tile"><Activity size={16} /></span>
               <div className="ov-card-titles">
-                <h2>The last 30 days</h2>
-                <p>Every order, day by day</p>
+                <h2><Activity size={14} /> The last 30 days</h2>
+                <p>Day by day, Iraq time</p>
               </div>
-              <div className="ov-seg" role="tablist" aria-label="Chart metric">
-                {METRICS.map(x => (
-                  <button key={x.key} role="tab" aria-selected={metric === x.key} className={metric === x.key ? 'is-active' : ''} onClick={() => setMetric(x.key)}>
-                    {x.label}
-                  </button>
-                ))}
-              </div>
+              <Tabs label="Chart metric" value={metric} onChange={setMetric} items={METRICS.map(x => ({ value: x.key, label: x.label }))} />
             </div>
             <div className="ov-big">
               <strong>{m.big ? m.big(totals[metric]) : totals[metric]}</strong>
@@ -222,7 +224,7 @@ const Dashboard = () => {
                           <div><dt><CalendarClock size={12} /> Draw</dt><dd>{p.draw_date ? new Date(p.draw_date).toLocaleString('en-GB', { timeZone: IRAQ_TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'After sell-out'}</dd></div>
                         </dl>
                       </div>
-                      <Link to="/campaigns" className="ov-spot-btn">Open prize <ChevronRight size={14} /></Link>
+                      <Link to="/campaigns" className="ov-spot-btn">Open prize <ArrowRight size={13} /></Link>
                     </div>
                   </>
                 )}
@@ -234,68 +236,71 @@ const Dashboard = () => {
         <div className="ov-row">
           <section className="ov-card ov-feed-card">
             <div className="ov-card-head">
-              <span className="ov-tile"><ShoppingBag size={16} /></span>
               <div className="ov-card-titles">
-                <h2>Latest orders</h2>
+                <h2><ShoppingBag size={14} /> Latest orders</h2>
                 <p>The newest orders from the app</p>
               </div>
-              <Link to="/orders" className="ov-link">All orders <ChevronRight size={14} /></Link>
+              <Link to="/orders" className="ov-link">All orders <ArrowRight size={13} /></Link>
             </div>
             {recent.length === 0 ? (
               <div className="ov-clear">{loading ? 'Loading…' : 'No orders yet. Orders placed in the app appear here.'}</div>
             ) : (
               <ul className="ov-feed">
-                {recent.map((o, i) => (
-                  <li key={o.id}>
-                    <button type="button" className="ov-feed-row" onClick={() => navigate(`/orders/${o.id}`)}>
-                      <span className={`ov-avatar tone-${AVATAR_TONES[i % AVATAR_TONES.length]}`}>{initials(o.customer_name)}</span>
-                      <span className="ov-feed-main">
-                        <span className="ov-feed-top">
-                          <strong>{o.customer_name || 'Customer'}</strong>
-                          <span className="ov-feed-id">#{o.id}</span>
+                {recent.map((o) => {
+                  const st = ORDER_STATES[o.order_status] || ORDER_STATES.pending;
+                  const StIcon = st.icon;
+                  const extra = Number(o.items_count) - 1;
+                  const units = Number(o.units) || 0;
+                  return (
+                    <li key={o.id}>
+                      <button type="button" className="ov-feed-row" onClick={() => navigate(`/orders/${o.id}`)}>
+                        <span className="ov-photo">
+                          <Thumb src={o.first_image} />
+                          {extra > 0 && <span className="ov-photo-more">+{extra}</span>}
                         </span>
-                        <span className="ov-feed-item">
-                          {o.first_image
-                            ? <img src={getImageUrl(o.first_image)} alt="" />
-                            : <span className="ov-feed-noimg"><Shirt size={12} /></span>}
-                          <span className="ov-feed-item-text">
-                            {o.first_item || 'Order'}
-                            {Number(o.units) > 1 ? ` · ${o.units} shirts` : ''}
+                        <span className="ov-feed-main">
+                          <span className="ov-feed-title">
+                            <strong>{o.first_item || 'Order'}</strong>
+                            {Number(o.donated) > 0 && <span className="ov-don"><Heart size={10} /> {o.donated} donated</span>}
                           </span>
-                          {Number(o.donated) > 0 && <span className="ov-feed-donated"><Heart size={11} /> {o.donated} donated</span>}
+                          <span className="ov-feed-num">{o.order_number || `#${o.id}`}</span>
+                          <span className="ov-feed-facts">
+                            <span><User size={12} />{o.customer_name || 'Customer'}</span>
+                            <span><Shirt size={12} />{units} {units === 1 ? 'shirt' : 'shirts'}</span>
+                          </span>
                         </span>
-                      </span>
-                      <span className="ov-feed-side">
-                        <strong>{formatIQD(o.total_amount)}</strong>
-                        <span className="ov-feed-meta"><StatusBadge status={o.order_status} /> <span>{ago(o.created_at)}</span></span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                        <span className="ov-feed-side">
+                          <span className="ov-amount">{formatIQD(o.total_amount).replace('IQD ', '')}<small>IQD</small></span>
+                          <span className={`ov-state is-${st.tone}`}><StIcon size={12} />{st.label}</span>
+                          <span className="ov-ago">{ago(o.created_at)}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
 
           <section className="ov-card">
             <div className="ov-card-head">
-              <span className="ov-tile"><Flag size={16} /></span>
               <div className="ov-card-titles">
-                <h2>Needs you</h2>
+                <h2><Flag size={14} /> Needs you</h2>
                 <p>Shipping, draws, payments and stock</p>
               </div>
             </div>
             <div className="ov-needs">
               {!loading && needItems.length === 0 && (
-                <div className="ov-clear"><Clock size={18} /> All clear. Nothing to ship, draw or chase.</div>
+                <div className="ov-clear"><CheckCircle2 size={16} /> All clear. Nothing to ship, draw or chase.</div>
               )}
               {needItems.map((n, i) => (
                 <Link to={n.to} key={i} className="ov-need">
-                  <span className={`ov-need-tile tone-${n.tone}`}><n.icon size={15} /></span>
+                  <span className={`ov-ico is-${n.tone}`}><n.icon size={14} /></span>
                   <span className="ov-need-text">
                     <strong>{n.title}</strong>
-                    <span className={`ov-need-sub ov-dot-${n.tone}`}>{n.sub}</span>
+                    <span className="ov-need-sub">{n.sub}</span>
                   </span>
-                  <ChevronRight size={16} className="ov-need-arrow" />
+                  <ChevronRight size={15} className="ov-need-arrow" />
                 </Link>
               ))}
             </div>

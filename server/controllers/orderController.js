@@ -579,7 +579,7 @@ export async function getOrderById(req, res) {
     const { orderId } = req.params;
 
     const [orders] = await pool.query(
-      `SELECT o.*, c.first_name, c.last_name, c.email 
+      `SELECT o.*, c.first_name, c.last_name, c.email, c.phone_number AS customer_phone
        FROM orders o 
        JOIN customers c ON o.customer_id = c.id 
        WHERE o.id = ?`,
@@ -602,10 +602,19 @@ export async function getOrderById(req, res) {
     const [orderItems] = await pool.execute(
       `SELECT 
         oi.*,
-        c.title as campaign_title
+        c.title as campaign_title,
+        COALESCE(NULLIF(oi.product_image, ''), p.main_image_url) AS image,
+        (SELECT pc.color_name FROM product_colors pc
+          WHERE pc.product_id = oi.product_id AND (pc.color_code = oi.color OR pc.color_name = oi.color)
+          LIMIT 1) AS color_name,
+        (SELECT pc.color_code FROM product_colors pc
+          WHERE pc.product_id = oi.product_id AND (pc.color_code = oi.color OR pc.color_name = oi.color)
+          LIMIT 1) AS color_hex
       FROM order_items oi
       LEFT JOIN campaigns c ON oi.campaign_id = c.id
-      WHERE oi.order_id = ?`,
+      LEFT JOIN products p ON p.id = oi.product_id
+      WHERE oi.order_id = ?
+      ORDER BY oi.id`,
       [orderId]
     );
 
@@ -631,8 +640,13 @@ export async function getOrderById(req, res) {
     const items = orderItems.map(item => {
       const quantity = Number(item.quantity) || 0;
       const donated = Math.min(Number(item.donated_quantity) || 0, quantity);
+      // Readable colour for the admin: product_colors name, else the raw value; hex kept for a swatch.
+      const isHex = /^#?[0-9a-f]{6}$/i.test(String(item.color || ''));
       return {
         ...item,
+        image: item.image || null,
+        color_name: item.color_name || (item.color && !isHex ? item.color : null),
+        color_hex: item.color_hex || (isHex ? (String(item.color).startsWith('#') ? item.color : `#${item.color}`) : null),
         donated_quantity: donated,
         deliverable_quantity: quantity - donated,
       };
