@@ -5,7 +5,8 @@ import './Dropdown.css';
 
 // Small dropdown used for the sort button and each row's ⋯ menu. The menu floats in
 // document.body so the list card never clips it, and opens upward near the bottom.
-export const Dropdown = ({ button, children, label }) => {
+// `match`: the menu takes the button's width and left edge (pickers in forms).
+export const Dropdown = ({ button, children, label, match = false }) => {
   const [pos, setPos] = useState(null);
   const wrap = useRef(null);
   const menu = useRef(null);
@@ -16,7 +17,7 @@ export const Dropdown = ({ button, children, label }) => {
     const r = wrap.current.getBoundingClientRect();
     const below = window.innerHeight - r.bottom;
     setPos({
-      right: Math.max(8, window.innerWidth - r.right),
+      ...(match ? { left: r.left, width: r.width } : { right: Math.max(8, window.innerWidth - r.right) }),
       ...(below < 320 && r.top > below ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }),
     });
   };
@@ -26,7 +27,8 @@ export const Dropdown = ({ button, children, label }) => {
       if (!wrap.current?.contains(e.target) && !menu.current?.contains(e.target)) close();
     };
     const onKey = (e) => {
-      if (e.key === 'Escape') { close(); wrap.current?.querySelector('button')?.focus(); return; }
+      // Esc closes only the menu, not a modal the menu sits in.
+      if (e.key === 'Escape') { e.stopPropagation(); close(); wrap.current?.querySelector('button')?.focus(); return; }
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
       const list = [...(menu.current?.querySelectorAll('[role="menuitem"]:not(:disabled)') || [])];
       if (!list.length) return;
@@ -36,18 +38,18 @@ export const Dropdown = ({ button, children, label }) => {
     };
     const onMove = (e) => { if (!menu.current?.contains(e.target)) close(); };
     document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     window.addEventListener('scroll', onMove, true);
     window.addEventListener('resize', close);
     return () => {
       document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('scroll', onMove, true);
       window.removeEventListener('resize', close);
     };
   }, [open]);
   return (
-    <span className="cz-dd" ref={wrap} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+    <span className={`cz-dd${match ? ' is-match' : ''}`} ref={wrap} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       {button({ open, toggle })}
       {open && createPortal(
         <div ref={menu} className="cz-menu" role="menu" aria-label={label} style={pos} onClick={(e) => e.stopPropagation()}>

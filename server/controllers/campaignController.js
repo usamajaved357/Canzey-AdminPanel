@@ -287,10 +287,6 @@ export async function listActiveCampaigns() {
           ...campaign,
           lifecycle,
           sales_progress_percent: salesProgressPercent(campaign.shirts_sold, campaign.shirts_allocated),
-        tickets_count: Number(campaign.tickets_count) || 0,
-        donated_tickets: Number(campaign.donated_tickets) || 0,
-        participants: Number(campaign.participants) || 0,
-        paid_revenue: Number(campaign.paid_revenue) || 0,
           products: productsByCampaign[campaign.id] || []
         };
       })

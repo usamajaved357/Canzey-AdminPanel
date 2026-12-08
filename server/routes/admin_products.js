@@ -1,6 +1,14 @@
 import express from 'express';
 import { authenticateToken, requireAdmin } from '../middleware/auth.js';
 import productUpload from '../middleware/productUpload.js';
+import fs from 'fs';
+
+// A refused save must not leave its uploaded photos behind in uploads/products.
+const removeUploads = (files) => {
+  for (const f of files || []) {
+    fs.unlink(f.path, () => {});
+  }
+};
 import { verifyToken } from '../controllers/adminController.js';
 import {
   listProducts,
@@ -103,6 +111,7 @@ router.post('/', authenticateToken, requireAdmin, productUpload.array('images', 
     const result = await createProduct(productData);
 
     if (!result.success) {
+      removeUploads(req.files);
       return res.status(400).json({ success: false, message: result.error });
     }
 
@@ -156,6 +165,7 @@ router.put('/:id', authenticateToken, requireAdmin, productUpload.array('images'
     const result = await updateProduct(productId, productData);
 
     if (!result.success) {
+      removeUploads(req.files);
       return res.status(400).json({ success: false, message: result.error });
     }
 
@@ -175,14 +185,14 @@ router.patch('/:id/status', authenticateToken, requireAdmin, async (req, res) =>
     const productId = parseInt(req.params.id);
     const { status } = req.body;
 
-    if (!status || !['active', 'inactive'].includes(status)) {
+    if (!status || !['active', 'inactive', 'draft'].includes(status)) {
       return res.status(400).json({ success: false, message: 'Invalid status' });
     }
 
     const result = await updateProductStatus(productId, status);
 
     if (!result.success) {
-      return res.status(500).json({ success: false, message: result.error });
+      return res.status(result.code === 'INCOMPLETE' ? 400 : 500).json({ success: false, code: result.code, message: result.error });
     }
 
     res.json(result);
@@ -198,10 +208,17 @@ router.patch('/:id/status', authenticateToken, requireAdmin, async (req, res) =>
  */
 router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
   const productId = parseInt(req.params.id);
-  const result = await deleteProduct(productId);
+  const force = req.query.force === '1' || req.query.force === 'true';
+  const result = await deleteProduct(productId, { force });
 
   if (!result.success) {
-    return res.status(400).json({ success: false, message: result.error });
+    return res.status(result.code === 'HAS_ORDERS' ? 409 : 400).json({
+      success: false,
+      code: result.code,
+      orders_count: result.orders_count,
+      tickets_count: result.tickets_count,
+      message: result.error,
+    });
   }
 
   res.json(result);

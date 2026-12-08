@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus, Trophy, Search, ChevronDown, Check, ArrowDownUp, MoreHorizontal, Eye, Pencil, Ticket, Trash2,
   Shirt, Link2, Users, Wallet, Heart, AlertCircle, CalendarDays, Dices, Timer,
@@ -66,6 +66,16 @@ const Campaigns = () => {
   }, []);
 
   useEffect(() => { fetchCampaigns(); }, [fetchCampaigns]);
+
+  // ?prize=<id> opens that prize's window (Products links here).
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const id = Number(searchParams.get('prize'));
+    if (!id || loading) return;
+    const found = campaigns.find(c => c.id === id);
+    if (found) setDetail(found);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, loading, campaigns, setSearchParams]);
 
   const ask = (a, subject) => new Promise(resolve => setDialog({ ask: a, subject, resolve }));
   const closeDialog = useCallback((answer) => { setDialog(d => { d?.resolve(answer); return null; }); }, []);

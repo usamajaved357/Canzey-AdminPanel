@@ -765,9 +765,12 @@ export async function getAllOrders(req, res) {
     const term = String(search || '').trim();
     if (term) {
       const like = `%${term}%`;
+      // Also matches the T-shirt in the order (Products and Prizes link here by T-shirt name)
       where += ` AND (o.order_number LIKE ? OR CAST(o.id AS CHAR) = ? OR c.email LIKE ?
-                 OR CONCAT(COALESCE(c.first_name, ''), ' ', COALESCE(c.last_name, '')) LIKE ?)`;
-      params.push(like, term, like, like);
+                 OR CONCAT(COALESCE(c.first_name, ''), ' ', COALESCE(c.last_name, '')) LIKE ?
+                 OR EXISTS (SELECT 1 FROM order_items si WHERE si.order_id = o.id
+                            AND (si.product_name LIKE ? OR si.product_sku LIKE ?)))`;
+      params.push(like, term, like, like, like, like);
     }
 
     const baseWhere = where;

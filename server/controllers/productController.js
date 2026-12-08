@@ -190,6 +190,26 @@ export async function listProducts({ includeHidden = false, productId = null } =
       });
     }
 
+    // Admin only: sales numbers per product (never sent to the public app)
+    const salesByProduct = {};
+    if (includeHidden) {
+      const [sales] = await connection.execute(`
+        SELECT oi.product_id,
+               COALESCE(SUM(CASE WHEN o.order_status != 'cancelled' THEN oi.quantity ELSE 0 END), 0) AS units_ordered,
+               COALESCE(SUM(CASE WHEN o.order_status != 'cancelled' THEN oi.donated_quantity ELSE 0 END), 0) AS units_donated,
+               COALESCE(SUM(CASE WHEN o.payment_status = 'paid' THEN oi.quantity ELSE 0 END), 0) AS units_paid,
+               COALESCE(SUM(CASE WHEN o.payment_status = 'paid' THEN oi.total_price ELSE 0 END), 0) AS paid_revenue,
+               COUNT(DISTINCT oi.order_id) AS orders_count,
+               COUNT(DISTINCT CASE WHEN o.order_status IN ('pending', 'processing') THEN o.id END) AS open_orders,
+               MAX(o.created_at) AS last_order_at
+        FROM order_items oi
+        JOIN orders o ON o.id = oi.order_id
+        WHERE oi.product_id IS NOT NULL
+        GROUP BY oi.product_id
+      `);
+      for (const r of sales) salesByProduct[r.product_id] = r;
+    }
+
     // Attach categories, images, colors, sizes
     const result = products.map((p) => {
       const prizeLinked = p.pp_campaign_id != null && Number(p.pp_is_active) === 1;
@@ -220,6 +240,15 @@ export async function listProducts({ includeHidden = false, productId = null } =
         images: imagesByProduct[p.id] || [],
         colors: colorsByProduct[p.id] || [],
         sizes: sizesByProduct[p.id] || [],
+        ...(includeHidden ? {
+          units_ordered: Number(salesByProduct[p.id]?.units_ordered) || 0,
+          units_paid: Number(salesByProduct[p.id]?.units_paid) || 0,
+          units_donated: Number(salesByProduct[p.id]?.units_donated) || 0,
+          paid_revenue: Number(salesByProduct[p.id]?.paid_revenue) || 0,
+          orders_count: Number(salesByProduct[p.id]?.orders_count) || 0,
+          open_orders: Number(salesByProduct[p.id]?.open_orders) || 0,
+          last_order_at: salesByProduct[p.id]?.last_order_at || null,
+        } : {}),
       };
     });
 
@@ -315,6 +344,24 @@ async function upsertProductSizes(connection, productId, sizes = []) {
 }
 
 /**
+ * What a T-shirt needs before it can be saved: a name, a price above 0, a photo,
+ * a colour and a size (the app sends the chosen colour/size with each order, and
+ * an order without a size cannot be packed). SKU is optional.
+ * Returns an error message, or null when everything is there.
+ */
+function missingProductDetails({ name, price, image_urls, colors, sizes }) {
+  const missing = [];
+  if (!String(name || '').trim()) missing.push('a name');
+  if (!(Number(price) > 0)) missing.push('a price above 0');
+  if (!Array.isArray(image_urls) || image_urls.filter(Boolean).length === 0) missing.push('at least one photo');
+  if (!Array.isArray(colors) || colors.filter(c => c && String(c.name || '').trim()).length === 0) missing.push('at least one colour');
+  if (!Array.isArray(sizes) || sizes.filter(x => x && String(x.size || '').trim()).length === 0) missing.push('at least one size');
+  if (!missing.length) return null;
+  const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} and ${missing[missing.length - 1]}`;
+  return `A T-shirt needs ${list}.`;
+}
+
+/**
  * Create a new product with categories and images
  */
 export async function createProduct(productData) {
@@ -356,8 +403,10 @@ export async function createProduct(productData) {
     console.log('   Parsed colors:', colors);
     console.log('   Parsed sizes:', sizes);
 
-    if (!name || price === undefined) {
-      return { success: false, error: 'Name and price are required' };
+    const missing = missingProductDetails({ name, price, image_urls, colors, sizes });
+    if (missing) {
+      connection.release();
+      return { success: false, error: missing };
     }
 
     const safeInt = (val) => {
@@ -571,7 +620,12 @@ export async function updateProduct(productId, productData) {
       try { sizes = JSON.parse(sizes); } catch (e) { sizes = []; }
     }
 
-    
+    const missing = missingProductDetails({ name, price, image_urls, colors, sizes });
+    if (missing) {
+      connection.release();
+      return { success: false, error: missing };
+    }
+
     const safeInt = (val) => {
       if (val === null || val === undefined || val === '' || val === 'null' || val === 'undefined') return null;
       const parsed = parseInt(val);
@@ -706,10 +760,33 @@ export async function updateProduct(productId, productData) {
 /**
  * Delete product
  */
-export async function deleteProduct(productId) {
+export async function deleteProduct(productId, { force = false } = {}) {
   const connection = await pool.getConnection();
 
   try {
+    // A T-shirt with orders or prize tickets is part of the sales history. Refuse
+    // unless the admin has seen the numbers and confirmed (hiding it is the safe option).
+    if (!force) {
+      const [[usage]] = await connection.execute(
+        `SELECT
+           (SELECT COUNT(DISTINCT order_id) FROM order_items WHERE product_id = ?) AS orders_count,
+           (SELECT COUNT(*) FROM campaign_tickets WHERE product_id = ?) AS tickets_count`,
+        [productId, productId]
+      );
+      const ordersCount = Number(usage.orders_count) || 0;
+      const ticketsCount = Number(usage.tickets_count) || 0;
+      if (ordersCount > 0 || ticketsCount > 0) {
+        connection.release();
+        return {
+          success: false,
+          code: 'HAS_ORDERS',
+          orders_count: ordersCount,
+          tickets_count: ticketsCount,
+          error: 'This T-shirt has orders. Hide it instead, or confirm to delete it anyway.',
+        };
+      }
+    }
+
     await connection.beginTransaction();
 
     // Important: Handle foreign key constraints for tables that might not have ON DELETE CASCADE
@@ -757,6 +834,33 @@ export async function updateProductStatus(productId, status) {
   try {
     const connection = await pool.getConnection();
 
+    // Putting a T-shirt on sale needs the same details as saving it.
+    if (status === 'active') {
+      const [[row]] = await connection.execute(
+        `SELECT p.name, p.price, p.main_image_url,
+                (SELECT COUNT(*) FROM product_images WHERE product_id = p.id) AS photos,
+                (SELECT COUNT(*) FROM product_colors WHERE product_id = p.id) AS colours,
+                (SELECT COUNT(*) FROM product_sizes WHERE product_id = p.id) AS sizes
+         FROM products p WHERE p.id = ?`,
+        [productId]
+      );
+      if (!row) {
+        connection.release();
+        return { success: false, error: 'T-shirt not found' };
+      }
+      const missing = missingProductDetails({
+        name: row.name,
+        price: row.price,
+        image_urls: Number(row.photos) > 0 || row.main_image_url ? ['x'] : [],
+        colors: Array.from({ length: Number(row.colours) }, () => ({ name: 'x' })),
+        sizes: Array.from({ length: Number(row.sizes) }, () => ({ size: 'x' })),
+      });
+      if (missing) {
+        connection.release();
+        return { success: false, code: 'INCOMPLETE', error: `${missing} Edit it first, then put it on sale.` };
+      }
+    }
+
     await connection.execute(
       'UPDATE products SET status = ? WHERE id = ?',
       [status, productId]
@@ -765,7 +869,6 @@ export async function updateProductStatus(productId, status) {
     connection.release();
 
     console.log('✅ [UPDATE STATUS] Product status updated');
-    return { success: true, message: 'Product status updated successfully' };
     return { success: true, message: 'Product status updated successfully' };
   } catch (error) {
     console.error('❌ [UPDATE STATUS] Error:', error.message);
