@@ -1,5 +1,5 @@
 import express from 'express';
-import { createCampaign, listAllCampaignsAdmin, updateCampaign, deleteCampaign } from '../controllers/campaignController.js';
+import { createCampaign, listAllCampaignsAdmin, updateCampaign, updateCampaignStatus, deleteCampaign } from '../controllers/campaignController.js';
 import { authenticateToken, requireAdmin } from '../middleware/auth.js';
 import upload from '../middleware/upload.js';
 
@@ -88,6 +88,21 @@ router.put('/:id', authenticateToken, requireAdmin, upload.array('images', 5), a
       success: false,
       message: error.message || 'Error updating campaign',
     });
+  }
+});
+
+/**
+ * PATCH /api/admin/campaigns/:id/status
+ * Body: { status: 'active' | 'inactive' | 'closed' }
+ */
+router.patch('/:id/status', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const result = await updateCampaignStatus(parseInt(req.params.id, 10), req.body?.status);
+    if (!result.success) return res.status(400).json({ success: false, message: result.error });
+    res.json(result);
+  } catch (error) {
+    console.error('Campaign status error:', error);
+    res.status(500).json({ success: false, message: 'Error updating prize status' });
   }
 });
 

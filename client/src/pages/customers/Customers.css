@@ -59,27 +59,6 @@
 .cu-kebab:hover, .cu-kebab.is-open { background: #fff; color: var(--cz-ink); box-shadow: 0 0 0 1px var(--cz-line), 0 6px 16px -10px rgba(25, 25, 25, 0.3); }
 .cu-kebab:focus-visible { outline: none; box-shadow: var(--cz-focus); }
 
-/* dropdown menus (sort + row actions) */
-.cu-dd { position: relative; display: inline-flex; }
-.cu-menu { position: fixed; z-index: 900; width: 220px; color: var(--cz-ink); font-family: var(--cz-font); max-height: min(70vh, 460px); overflow-y: auto; padding: 6px; border-radius: 14px; background: #fff; text-align: left; cursor: default; box-shadow: 0 0 0 1px var(--cz-line), 0 18px 40px -14px rgba(25, 25, 25, 0.28); animation: cu-menu-in 0.12s ease-out; }
-@keyframes cu-menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-.cu-menu-group + .cu-menu-group { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--cz-line-soft); }
-.cu-menu-title { display: block; padding: 6px 8px 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--cz-faint); }
-.cu-menu-item { --b: var(--cz-muted); width: 100%; display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 8px; border: 0; border-radius: 9px; background: none; font: 500 13px var(--cz-font); color: var(--cz-ink); text-align: left; cursor: pointer; }
-.cu-menu-item:focus { outline: none; }
-.cu-menu-item:hover, .cu-menu-item:focus-visible { background: var(--cz-surface-2); }
-.cu-menu-item.is-plain { padding-left: 10px; }
-.cu-menu-ico { width: 24px; height: 24px; flex: none; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; color: var(--b); background: color-mix(in srgb, var(--b) 10%, white); }
-.cu-menu-label { flex: 1; min-width: 0; }
-.cu-menu-item.is-rose { --b: #d0675c; }
-.cu-menu-item.is-blue { --b: var(--tone-blue); }
-.cu-menu-item.is-amber { --b: #c27615; }
-.cu-menu-item.is-green { --b: #2f8a4c; }
-.cu-menu-item.is-danger { --b: var(--tone-red); }
-.cu-menu-item.is-danger .cu-menu-label { color: var(--tone-red); font-weight: 600; }
-.cu-menu-item.is-current { cursor: default; font-weight: 600; background: color-mix(in srgb, #2f8a4c 6%, white); }
-.cu-menu-check { flex: none; width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; background: #2f8a4c; box-shadow: 0 0 0 3px color-mix(in srgb, #2f8a4c 16%, transparent); }
-
 /* narrower desktops: drop joined, then tickets */
 @media (max-width: 1320px) {
   .or-row.cu-row { grid-template-columns: minmax(0, 1fr) 132px 132px 132px 116px 32px; column-gap: 20px; }

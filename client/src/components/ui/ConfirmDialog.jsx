@@ -12,10 +12,11 @@ const ConfirmDialog = ({ ask, subject, onDone }) => {
   const cancelRef = useRef(null);
   useEffect(() => {
     cancelRef.current?.focus();
-    const onKey = (e) => { if (e.key === 'Escape') onDone(false); };
-    document.addEventListener('keydown', onKey);
+    // Capture on window so Esc answers the dialog without also closing a modal under it.
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onDone(false); } };
+    window.addEventListener('keydown', onKey, true);
     const unlock = lockScroll();
-    return () => { document.removeEventListener('keydown', onKey); unlock(); };
+    return () => { window.removeEventListener('keydown', onKey, true); unlock(); };
   }, [onDone]);
   const Icon = ask.icon || AlertTriangle;
   return createPortal(

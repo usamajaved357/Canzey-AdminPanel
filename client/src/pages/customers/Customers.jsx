@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search, Plus, Users, Download, ChevronDown, ChevronLeft, ChevronRight, ShoppingBag, Wallet, Sparkles,
@@ -10,6 +9,7 @@ import Layout from '../../components/layout/Layout';
 import Toast from '../../components/ui/Toast';
 import Tabs from '../../components/ui/Tabs';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import Dropdown, { MenuItem } from '../../components/ui/Dropdown';
 import { API_ENDPOINTS, getAuthHeaders, getJsonHeaders } from '../../config/api';
 import { formatIQD } from '../../utils/money';
 import CustomerModal from './components/CustomerModal';
@@ -41,75 +41,6 @@ const pageList = (page, pages) => {
   return out;
 };
 
-
-// Small dropdown used for the sort button and each row's ⋯ menu. The menu floats in
-// document.body so the list card never clips it, and opens upward near the bottom.
-const Dropdown = ({ button, children, label }) => {
-  const [pos, setPos] = useState(null);
-  const wrap = useRef(null);
-  const menu = useRef(null);
-  const open = Boolean(pos);
-  const close = () => setPos(null);
-  const toggle = () => {
-    if (open) { close(); return; }
-    const r = wrap.current.getBoundingClientRect();
-    const below = window.innerHeight - r.bottom;
-    setPos({
-      right: Math.max(8, window.innerWidth - r.right),
-      ...(below < 320 && r.top > below ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }),
-    });
-  };
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDown = (e) => {
-      if (!wrap.current?.contains(e.target) && !menu.current?.contains(e.target)) close();
-    };
-    const onKey = (e) => {
-      if (e.key === 'Escape') { close(); wrap.current?.querySelector('button')?.focus(); return; }
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-      const list = [...(menu.current?.querySelectorAll('[role="menuitem"]:not(:disabled)') || [])];
-      if (!list.length) return;
-      e.preventDefault();
-      const at = list.indexOf(document.activeElement);
-      list[e.key === 'ArrowDown' ? (at + 1) % list.length : (at - 1 + list.length) % list.length].focus();
-    };
-    const onMove = (e) => { if (!menu.current?.contains(e.target)) close(); };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    window.addEventListener('scroll', onMove, true);
-    window.addEventListener('resize', close);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-      window.removeEventListener('scroll', onMove, true);
-      window.removeEventListener('resize', close);
-    };
-  }, [open]);
-  return (
-    <span className="cu-dd" ref={wrap} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-      {button({ open, toggle })}
-      {open && createPortal(
-        <div ref={menu} className="cu-menu" role="menu" aria-label={label} style={pos} onClick={(e) => e.stopPropagation()}>
-          {children(close)}
-        </div>,
-        document.body,
-      )}
-    </span>
-  );
-};
-
-const MenuItem = ({ icon: Icon, tone = 'grey', label, current, onClick, close }) => (
-  <button
-    type="button"
-    role="menuitem"
-    className={`cu-menu-item is-${tone}${current ? ' is-current' : ''}`}
-    onClick={() => { close(); if (!current) onClick(); }}
-  >
-    <span className="cu-menu-ico"><Icon size={14} /></span>
-    <span className="cu-menu-label">{label}</span>
-    {current && <span className="cu-menu-check"><Check size={11} strokeWidth={3} /></span>}
-  </button>
-);
 
 const StatusPill = ({ customer }) => {
   if (customer.deleted_at) {
@@ -317,9 +248,9 @@ const Customers = () => {
                 )}
               >
                 {(close) => SORTS.map(s => (
-                  <button key={s.value} type="button" role="menuitem" className={`cu-menu-item is-plain${sort === s.value ? ' is-current' : ''}`} onClick={() => { setSort(s.value); close(); }}>
-                    <span className="cu-menu-label">{s.label}</span>
-                    {sort === s.value && <span className="cu-menu-check"><Check size={11} strokeWidth={3} /></span>}
+                  <button key={s.value} type="button" role="menuitem" className={`cz-menu-item is-plain${sort === s.value ? ' is-current' : ''}`} onClick={() => { setSort(s.value); close(); }}>
+                    <span className="cz-menu-label">{s.label}</span>
+                    {sort === s.value && <span className="cz-menu-check"><Check size={11} strokeWidth={3} /></span>}
                   </button>
                 ))}
               </Dropdown>
@@ -448,19 +379,19 @@ const Customers = () => {
                     >
                       {(close) => (
                         <>
-                          <div className="cu-menu-group">
+                          <div className="cz-menu-group">
                             <MenuItem close={close} icon={Eye} tone="rose" label="Open details" onClick={() => setModal({ customer: c })} />
                             <MenuItem close={close} icon={ShoppingBag} tone="blue" label={c.orders_count ? `View ${c.orders_count} order${c.orders_count === 1 ? '' : 's'}` : 'View orders'} onClick={() => navigate(ordersLink(c))} />
                             {!c.deleted_at && <MenuItem close={close} icon={Send} tone="amber" label="Send notification" onClick={() => navigate(`/notifications?customer=${c.id}`)} />}
                           </div>
-                          <div className="cu-menu-group">
+                          <div className="cz-menu-group">
                             {c.email && <MenuItem close={close} icon={copied === 'email' ? Check : Copy} label="Copy email" onClick={() => copy(c.email, 'email')} />}
                             {c.phone_number && <MenuItem close={close} icon={Copy} label="Copy phone" onClick={() => copy(c.phone_number, 'phone number')} />}
                             {wa && <MenuItem close={close} icon={MessageCircle} tone="green" label="WhatsApp" onClick={() => window.open(wa, '_blank', 'noopener,noreferrer')} />}
                           </div>
                           {!c.deleted_at && (
-                            <div className="cu-menu-group">
-                              <span className="cu-menu-title">Status</span>
+                            <div className="cz-menu-group">
+                              <span className="cz-menu-title">Status</span>
                               {Object.entries(CUSTOMER_STATES).map(([value, s]) => (
                                 <MenuItem key={value} close={close} icon={s.icon} tone={value === 'suspended' ? 'danger' : s.tone} label={s.label} current={st === value} onClick={() => changeStatus(c, value)} />
                               ))}

@@ -1,0 +1,21 @@
+/* Shared floating dropdown menu (Customers, Prizes). */
+.cz-dd { position: relative; display: inline-flex; }
+.cz-menu { position: fixed; z-index: 900; width: 220px; color: var(--cz-ink); font-family: var(--cz-font); max-height: min(70vh, 460px); overflow-y: auto; padding: 6px; border-radius: 14px; background: #fff; text-align: left; cursor: default; box-shadow: 0 0 0 1px var(--cz-line), 0 18px 40px -14px rgba(25, 25, 25, 0.28); animation: cz-menu-in 0.12s ease-out; }
+@keyframes cz-menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.cz-menu-group + .cz-menu-group { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--cz-line-soft); }
+.cz-menu-title { display: block; padding: 6px 8px 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--cz-faint); }
+.cz-menu-item { --b: var(--cz-muted); width: 100%; display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 8px; border: 0; border-radius: 9px; background: none; font: 500 13px var(--cz-font); color: var(--cz-ink); text-align: left; cursor: pointer; }
+.cz-menu-item:focus { outline: none; }
+.cz-menu-item:hover, .cz-menu-item:focus-visible { background: var(--cz-surface-2); }
+.cz-menu-item.is-plain { padding-left: 10px; }
+.cz-menu-ico { width: 24px; height: 24px; flex: none; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; color: var(--b); background: color-mix(in srgb, var(--b) 10%, white); }
+.cz-menu-label { flex: 1; min-width: 0; }
+.cz-menu-item.is-rose { --b: #d0675c; }
+.cz-menu-item.is-blue { --b: var(--tone-blue); }
+.cz-menu-item.is-amber { --b: #c27615; }
+.cz-menu-item.is-green { --b: #2f8a4c; }
+.cz-menu-item.is-danger { --b: var(--tone-red); }
+.cz-menu-item.is-danger .cz-menu-label { color: var(--tone-red); font-weight: 600; }
+.cz-menu-item.is-current { cursor: default; font-weight: 600; background: color-mix(in srgb, #2f8a4c 6%, white); }
+.cz-menu-check { flex: none; width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; background: #2f8a4c; box-shadow: 0 0 0 3px color-mix(in srgb, #2f8a4c 16%, transparent); }
+

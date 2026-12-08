@@ -1,513 +1,359 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Plus, Trophy, Search, ChevronDown, Check, ArrowDownUp, MoreHorizontal, Eye, Pencil, Ticket, Trash2,
+  Shirt, Link2, Users, Wallet, Heart, AlertCircle, CalendarDays, Dices, Timer,
+} from 'lucide-react';
 import Layout from '../../components/layout/Layout';
-import CampaignDetailModal from '../../components/CampaignDetailModal/CampaignDetailModal';
-import PageHeader from '../../components/ui/PageHeader';
-import Modal from '../../components/ui/Modal';
-import StatusBadge from '../../components/ui/StatusBadge';
-import { Plus, Eye, X, Trophy, Calendar, ImagePlus } from 'lucide-react';
+import Tabs from '../../components/ui/Tabs';
+import Toast from '../../components/ui/Toast';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import Dropdown, { MenuItem } from '../../components/ui/Dropdown';
 import { getImageUrl, API_BASE_URL } from '../../config/api';
+import { formatIQD } from '../../utils/money';
+import PrizeFormModal from './PrizeFormModal';
+import SalesBar from './SalesBar';
+import PrizeDetailModal from './PrizeDetailModal';
+import { PRIZE_STATES, stateOf, imageOf, categoryLabel, fmtDrawDate, relative, statusAsk } from './prizeUtils';
+import '../orders/Orders.css';
+import '../customers/Customers.css';
 import './Campaigns.css';
-import { IRAQ_TZ, toIraqInputValue } from '../../utils/time';
+
+const SORTS = [
+  { value: 'newest', label: 'Newest first', fn: (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id },
+  { value: 'draw', label: 'Draw date', fn: (a, b) => (Date.parse(a.draw_date) || Infinity) - (Date.parse(b.draw_date) || Infinity) },
+  { value: 'sold', label: 'Most sold', fn: (a, b) => (b.sales_progress_percent || 0) - (a.sales_progress_percent || 0) },
+  { value: 'tickets', label: 'Most tickets', fn: (a, b) => b.tickets_count - a.tickets_count },
+  { value: 'name', label: 'Name A–Z', fn: (a, b) => a.title.localeCompare(b.title) },
+];
+
+const Img = ({ src, className, fallback }) => {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return fallback;
+  return <img className={className} src={getImageUrl(src)} alt="" loading="lazy" onError={() => setFailed(true)} />;
+};
+
+const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` });
 
 const Campaigns = () => {
+  const navigate = useNavigate();
   const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
-  const [editingCampaign, setEditingCampaign] = useState(null);
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    category: 'featured',
-    status: 'active',
-    start_at: '',
-    end_at: '',
-    use_end_date: false
-  });
-  const [selectedImages, setSelectedImages] = useState([]);
-  const [imagePreviews, setImagePreviews] = useState([]);
-  const [existingImages, setExistingImages] = useState([]);
-  const [showDetailModal, setShowDetailModal] = useState(false);
-  const [selectedCampaign, setSelectedCampaign] = useState(null);
-  const [activeTab, setActiveTab] = useState('active');
+  const [loadError, setLoadError] = useState(false);
+  const [tab, setTab] = useState('all');
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState('newest');
+  const [form, setForm] = useState(null); // { prize } | { create: true }
+  const [detail, setDetail] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [dialog, setDialog] = useState(null);
 
-  useEffect(() => {
-    fetchCampaigns();
-  }, []);
-
-  const fetchCampaigns = async () => {
+  const fetchCampaigns = useCallback(async () => {
+    setLoadError(false);
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_BASE_URL}/api/admin/campaigns`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setCampaigns(data.campaigns);
-      } else {
-        console.error('Failed to fetch campaigns');
-      }
-    } catch (error) {
-      console.error('Error fetching campaigns:', error);
+      const res = await fetch(`${API_BASE_URL}/api/admin/campaigns`, { headers: authHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || 'Could not load prizes');
+      setCampaigns(data.campaigns || []);
+      return data.campaigns || [];
+    } catch (err) {
+      setLoadError(true);
+      setToast({ type: 'error', message: err.message });
+      return null;
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const campaignLifecycleOf = (c) => {
-    if (c.lifecycle) return c.lifecycle;
-    if (c.status === 'closed' || Number(c.winner_count) > 0) return 'ended';
-    if (c.status === 'inactive') return 'inactive';
-    if (c.shirts_remaining != null && Number(c.shirts_remaining) <= 0) return 'ready_to_draw';
-    return 'active';
-  };
+  useEffect(() => { fetchCampaigns(); }, [fetchCampaigns]);
 
-  const filteredCampaigns = campaigns.filter(c => {
-    const life = campaignLifecycleOf(c);
-    if (activeTab === 'active') return life === 'active';
-    if (activeTab === 'ready') return life === 'ready_to_draw';
-    if (activeTab === 'ended') return life === 'ended';
-    return true;
-  });
+  const ask = (a, subject) => new Promise(resolve => setDialog({ ask: a, subject, resolve }));
+  const closeDialog = useCallback((answer) => { setDialog(d => { d?.resolve(answer); return null; }); }, []);
 
-  const counts = {
-    all: campaigns.length,
-    active: campaigns.filter(c => campaignLifecycleOf(c) === 'active').length,
-    ready: campaigns.filter(c => campaignLifecycleOf(c) === 'ready_to_draw').length,
-    ended: campaigns.filter(c => campaignLifecycleOf(c) === 'ended').length,
-  };
-
-  const handleInputChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value
-    }));
-  };
-
-  const handleImageChange = (e) => {
-    const files = Array.from(e.target.files);
-    const totalImages = existingImages.length + selectedImages.length + files.length;
-    
-    if (totalImages > 5) {
-      alert('Maximum 5 images allowed');
-      return;
-    }
-    
-    // Add new files
-    setSelectedImages(prev => [...prev, ...files]);
-    
-    // Create previews
-    const newPreviews = files.map(file => URL.createObjectURL(file));
-    setImagePreviews(prev => [...prev, ...newPreviews]);
-  };
-
-  const removeNewImage = (index) => {
-    setSelectedImages(prev => prev.filter((_, i) => i !== index));
-    setImagePreviews(prev => prev.filter((_, i) => i !== index));
-  };
-
-  const removeExistingImage = (index) => {
-    setExistingImages(prev => prev.filter((_, i) => i !== index));
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    
+  const changeStatus = async (prize, to) => {
+    if (!(await ask(statusAsk(to), prize.title))) return;
     try {
-      const token = localStorage.getItem('token');
-      const url = editingCampaign 
-        ? `${API_BASE_URL}/api/admin/campaigns/${editingCampaign.id}`
-        : `${API_BASE_URL}/api/admin/campaigns`;
-      
-      const method = editingCampaign ? 'PUT' : 'POST';
-      
-      // Create FormData for file upload
-      const formDataToSend = new FormData();
-      formDataToSend.append('title', formData.title);
-      formDataToSend.append('description', formData.description || '');
-      formDataToSend.append('category', formData.category);
-      formDataToSend.append('status', formData.status);
-      formDataToSend.append('start_at', formData.start_at || '');
-      formDataToSend.append('end_at', '');
-      formDataToSend.append('use_end_date', false);
-      
-      // Add existing images if editing
-      if (editingCampaign && existingImages.length > 0) {
-        formDataToSend.append('existing_images', JSON.stringify(existingImages));
-      }
-      
-      // Add new image files
-      selectedImages.forEach(file => {
-        formDataToSend.append('images', file);
+      const res = await fetch(`${API_BASE_URL}/api/admin/campaigns/${prize.id}/status`, {
+        method: 'PATCH', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ status: to }),
       });
-      
-      const response = await fetch(url, {
-        method,
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-        body: formDataToSend
-      });
-
-      if (response.ok) {
-        await fetchCampaigns();
-        setShowModal(false);
-        setEditingCampaign(null);
-        setFormData({
-          title: '',
-          description: '',
-          category: 'featured',
-          status: 'active',
-          start_at: '',
-          end_at: '',
-          use_end_date: false
-        });
-        setSelectedImages([]);
-        setImagePreviews([]);
-        setExistingImages([]);
-      } else {
-        const error = await response.json();
-        alert(`Error: ${error.message}`);
-      }
-    } catch (error) {
-      console.error('Error saving campaign:', error);
-      alert('Error saving campaign');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || 'Could not change the status');
+      const list = await fetchCampaigns();
+      if (detail) setDetail(list?.find(c => c.id === prize.id) || null);
+      setToast({ type: 'success', message: { active: 'Prize is showing in the app', inactive: 'Prize hidden from the app', closed: 'Prize closed' }[to] });
+    } catch (err) {
+      setToast({ type: 'error', message: err.message });
     }
   };
 
-  const handleEdit = (campaign) => {
-    setEditingCampaign(campaign);
-    setFormData({
-      title: campaign.title,
-      description: campaign.description || '',
-      category: campaign.category || 'featured',
-      status: campaign.status,
-      start_at: toIraqInputValue(campaign.start_at),
-      end_at: toIraqInputValue(campaign.end_at),
-      use_end_date: campaign.use_end_date !== 0 && campaign.use_end_date !== false
-    });
-    setSelectedImages([]);
-    setImagePreviews([]);
-    // Set existing images from campaign
-    const existingImgUrls = campaign.images?.map(img => img.image_url) || (campaign.image_url ? [campaign.image_url] : []);
-    setExistingImages(existingImgUrls);
-    setShowModal(true);
-  };
-
-  const handleDelete = async (campaignId) => {
-    if (!confirm('Are you sure you want to delete this prize?')) {
-      return;
-    }
-
+  const deletePrize = async (prize) => {
+    const first = await ask({
+      title: 'Delete this prize?', tone: 'red', icon: Trash2, confirm: 'Delete prize', cancel: 'Keep it',
+      body: 'The prize and its images are removed. This cannot be undone.',
+    }, prize.title);
+    if (!first) return;
+    const send = (force) => fetch(`${API_BASE_URL}/api/admin/campaigns/${prize.id}${force ? '?force=1' : ''}`, { method: 'DELETE', headers: authHeaders() });
     try {
-      const token = localStorage.getItem('token');
-      const send = (force) => fetch(`/api/admin/campaigns/${campaignId}${force ? '?force=1' : ''}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-      let response = await send(false);
-
-      if (response.status === 409) {
-        const info = await response.json();
-        const ok = confirm(
-          `This prize has ${info.ticket_count} customer ticket(s).\n\n` +
-          'Deleting it also deletes all of those tickets permanently. This cannot be undone.\n\n' +
-          'Delete the prize and its tickets?'
-        );
-        if (!ok) return;
-        response = await send(true);
+      let res = await send(false);
+      if (res.status === 409) {
+        const info = await res.json();
+        const again = await ask({
+          title: `Also delete ${info.ticket_count} ticket${info.ticket_count === 1 ? '' : 's'}?`, tone: 'red', icon: Ticket,
+          confirm: 'Delete prize and tickets', cancel: 'Keep it',
+          body: `Customers hold ${info.ticket_count} ticket${info.ticket_count === 1 ? '' : 's'} for this prize. Deleting it deletes those tickets for good, and customers will no longer see them in the app. Hiding or closing the prize keeps them.`,
+        }, prize.title);
+        if (!again) return;
+        res = await send(true);
       }
-
-      if (response.ok) {
-        await fetchCampaigns();
-      } else {
-        const error = await response.json();
-        alert(`Error: ${error.message}`);
-      }
-    } catch (error) {
-      console.error('Error deleting campaign:', error);
-      alert('Error deleting campaign');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || 'Could not delete the prize');
+      setDetail(null);
+      await fetchCampaigns();
+      setToast({ type: 'success', message: 'Prize deleted' });
+    } catch (err) {
+      setToast({ type: 'error', message: err.message });
     }
   };
 
-  const openCreateModal = () => {
-    setEditingCampaign(null);
-    setFormData({
-      title: '',
-      description: '',
-      category: 'featured',
-      status: 'active',
-      start_at: '',
-      end_at: '',
-      use_end_date: false
-    });
-    setSelectedImages([]);
-    setImagePreviews([]);
-    setExistingImages([]);
-    setShowModal(true);
-  };
+  const counts = useMemo(() => {
+    const by = { all: campaigns.length, active: 0, ready: 0, hidden: 0, ended: 0 };
+    campaigns.forEach(c => { by[PRIZE_STATES[stateOf(c)].tab] += 1; });
+    return {
+      ...by,
+      tickets: campaigns.reduce((n, c) => n + (c.tickets_count || 0), 0),
+      revenue: campaigns.reduce((n, c) => n + (c.paid_revenue || 0), 0),
+      selling: campaigns.filter(c => stateOf(c) === 'live').length,
+    };
+  }, [campaigns]);
 
-  const prizeStatus = (campaign) => {
-    const life = campaignLifecycleOf(campaign);
-    if (campaign.status === 'inactive') return { label: 'Inactive', status: 'inactive' };
-    if (life === 'ended') return { label: 'Ended', status: 'ended' };
-    if (life === 'ready_to_draw') return { label: 'Ready to draw, sold out', status: 'ready_to_draw' };
-    return { label: 'Active', status: 'active' };
-  };
+  const shown = useMemo(() => {
+    let list = tab === 'all' ? campaigns : campaigns.filter(c => PRIZE_STATES[stateOf(c)].tab === tab);
+    const q = search.trim().toLowerCase();
+    if (q) {
+      list = list.filter(c => c.title?.toLowerCase().includes(q) || c.product_name?.toLowerCase().includes(q) || String(c.id) === q.replace(/^#/, ''));
+    }
+    return [...list].sort((SORTS.find(s => s.value === sort) || SORTS[0]).fn);
+  }, [campaigns, tab, search, sort]);
 
-  const handleViewDetails = (campaign) => {
-    setSelectedCampaign(campaign);
-    setShowDetailModal(true);
-  };
-
-  const handleCloseDetailModal = () => {
-    setShowDetailModal(false);
-    setSelectedCampaign(null);
-  };
-
-  const handleEditFromDetail = (campaign) => {
-    setShowDetailModal(false);
-    handleEdit(campaign);
-  };
-
-  const handleDeleteFromDetail = async (campaignId) => {
-    setShowDetailModal(false);
-    await handleDelete(campaignId);
-  };
-
-
-  const tabs = [
-    { key: 'all', label: 'All prizes', count: counts.all },
-    { key: 'active', label: 'Active', count: counts.active },
-    { key: 'ready', label: 'Ready to draw', count: counts.ready },
-    { key: 'ended', label: 'Ended', count: counts.ended },
+  const TABS = [
+    { value: 'all', label: 'All', count: counts.all },
+    { value: 'active', label: 'Active', count: counts.active },
+    { value: 'ready', label: 'Ready to draw', count: counts.ready },
+    { value: 'hidden', label: 'Hidden', count: counts.hidden },
+    { value: 'ended', label: 'Ended', count: counts.ended },
   ];
 
-  const header = (
-    <PageHeader
-      title="Prizes"
-      subtitle={loading ? 'Prizes customers win by buying the linked T-shirt.' : `${counts.all} prizes, ${counts.active} active and ${counts.ready} ready to draw.`}
-      actions={(
-        <button type="button" className="cz-btn cz-btn-primary" onClick={openCreateModal}>
-          <Plus /> Create prize
-        </button>
-      )}
-    />
-  );
+  const ticketsLink = (c) => navigate(`/tickets?search=${encodeURIComponent(c.title)}`);
 
-  if (loading) {
+  const menu = (c, close) => {
+    const st = stateOf(c);
     return (
-      <Layout>
-        <div className="cz-page prz-page">
-          {header}
-          <div className="cz-card"><div className="cz-loading"><span className="cz-spinner" /> Loading prizes</div></div>
+      <>
+        <div className="cz-menu-group">
+          <MenuItem close={close} icon={Eye} tone="rose" label="Open details" onClick={() => setDetail(c)} />
+          <MenuItem close={close} icon={Pencil} tone="blue" label="Edit prize" onClick={() => setForm({ prize: c })} />
+          <MenuItem close={close} icon={Ticket} tone="amber" label={c.tickets_count ? `View ${c.tickets_count} ticket${c.tickets_count === 1 ? '' : 's'}` : 'View tickets'} onClick={() => ticketsLink(c)} />
+          {st === 'ready' && <MenuItem close={close} icon={Dices} tone="green" label="Pick the winner" onClick={() => navigate('/draws')} />}
+          {!c.product_id && <MenuItem close={close} icon={Link2} tone="blue" label="Link a T-shirt" onClick={() => navigate('/products')} />}
         </div>
-      </Layout>
+        {st !== 'won' && (
+          <div className="cz-menu-group">
+            <span className="cz-menu-title">In the app</span>
+            <MenuItem close={close} icon={PRIZE_STATES.live.icon} tone="green" label="Show in app" current={c.status === 'active'} onClick={() => changeStatus(c, 'active')} />
+            <MenuItem close={close} icon={PRIZE_STATES.hidden.icon} label="Hide from app" current={c.status === 'inactive'} onClick={() => changeStatus(c, 'inactive')} />
+            <MenuItem close={close} icon={PRIZE_STATES.closed.icon} tone="amber" label="Close prize" current={c.status === 'closed'} onClick={() => changeStatus(c, 'closed')} />
+          </div>
+        )}
+        <div className="cz-menu-group">
+          <MenuItem close={close} icon={Trash2} tone="danger" label="Delete prize" onClick={() => deletePrize(c)} />
+        </div>
+      </>
     );
-  }
-
-  const imageRemaining = 5 - existingImages.length - selectedImages.length;
+  };
 
   return (
-    <Layout>
-      <div className="cz-page prz-page">
-        {header}
+    <Layout fill>
+      <div className="orders-page prz-page">
+        {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+        {dialog && <ConfirmDialog ask={dialog.ask} subject={dialog.subject} onDone={closeDialog} />}
 
-        <div className="prz-tabs-row">
-          <div className="cz-tabs" role="tablist">
-            {tabs.map(tab => (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab.key}
-                className={`cz-tab${activeTab === tab.key ? ' is-active' : ''}`}
-                onClick={() => setActiveTab(tab.key)}
+        <div className="or-top">
+          <div className="or-head-row">
+            <div className="or-head-text">
+              <h1 className="or-title">Prizes</h1>
+              {campaigns.length > 0 ? (
+                <div className="or-stats">
+                  <span className="or-stat"><Trophy size={13} /><b>{counts.all}</b> prize{counts.all === 1 ? '' : 's'}</span>
+                  <span className="or-stat"><Shirt size={13} /><b>{counts.selling}</b> selling now</span>
+                  {counts.ready > 0 && <span className="or-stat is-alert"><AlertCircle size={13} /><b>{counts.ready}</b> ready to draw</span>}
+                  <span className="or-stat"><Ticket size={13} /><b>{counts.tickets}</b> tickets issued</span>
+                  <span className="or-stat"><Wallet size={13} /><b>{formatIQD(counts.revenue)}</b> paid</span>
+                </div>
+              ) : (
+                <p className="or-sub">Prizes customers win by buying the linked T-shirt.</p>
+              )}
+            </div>
+            <button type="button" className="cu-add prz-add" onClick={() => setForm({ create: true })}>
+              <Plus size={14} /> Create prize
+            </button>
+          </div>
+
+          <div className="or-bar">
+            <Tabs label="Filter prizes" value={tab} onChange={setTab} items={TABS} />
+            <div className="or-bar-right">
+              <div className="or-search">
+                <Search size={13} />
+                <input type="text" placeholder="Prize, T-shirt or ID" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search prizes" />
+              </div>
+              <Dropdown
+                label="Sort prizes"
+                button={({ open, toggle }) => (
+                  <button type="button" className={`or-filter-btn${open || sort !== 'newest' ? ' is-on' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open}>
+                    <ArrowDownUp size={12} /> {SORTS.find(s => s.value === sort)?.label} <ChevronDown size={12} />
+                  </button>
+                )}
               >
-                {tab.label} <span className="cz-count">{tab.count}</span>
-              </button>
-            ))}
+                {(close) => SORTS.map(s => (
+                  <button key={s.value} type="button" role="menuitem" className={`cz-menu-item is-plain${sort === s.value ? ' is-current' : ''}`} onClick={() => { setSort(s.value); close(); }}>
+                    <span className="cz-menu-label">{s.label}</span>
+                    {sort === s.value && <span className="cz-menu-check"><Check size={11} strokeWidth={3} /></span>}
+                  </button>
+                ))}
+              </Dropdown>
+            </div>
           </div>
         </div>
 
-        {campaigns.length === 0 ? (
-          <div className="cz-card">
-            <div className="cz-empty">
-              <Trophy />
-              <span className="cz-empty-title">No prizes yet</span>
-              Create your first prize, then link a T-shirt to it on the Products page.
-            </div>
-          </div>
-        ) : filteredCampaigns.length === 0 ? (
-          <div className="cz-card">
-            <div className="cz-empty">
-              <Trophy />
-              <span className="cz-empty-title">Nothing here</span>
-              No prizes match this tab.
-            </div>
-          </div>
-        ) : (
-          <div className="cz-card-grid">
-            {filteredCampaigns.map((campaign) => {
-              const status = prizeStatus(campaign);
-              const life = campaignLifecycleOf(campaign);
-              const allocated = campaign.shirts_allocated != null ? Number(campaign.shirts_allocated) : null;
-              const sold = Number(campaign.shirts_sold || 0);
-              const pct = allocated > 0 ? Math.min(100, Math.round((sold / allocated) * 100)) : 0;
-              const img = campaign.image_url || (campaign.images && campaign.images.length > 0 ? campaign.images[0].image_url : null);
-              return (
-                <article key={campaign.id} className="prz-ticket">
-                  <div className="prz-ticket-main">
-                    <div className="prz-ticket-head">
-                      <button type="button" className="prz-ticket-thumb" onClick={() => handleViewDetails(campaign)} aria-label={`View ${campaign.title}`}>
-                        {img ? <img src={getImageUrl(img)} alt="" /> : <Trophy />}
-                      </button>
-                      <div className="prz-ticket-title-wrap">
-                        <h3 className="prz-tile-title">{campaign.title}</h3>
-                        <div className="cz-cell-sub"><span className="prz-category">{campaign.category || 'featured'}</span> · ID {campaign.id}</div>
+        <div className="or-scroll">
+          {loading ? (
+            <div className="or-card"><div className="cz-loading"><span className="cz-spinner" /> Loading prizes</div></div>
+          ) : loadError && campaigns.length === 0 ? (
+            <div className="or-card"><div className="cz-empty"><Trophy /><span className="cz-empty-title">Could not load prizes</span>
+              <button type="button" className="or-cta" onClick={fetchCampaigns}>Try again</button></div></div>
+          ) : campaigns.length === 0 ? (
+            <div className="or-card"><div className="cz-empty"><Trophy /><span className="cz-empty-title">No prizes yet</span>
+              Create your first prize, then link a T-shirt to it on the Products page.</div></div>
+          ) : shown.length === 0 ? (
+            <div className="or-card"><div className="cz-empty"><Trophy /><span className="cz-empty-title">Nothing here</span>
+              {search ? 'No prizes match this search.' : 'No prizes in this tab.'}</div></div>
+          ) : (
+            <div className="prz-grid">
+              {shown.map((c) => {
+                const st = stateOf(c);
+                const S = PRIZE_STATES[st];
+                const SIcon = S.icon;
+                const total = c.shirts_allocated != null ? Number(c.shirts_allocated) : null;
+                const sold = Number(c.shirts_sold || 0);
+                const pct = c.sales_progress_percent || 0;
+                return (
+                  <article
+                    key={c.id}
+                    className={`prz-card is-${S.tone}`}
+                    tabIndex={0}
+                    onClick={() => setDetail(c)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setDetail(c); }}
+                  >
+                    <div className="prz-cover">
+                      <Img src={imageOf(c)} className="prz-cover-img" fallback={<span className="prz-cover-img is-empty"><Trophy size={34} /></span>} />
+                      <span className={`prz-state is-${S.tone}`}><SIcon size={12} />{S.label}</span>
+                      <span className="prz-kebab-wrap">
+                        <Dropdown
+                          label={`Actions for ${c.title}`}
+                          button={({ open, toggle }) => (
+                            <button type="button" className={`prz-kebab${open ? ' is-open' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open} aria-label={`Actions for ${c.title}`}>
+                              <MoreHorizontal size={16} />
+                            </button>
+                          )}
+                        >
+                          {(close) => menu(c, close)}
+                        </Dropdown>
+                      </span>
+                    </div>
+
+                    <div className="prz-body">
+                      <div className="prz-title-row">
+                        <h3>{c.title}</h3>
+                        <span className="prz-cat">{categoryLabel(c.category)}</span>
+                      </div>
+
+                      {c.product_id ? (
+                        <div className="prz-shirt">
+                          <Img src={c.product_image} className="prz-shirt-img" fallback={<span className="prz-shirt-img is-empty"><Shirt size={13} /></span>} />
+                          <span className="prz-shirt-name">{c.product_name || 'Linked T-shirt'}</span>
+                          {c.product_status && c.product_status !== 'active' && <span className="prz-warn">T-shirt {c.product_status}</span>}
+                        </div>
+                      ) : (
+                        <button type="button" className="prz-shirt is-missing" onClick={(e) => { e.stopPropagation(); navigate('/products'); }}>
+                          <AlertCircle size={14} /> No T-shirt linked yet <span>Link one →</span>
+                        </button>
+                      )}
+
+                      {total != null && (
+                        <SalesBar sold={sold} total={total} pct={pct} leftLabel={(n) => `${n} shirt${n === 1 ? '' : 's'} left`} doneLabel={st === 'won' ? 'Sold out · winner picked' : undefined} />
+                      )}
+
+                      <div className="prz-stats">
+                        <span title="Tickets issued"><Ticket size={13} /><b>{c.tickets_count}</b> ticket{c.tickets_count === 1 ? '' : 's'}</span>
+                        {c.donated_tickets > 0 && <span className="is-rose" title={`${c.donated_tickets} from donated shirts`}><Heart size={13} /><b>{c.donated_tickets}</b></span>}
+                        <span title="Customers with tickets"><Users size={13} /><b>{c.participants}</b></span>
+                        <span title="Paid sales of the linked T-shirt" className="prz-rev"><b>{formatIQD(c.paid_revenue)}</b></span>
                       </div>
                     </div>
-                    <div className="prz-tile-progress">
-                      <div className="prz-tile-line">
-                        <span className="cz-muted">T-shirts sold</span>
-                        <span className="cz-num prz-strong">{allocated != null ? `${sold} / ${allocated}` : 'No shirt linked'}</span>
-                      </div>
-                      {allocated != null && (
-                        <div className={`cz-progress${pct >= 100 ? '' : ' is-rose'}`}><span style={{ width: `${pct}%` }} /></div>
+
+                    <div className="prz-foot">
+                      {st === 'won' ? (
+                        <span className="prz-winner">
+                          <span className="prz-foot-ico is-gold"><Trophy size={14} /></span>
+                          <span><b>{c.winner_name || 'Winner'}</b><small>{c.winner_ticket} · {relative(c.winner_at)}</small></span>
+                        </span>
+                      ) : c.draw_date ? (
+                        <span className="prz-draw">
+                          <span className={`prz-foot-ico${st === 'ready' ? ' is-amber' : ''}`}>{st === 'ready' ? <Timer size={14} /> : <CalendarDays size={14} />}</span>
+                          <span><b>Draw {relative(c.draw_date)}</b><small>{fmtDrawDate(c.draw_date)}, Iraq time</small></span>
+                        </span>
+                      ) : (
+                        <span className="prz-draw">
+                          <span className="prz-foot-ico"><CalendarDays size={14} /></span>
+                          <span><b>{st === 'ready' ? 'Set the draw date' : 'Draw after sell-out'}</b><small>{st === 'ready' ? 'Sold out, waiting for a date' : 'Date is set on the T-shirt'}</small></span>
+                        </span>
+                      )}
+                      {st === 'ready' && (
+                        <button type="button" className="prz-go" onClick={(e) => { e.stopPropagation(); navigate('/draws'); }}>
+                          <Dices size={13} /> Draw
+                        </button>
                       )}
                     </div>
-                    <div className="prz-ticket-foot">
-                      <StatusBadge status={status.status} label={status.label} />
-                      <button type="button" className="cz-link prz-details" onClick={() => handleViewDetails(campaign)}>Details</button>
-                    </div>
-                  </div>
-                  <div className="prz-ticket-stub" aria-label="Draw date">
-                    <span className="prz-stub-label">Draw</span>
-                    {campaign.draw_date ? (
-                      <>
-                        <strong className="prz-stub-day">{new Date(campaign.draw_date).toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, day: 'numeric' })}</strong>
-                        <span className="prz-stub-month">{new Date(campaign.draw_date).toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, month: 'short', year: 'numeric' })}</span>
-                      </>
-                    ) : (
-                      <span className="prz-stub-month">{life === 'ready_to_draw' ? 'Set after sell-out' : 'After sell-out'}</span>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {detail && (
+          <PrizeDetailModal
+            campaign={detail}
+            onClose={() => setDetail(null)}
+            onEdit={(c) => setForm({ prize: c })}
+            onDelete={() => deletePrize(detail)}
+            onStatus={(to) => changeStatus(detail, to)}
+            onTickets={() => ticketsLink(detail)}
+            onDraw={() => navigate('/draws')}
+          />
         )}
 
-        {showModal && (
-          <Modal
-            title={editingCampaign ? 'Edit prize' : 'Create prize'}
-            onClose={() => setShowModal(false)}
-            closeOnBackdrop={false}
-            footer={(
-              <>
-                <button type="button" className="cz-btn cz-btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
-                <button type="submit" form="prize-form" className="cz-btn cz-btn-primary">
-                  {editingCampaign ? 'Save changes' : 'Create prize'}
-                </button>
-              </>
-            )}
-          >
-            <form id="prize-form" onSubmit={handleSubmit} className="cz-form-grid prz-form">
-              <div className="cz-field span-2">
-                <label className="cz-label" htmlFor="title">Title<span className="req">*</span></label>
-                <input className="cz-input" type="text" id="title" name="title" value={formData.title} onChange={handleInputChange} required />
-              </div>
-
-              <div className="cz-field span-2">
-                <label className="cz-label" htmlFor="description">Description</label>
-                <textarea className="cz-textarea" id="description" name="description" value={formData.description} onChange={handleInputChange} rows="3" />
-              </div>
-
-              <div className="cz-field">
-                <label className="cz-label" htmlFor="category">Category</label>
-                <select className="cz-select" id="category" name="category" value={formData.category} onChange={handleInputChange}>
-                  <option value="exclusive">Exclusive</option>
-                  <option value="cash">Cash</option>
-                  <option value="electronics">Electronics</option>
-                  <option value="featured">Featured</option>
-                  <option value="new">New</option>
-                  <option value="premium">Premium</option>
-                </select>
-              </div>
-
-              <div className="cz-field">
-                <label className="cz-label" htmlFor="status">Status</label>
-                <select className="cz-select" id="status" name="status" value={formData.status} onChange={handleInputChange}>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                  <option value="closed">Closed</option>
-                </select>
-              </div>
-
-              <div className="cz-field">
-                <label className="cz-label" htmlFor="start_at">Start date (Iraq time)</label>
-                <input className="cz-input" type="datetime-local" id="start_at" name="start_at" value={formData.start_at} onChange={handleInputChange} />
-              </div>
-
-              <div className="cz-field prz-form-note">
-                <p className="cz-hint">
-                  Sales stay open until the linked T-shirt sells out. There is no sales end date. Set the draw date on the product after sell-out.
-                </p>
-              </div>
-
-              <div className="cz-field span-2">
-                <span className="cz-label">Images <span className="cz-muted">(up to 5)</span></span>
-
-                {(existingImages.length > 0 || imagePreviews.length > 0) && (
-                  <div className="prz-image-grid">
-                    {existingImages.map((imgUrl, index) => (
-                      <div key={`existing-${index}`} className="cz-media-tile prz-image-item">
-                        <img src={getImageUrl(imgUrl)} alt={`Prize ${index + 1}`} />
-                        <button type="button" className="prz-image-remove" onClick={() => removeExistingImage(index)} aria-label="Remove image" title="Remove image">
-                          <X />
-                        </button>
-                      </div>
-                    ))}
-                    {imagePreviews.map((preview, index) => (
-                      <div key={`new-${index}`} className="cz-media-tile prz-image-item">
-                        <img src={preview} alt={`New ${index + 1}`} />
-                        <span className="prz-image-tag">New</span>
-                        <button type="button" className="prz-image-remove" onClick={() => removeNewImage(index)} aria-label="Remove image" title="Remove image">
-                          <X />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {(existingImages.length + selectedImages.length) < 5 && (
-                  <div className="prz-file">
-                    <input type="file" id="images" name="images" accept="image/*" multiple onChange={handleImageChange} className="prz-file-input" />
-                    <label htmlFor="images" className="cz-btn cz-btn-secondary cz-btn-sm">
-                      <ImagePlus /> Choose images
-                    </label>
-                    <span className="cz-hint">{imageRemaining} remaining</span>
-                  </div>
-                )}
-              </div>
-            </form>
-          </Modal>
+        {form && (
+          <PrizeFormModal
+            prize={form.prize || null}
+            onClose={() => setForm(null)}
+            onSaved={async (msg) => {
+              setForm(null);
+              const list = await fetchCampaigns();
+              if (detail) setDetail(list?.find(x => x.id === detail.id) || null);
+              setToast({ type: 'success', message: msg });
+            }}
+          />
         )}
-
-        <CampaignDetailModal
-          campaign={selectedCampaign}
-          isOpen={showDetailModal}
-          onClose={handleCloseDetailModal}
-          onEdit={handleEditFromDetail}
-          onDelete={handleDeleteFromDetail}
-        />
       </div>
     </Layout>
   );

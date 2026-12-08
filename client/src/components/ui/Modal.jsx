@@ -2,6 +2,8 @@ import React, { useEffect, useRef } from 'react';
 import { lockScroll } from '../../utils/scrollLock';
 import { X } from 'lucide-react';
 
+const openModals = [];
+
 /** Shared modal: Esc and the backdrop close it; footer holds the actions. */
 const Modal = ({ open = true, title, onClose, children, footer, size, closeOnBackdrop = true }) => {
   // Latest onClose without re-running the effect on every parent render.
@@ -10,10 +12,17 @@ const Modal = ({ open = true, title, onClose, children, footer, size, closeOnBac
 
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') closeRef.current?.(); };
+    const me = {};
+    openModals.push(me);
+    // Esc closes only the top modal when two are stacked (e.g. edit form over a detail view).
+    const onKey = (e) => { if (e.key === 'Escape' && openModals[openModals.length - 1] === me) closeRef.current?.(); };
     document.addEventListener('keydown', onKey);
     const unlock = lockScroll();
-    return () => { document.removeEventListener('keydown', onKey); unlock(); };
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      openModals.splice(openModals.indexOf(me), 1);
+      unlock();
+    };
   }, [open]);
 
   if (!open) return null;

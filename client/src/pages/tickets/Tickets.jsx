@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Search, Ticket, Package, Calendar, Award, Eye } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import PageHeader from '../../components/ui/PageHeader';
@@ -14,7 +14,9 @@ import { IRAQ_TZ } from '../../utils/time';
 const Tickets = () => {
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchParams] = useSearchParams();
+  // ?search= pre-fills the box (the Prizes page links here with the prize title)
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || '');
   const [filterStatus, setFilterStatus] = useState('all');
   const [toast, setToast] = useState(null);
   const [selectedTicket, setSelectedTicket] = useState(null);
