@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus, Search, ChevronDown, Check, ArrowDownUp, MoreHorizontal, Eye, Pencil, Trash2, Shirt, Trophy,
   ShoppingBag, Wallet, AlertCircle, AlertTriangle, Link2, CalendarClock, Dices, PackageX, Package,
@@ -8,6 +8,8 @@ import Layout from '../../components/layout/Layout';
 import Tabs from '../../components/ui/Tabs';
 import Toast from '../../components/ui/Toast';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import Pager from '../../components/ui/Pager';
+import usePaged from '../../hooks/usePaged';
 import Dropdown, { MenuItem } from '../../components/ui/Dropdown';
 import { API_ENDPOINTS, getImageUrl, API_BASE_URL } from '../../config/api';
 import { formatIQD } from '../../utils/money';
@@ -73,6 +75,20 @@ const Products = () => {
   }, []);
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  // ?product=<id> opens that T-shirt; with &focus=draw|prize it opens the edit form there (Draws page links here).
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const id = Number(searchParams.get('product'));
+    if (!id || loading) return;
+    const found = products.find(p => p.id === id);
+    const focus = searchParams.get('focus');
+    if (found) {
+      if (focus === 'draw' || focus === 'prize') setForm({ product: found, focus });
+      else setDetailId(found.id);
+    }
+    setSearchParams({}, { replace: true });
+  }, [searchParams, loading, products, setSearchParams]);
 
   const campaignById = useMemo(() => Object.fromEntries(campaigns.map(c => [c.id, c])), [campaigns]);
   const detail = detailId != null ? products.find(p => p.id === detailId) || null : null;
@@ -148,6 +164,7 @@ const Products = () => {
     }
     return [...list].sort((SORTS.find(s => s.value === sort) || SORTS[0]).fn);
   }, [products, tab, search, sort, campaignById]);
+  const { rows, pager } = usePaged(shown, `${tab}|${search}|${sort}`);
 
   const TABS = [
     { value: 'all', label: 'All', count: counts.all },
@@ -175,7 +192,7 @@ const Products = () => {
           {st === 'none' && <MenuItem close={close} icon={Link2} tone="blue" label="Link to a prize" onClick={() => setForm({ product: p, focus: 'prize' })} />}
           {st !== 'none' && <MenuItem close={close} icon={Trophy} tone="amber" label="Open prize" onClick={() => prizeLink(p)} />}
           {st === 'ready' && <MenuItem close={close} icon={CalendarClock} tone="blue" label={p.draw_date ? 'Change draw date' : 'Set draw date'} onClick={() => setForm({ product: p, focus: 'draw' })} />}
-          {st === 'ready' && <MenuItem close={close} icon={Dices} tone="green" label="Pick the winner" onClick={() => navigate('/draws')} />}
+          {st === 'ready' && <MenuItem close={close} icon={Dices} tone="green" label="Pick the winner" onClick={() => navigate(`/draws?prize=${p.campaign_id}`)} />}
         </div>
         <div className="cz-menu-group">
           <span className="cz-menu-title">In the app</span>
@@ -265,7 +282,7 @@ const Products = () => {
               <div className="cz-empty"><Shirt />
                 <span className="cz-empty-title">{products.length === 0 ? 'No T-shirts yet' : 'Nothing here'}</span>
                 {products.length === 0 ? 'Add your first T-shirt to start selling.' : search ? 'No T-shirts match this search.' : 'No T-shirts in this tab.'}</div>
-            ) : shown.map((p) => {
+            ) : rows.map((p) => {
               const S = statusOf(p);
               const st = stageOf(p);
               const G = PRIZE_STAGE[st];
@@ -368,6 +385,8 @@ const Products = () => {
           </div>
         </div>
 
+        <Pager {...pager} noun="T-shirts" />
+
         {detail && (
           <ProductDetailModal
             product={detail}
@@ -378,7 +397,7 @@ const Products = () => {
             onStatus={(to) => changeStatus(detail, to)}
             onOrders={() => ordersLink(detail)}
             onPrize={() => prizeLink(detail)}
-            onDraw={() => navigate('/draws')}
+            onDraw={() => navigate(`/draws?prize=${detail.campaign_id}`)}
           />
         )}
 

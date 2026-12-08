@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Search, Ticket, Package, Calendar, Award, Eye } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
@@ -8,45 +8,50 @@ import Tabs from '../../components/ui/Tabs';
 import Toast from '../../components/ui/Toast';
 import { API_BASE_URL } from '../../config/api';
 import TicketDetailsModal from './components/TicketDetailsModal';
+import Pager from '../../components/ui/Pager';
 import './Tickets.css';
 import { IRAQ_TZ } from '../../utils/time';
 
 const Tickets = () => {
   const [tickets, setTickets] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [searchParams] = useSearchParams();
   // ?search= pre-fills the box (the Prizes page links here with the prize title)
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || '');
   const [filterStatus, setFilterStatus] = useState('all');
   const [toast, setToast] = useState(null);
   const [selectedTicket, setSelectedTicket] = useState(null);
-  const [stats, setStats] = useState({
-    totalTickets: 0,
-    activeTickets: 0,
-    totalCampaigns: 0,
-    winners: 0
-  });
+  const [stats, setStats] = useState({ total: 0, active: 0, expired: 0, winners: 0, campaigns: 0 });
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(25);
+  const [total, setTotal] = useState(0);
+  const [query, setQuery] = useState(() => (searchParams.get('search') || '').trim());
+  const topRef = useRef(null);
 
+  // Search runs on the server, a moment after typing stops.
   useEffect(() => {
-    fetchTickets();
-  }, []);
+    const t = setTimeout(() => setQuery(searchTerm.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
 
-  const fetchTickets = async () => {
+  useEffect(() => { setPage(1); }, [query, filterStatus, perPage]);
+
+  const fetchTickets = useCallback(async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_BASE_URL}/api/tickets/admin/all`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+      const params = new URLSearchParams({ page: String(page), limit: String(perPage) });
+      if (filterStatus !== 'all') params.set('status', filterStatus);
+      if (query) params.set('search', query);
+      const response = await fetch(`${API_BASE_URL}/api/tickets/admin/all?${params}`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
       });
       const data = await response.json();
-      
       if (data.success) {
         setTickets(data.tickets || []);
-        calculateStats(data.tickets || []);
+        setTotal(data.pagination?.total ?? (data.tickets || []).length);
+        if (data.stats) setStats(data.stats);
       } else {
-        setToast({ type: 'error', message: 'Failed to fetch tickets' });
+        setToast({ type: 'error', message: data.message || 'Failed to fetch tickets' });
       }
     } catch (error) {
       console.error('Error fetching tickets:', error);
@@ -54,21 +59,9 @@ const Tickets = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, perPage, filterStatus, query]);
 
-  const calculateStats = (ticketsData) => {
-    const totalTickets = ticketsData.length;
-    const activeTickets = ticketsData.filter(t => t.status === 'active').length;
-    const uniqueCampaigns = new Set(ticketsData.map(t => t.campaign_id)).size;
-    const winners = ticketsData.filter(t => t.is_winner).length;
-
-    setStats({
-      totalTickets,
-      activeTickets,
-      totalCampaigns: uniqueCampaigns,
-      winners
-    });
-  };
+  useEffect(() => { fetchTickets(); }, [fetchTickets]);
 
   const handleMarkWinner = async (ticketId, isWinner) => {
     try {
@@ -85,11 +78,7 @@ const Tickets = () => {
       const data = await response.json();
       if (data.success) {
         // Update local state
-        const updatedTickets = tickets.map(t => 
-          t.id === ticketId ? { ...t, is_winner: isWinner, won_at: isWinner ? new Date().toISOString() : null } : t
-        );
-        setTickets(updatedTickets);
-        calculateStats(updatedTickets);
+        fetchTickets();
         
         // Update selected ticket in modal if open
         if (selectedTicket && selectedTicket.id === ticketId) {
@@ -106,22 +95,7 @@ const Tickets = () => {
     }
   };
 
-  const filteredTickets = tickets.filter(ticket => {
-    const matchesSearch = 
-      ticket.ticket_number?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      ticket.order_number?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      ticket.customer_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      ticket.campaign_title?.toLowerCase().includes(searchTerm.toLowerCase());
-    
-    let matchesFilter = true;
-    if (filterStatus === 'winners') {
-      matchesFilter = ticket.is_winner === 1 || ticket.is_winner === true;
-    } else if (filterStatus !== 'all') {
-      matchesFilter = ticket.status === filterStatus;
-    }
-    
-    return matchesSearch && matchesFilter;
-  });
+  const filteredTickets = tickets;
 
   const formatDate = (dateString) => {
     const date = new Date(dateString);
@@ -145,14 +119,14 @@ const Tickets = () => {
 
         <PageHeader
           title="Tickets"
-          subtitle={`${stats.totalTickets} raffle tickets from prize T-shirt orders. Open a ticket to mark or remove a winner.`}
+          subtitle={`${stats.total} raffle tickets from prize T-shirt orders. Open a ticket to mark or remove a winner.`}
         />
 
         <div className="cz-stats">
           <div className="cz-stat">
             <span className="cz-stat-label"><Ticket /> Total tickets</span>
-            <span className="cz-stat-value">{stats.totalTickets}</span>
-            <span className="cz-stat-meta">Newest first, up to 100 loaded</span>
+            <span className="cz-stat-value">{stats.total}</span>
+            <span className="cz-stat-meta">From every prize</span>
           </div>
           <div className="cz-stat">
             <span className="cz-stat-label"><Award /> Winners</span>
@@ -161,23 +135,23 @@ const Tickets = () => {
           </div>
           <div className="cz-stat">
             <span className="cz-stat-label"><Package /> Prizes</span>
-            <span className="cz-stat-value">{stats.totalCampaigns}</span>
+            <span className="cz-stat-value">{stats.campaigns}</span>
             <span className="cz-stat-meta">With at least one ticket</span>
           </div>
           <div className="cz-stat">
             <span className="cz-stat-label"><Calendar /> Active tickets</span>
-            <span className="cz-stat-value">{stats.activeTickets}</span>
+            <span className="cz-stat-value">{stats.active}</span>
             <span className="cz-stat-meta">Not used or expired</span>
           </div>
         </div>
 
-        <div className="cz-card">
+        <div className="cz-card" ref={topRef}>
           <div className="cz-toolbar">
             <Tabs
               label="Filter tickets"
               value={filterStatus}
               onChange={setFilterStatus}
-              items={[{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'winners', label: 'Winners' }, { value: 'expired', label: "Didn't win" }]}
+              items={[{ value: 'all', label: 'All', count: stats.total }, { value: 'active', label: 'Active', count: stats.active }, { value: 'winners', label: 'Winners', count: stats.winners }, { value: 'expired', label: "Didn't win", count: stats.expired }]}
             />
             <div className="cz-input-icon cz-grow">
               <Search />
@@ -189,10 +163,9 @@ const Tickets = () => {
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
-            <span className="cz-muted">{filteredTickets.length} shown</span>
-          </div>
+                      </div>
 
-          {loading ? (
+          {loading && tickets.length === 0 ? (
             <div className="cz-loading"><span className="cz-spinner" /> Loading tickets</div>
           ) : filteredTickets.length === 0 ? (
             <div className="cz-empty">
@@ -265,6 +238,16 @@ const Tickets = () => {
               </table>
             </div>
           )}
+          <Pager
+            className="is-inline"
+            noun="tickets"
+            total={total}
+            page={page}
+            perPage={perPage}
+            loading={loading}
+            onPage={(n) => { setPage(n); topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+            onPerPage={setPerPage}
+          />
         </div>
 
         {selectedTicket && (

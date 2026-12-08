@@ -6,48 +6,79 @@ import { notifyCustomer, notifyManyCustomers } from '../services/notificationSer
  */
 export async function getAllTickets(req, res) {
   try {
-    const { status, campaign_id, customer_id, page = 1, limit = 100 } = req.query;
-    const offset = (parseInt(page) - 1) * parseInt(limit);
+    const { status, campaign_id, customer_id, search } = req.query;
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(500, Math.max(1, parseInt(req.query.limit, 10) || 100));
+    const offset = (page - 1) * limit;
 
-    let query = `
-      SELECT 
+    const from = `
+      FROM campaign_tickets ct
+      LEFT JOIN campaigns c ON ct.campaign_id = c.id
+      LEFT JOIN customers cust ON ct.customer_id = cust.id
+      LEFT JOIN orders o ON ct.order_id = o.id`;
+    let where = ' WHERE 1=1';
+    const params = [];
+
+    // status=winners is the "Winners" tab; any other value is a ticket status.
+    if (status === 'winners') {
+      where += ' AND ct.is_winner = 1';
+    } else if (status) {
+      where += ' AND ct.status = ?';
+      params.push(status);
+    }
+
+    if (campaign_id) {
+      where += ' AND ct.campaign_id = ?';
+      params.push(campaign_id);
+    }
+
+    if (customer_id) {
+      where += ' AND ct.customer_id = ?';
+      params.push(customer_id);
+    }
+
+    const q = String(search || '').trim();
+    if (q) {
+      const like = `%${q}%`;
+      where += ` AND (ct.ticket_number LIKE ? OR o.order_number LIKE ? OR c.title LIKE ?
+                 OR CONCAT(COALESCE(cust.first_name, ''), ' ', COALESCE(cust.last_name, '')) LIKE ? OR cust.email LIKE ?)`;
+      params.push(like, like, like, like, like);
+    }
+
+    const [tickets] = await pool.query(
+      `SELECT
         ct.*,
         c.title as campaign_title,
         CONCAT(cust.first_name, ' ', cust.last_name) as customer_name,
         cust.email as customer_email,
         o.order_number
-      FROM campaign_tickets ct
-      LEFT JOIN campaigns c ON ct.campaign_id = c.id
-      LEFT JOIN customers cust ON ct.customer_id = cust.id
-      LEFT JOIN orders o ON ct.order_id = o.id
-      WHERE 1=1
-    `;
-    const params = [];
+      ${from}${where}
+      ORDER BY ct.created_at DESC, ct.id DESC LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
 
-    if (status) {
-      query += ` AND ct.status = ?`;
-      params.push(status);
-    }
+    const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total ${from}${where}`, params);
 
-    if (campaign_id) {
-      query += ` AND ct.campaign_id = ?`;
-      params.push(campaign_id);
-    }
-
-    if (customer_id) {
-      query += ` AND ct.customer_id = ?`;
-      params.push(customer_id);
-    }
-
-    query += ` ORDER BY ct.created_at DESC LIMIT ? OFFSET ?`;
-    params.push(parseInt(limit));
-    params.push(offset);
-
-    const [tickets] = await pool.query(query, params);
+    // Totals over every ticket (not just this page) for the stat cards and tab counts.
+    const [[stats]] = await pool.query(`
+      SELECT COUNT(*) AS total,
+             COALESCE(SUM(status = 'active'), 0) AS active,
+             COALESCE(SUM(status = 'expired'), 0) AS expired,
+             COALESCE(SUM(is_winner = 1), 0) AS winners,
+             COUNT(DISTINCT campaign_id) AS campaigns
+      FROM campaign_tickets`);
 
     res.json({
       success: true,
-      tickets
+      tickets,
+      pagination: { page, limit, total: Number(total), pages: Math.max(1, Math.ceil(Number(total) / limit)) },
+      stats: {
+        total: Number(stats.total),
+        active: Number(stats.active),
+        expired: Number(stats.expired),
+        winners: Number(stats.winners),
+        campaigns: Number(stats.campaigns),
+      },
     });
 
   } catch (error) {

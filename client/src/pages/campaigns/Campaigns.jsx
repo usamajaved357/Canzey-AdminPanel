@@ -8,6 +8,10 @@ import Layout from '../../components/layout/Layout';
 import Tabs from '../../components/ui/Tabs';
 import Toast from '../../components/ui/Toast';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import Pager from '../../components/ui/Pager';
+import usePaged from '../../hooks/usePaged';
+
+const PRIZE_PAGE_SIZES = [12, 24, 48, 96];
 import Dropdown, { MenuItem } from '../../components/ui/Dropdown';
 import { getImageUrl, API_BASE_URL } from '../../config/api';
 import { formatIQD } from '../../utils/money';
@@ -144,6 +148,7 @@ const Campaigns = () => {
     }
     return [...list].sort((SORTS.find(s => s.value === sort) || SORTS[0]).fn);
   }, [campaigns, tab, search, sort]);
+  const { rows, pager } = usePaged(shown, `${tab}|${search}|${sort}`, 12);
 
   const TABS = [
     { value: 'all', label: 'All', count: counts.all },
@@ -163,7 +168,7 @@ const Campaigns = () => {
           <MenuItem close={close} icon={Eye} tone="rose" label="Open details" onClick={() => setDetail(c)} />
           <MenuItem close={close} icon={Pencil} tone="blue" label="Edit prize" onClick={() => setForm({ prize: c })} />
           <MenuItem close={close} icon={Ticket} tone="amber" label={c.tickets_count ? `View ${c.tickets_count} ticket${c.tickets_count === 1 ? '' : 's'}` : 'View tickets'} onClick={() => ticketsLink(c)} />
-          {st === 'ready' && <MenuItem close={close} icon={Dices} tone="green" label="Pick the winner" onClick={() => navigate('/draws')} />}
+          {st === 'ready' && <MenuItem close={close} icon={Dices} tone="green" label="Pick the winner" onClick={() => navigate(`/draws?prize=${c.id}`)} />}
           {!c.product_id && <MenuItem close={close} icon={Link2} tone="blue" label="Link a T-shirt" onClick={() => navigate('/products')} />}
         </div>
         {st !== 'won' && (
@@ -248,7 +253,7 @@ const Campaigns = () => {
               {search ? 'No prizes match this search.' : 'No prizes in this tab.'}</div></div>
           ) : (
             <div className="prz-grid">
-              {shown.map((c) => {
+              {rows.map((c) => {
                 const st = stateOf(c);
                 const S = PRIZE_STATES[st];
                 const SIcon = S.icon;
@@ -328,7 +333,7 @@ const Campaigns = () => {
                         </span>
                       )}
                       {st === 'ready' && (
-                        <button type="button" className="prz-go" onClick={(e) => { e.stopPropagation(); navigate('/draws'); }}>
+                        <button type="button" className="prz-go" onClick={(e) => { e.stopPropagation(); navigate(`/draws?prize=${c.id}`); }}>
                           <Dices size={13} /> Draw
                         </button>
                       )}
@@ -340,6 +345,8 @@ const Campaigns = () => {
           )}
         </div>
 
+        <Pager {...pager} noun="prizes" sizes={PRIZE_PAGE_SIZES} />
+
         {detail && (
           <PrizeDetailModal
             campaign={detail}
@@ -348,7 +355,7 @@ const Campaigns = () => {
             onDelete={() => deletePrize(detail)}
             onStatus={(to) => changeStatus(detail, to)}
             onTickets={() => ticketsLink(detail)}
-            onDraw={() => navigate('/draws')}
+            onDraw={() => navigate(`/draws?prize=${detail.id}`)}
           />
         )}
 
