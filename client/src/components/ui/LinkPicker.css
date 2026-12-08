@@ -1,0 +1,26 @@
+/* "When a customer taps it" picker (Banners, Promos) */
+.lp { display: flex; flex-direction: column; gap: 8px; }
+.lp-kinds { display: grid; gap: 4px; padding: 4px; border-radius: 12px; background: var(--cz-sunken); }
+.lp-kind { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--cz-muted); cursor: pointer; white-space: nowrap; transition: background .15s, color .15s, box-shadow .15s; }
+.lp-kind:hover { color: var(--cz-ink); }
+.lp-kind.is-on { background: #fff; color: var(--cz-ink); box-shadow: 0 1px 3px rgba(25, 25, 25, 0.1); }
+.lp-kind.is-on svg { color: var(--cz-rose-deep); }
+.lp-kind:focus-visible { outline: none; box-shadow: var(--cz-focus); }
+.lp-note { margin: 0; font-size: 12.5px; color: var(--cz-muted); }
+.lp-note code { padding: 1px 5px; border-radius: 5px; background: var(--cz-sunken); font-size: 11.5px; }
+.lp-screens { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.lp-screen { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 10px; border: 1px solid var(--cz-line); border-radius: 9px; background: #fff; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--cz-ink-2); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-screen svg { flex: none; color: var(--cz-faint); }
+.lp-screen:hover { border-color: var(--cz-line-strong); background: var(--cz-surface-2); }
+.lp-screen.is-on { border-color: var(--cz-ink); background: var(--cz-ink); color: #fff; }
+.lp-screen.is-on svg { color: var(--cz-rose); }
+.lp-input { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--cz-line); border-radius: 11px; background: var(--cz-surface-2); font: inherit; font-size: 14px; color: var(--cz-ink); }
+.lp-input:focus { outline: none; border-color: var(--cz-rose); background: #fff; box-shadow: var(--cz-focus); }
+.lp-input.has-error { border-color: var(--tone-red, #b42318); }
+.lp-error { font-size: 12px; color: var(--tone-red, #b42318); }
+.lp-product { display: flex; gap: 8px; align-items: center; }
+.lp-product-thumb { width: 40px; height: 40px; flex: none; border-radius: 10px; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; background: var(--cz-sunken); color: var(--cz-faint); border: 1px solid var(--cz-line); }
+.lp-product-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.lp-web { position: relative; }
+.lp-web > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--cz-faint); pointer-events: none; }
+.lp-web .lp-input { padding-left: 34px; }
