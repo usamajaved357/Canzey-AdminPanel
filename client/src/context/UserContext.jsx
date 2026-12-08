@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { stopAutomaticSignIn } from '../utils/savedLogin';
+import { API_ENDPOINTS } from '../config/api';
 
 const UserContext = createContext();
 
@@ -35,6 +36,22 @@ export const UserProvider = ({ children }) => {
       console.log('UserProvider: No token or user data found');
     }
     setLoading(false);
+
+    // Role and section access can change while signed in: refresh them. A
+    // switched-off or removed account gets a 401 and the session guard signs it out.
+    if (token) {
+      fetch(API_ENDPOINTS.AUTH.USER_INFO, { headers: { Authorization: `Bearer ${token}` } })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data?.user || localStorage.getItem('token') !== token) return;
+          setUser((current) => {
+            const next = { ...(current || {}), ...data.user };
+            localStorage.setItem('user', JSON.stringify(next));
+            return next;
+          });
+        })
+        .catch(() => {});
+    }
   }, []);
 
   const login = (userData, token) => {

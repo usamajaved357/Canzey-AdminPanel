@@ -23,6 +23,7 @@ import '../orders/Orders.css';
 import '../customers/Customers.css';
 import './Campaigns.css';
 import SearchClear from '../../components/ui/SearchClear';
+import useAccess from '../../utils/useAccess';
 
 const SORTS = [
   { value: 'newest', label: 'Newest first', fn: (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id },
@@ -41,6 +42,7 @@ const Img = ({ src, className, fallback }) => {
 const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` });
 
 const Campaigns = () => {
+  const { canManage } = useAccess('prizes');
   const navigate = useNavigate();
   const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -167,12 +169,12 @@ const Campaigns = () => {
       <>
         <div className="cz-menu-group">
           <MenuItem close={close} icon={Eye} tone="rose" label="Open details" onClick={() => setDetail(c)} />
-          <MenuItem close={close} icon={Pencil} tone="blue" label="Edit prize" onClick={() => setForm({ prize: c })} />
+          {canManage && <MenuItem close={close} icon={Pencil} tone="blue" label="Edit prize" onClick={() => setForm({ prize: c })} />}
           <MenuItem close={close} icon={Ticket} tone="amber" label={c.tickets_count ? `View ${c.tickets_count} ticket${c.tickets_count === 1 ? '' : 's'}` : 'View tickets'} onClick={() => ticketsLink(c)} />
           {st === 'ready' && <MenuItem close={close} icon={Dices} tone="green" label="Pick the winner" onClick={() => navigate(`/draws?prize=${c.id}`)} />}
           {!c.product_id && <MenuItem close={close} icon={Link2} tone="blue" label="Link a T-shirt" onClick={() => navigate('/products')} />}
         </div>
-        {st !== 'won' && (
+        {st !== 'won' && canManage && (
           <div className="cz-menu-group">
             <span className="cz-menu-title">In the app</span>
             <MenuItem close={close} icon={PRIZE_STATES.live.icon} tone="green" label="Show in app" current={c.status === 'active'} onClick={() => changeStatus(c, 'active')} />
@@ -180,9 +182,11 @@ const Campaigns = () => {
             <MenuItem close={close} icon={PRIZE_STATES.closed.icon} tone="amber" label="Close prize" current={c.status === 'closed'} onClick={() => changeStatus(c, 'closed')} />
           </div>
         )}
-        <div className="cz-menu-group">
-          <MenuItem close={close} icon={Trash2} tone="danger" label="Delete prize" onClick={() => deletePrize(c)} />
-        </div>
+        {canManage && (
+          <div className="cz-menu-group">
+            <MenuItem close={close} icon={Trash2} tone="danger" label="Delete prize" onClick={() => deletePrize(c)} />
+          </div>
+        )}
       </>
     );
   };
@@ -209,9 +213,11 @@ const Campaigns = () => {
                 <p className="or-sub">Prizes customers win by buying the linked T-shirt.</p>
               )}
             </div>
-            <button type="button" className="cu-add prz-add" onClick={() => setForm({ create: true })}>
-              <Plus size={14} /> Create prize
-            </button>
+            {canManage && (
+              <button type="button" className="cu-add prz-add" onClick={() => setForm({ create: true })}>
+                <Plus size={14} /> Create prize
+              </button>
+            )}
           </div>
 
           <div className="or-bar">
@@ -356,6 +362,7 @@ const Campaigns = () => {
             onEdit={(c) => setForm({ prize: c })}
             onDelete={() => deletePrize(detail)}
             onStatus={(to) => changeStatus(detail, to)}
+            canManage={canManage}
             onTickets={() => ticketsLink(detail)}
             onDraw={() => navigate(`/draws?prize=${detail.id}`)}
           />

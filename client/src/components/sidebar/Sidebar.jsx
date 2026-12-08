@@ -4,7 +4,7 @@ import {
   ShieldCheck, FlaskConical, X, Search, LogOut,
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { canOpenPath, hasFullAccess } from '../../utils/roles';
+import { canOpenPath, homePathFor } from '../../utils/roles';
 import { getImageUrl } from '../../config/api';
 import './Sidebar.css';
 import SearchClear from '../ui/SearchClear';
@@ -56,15 +56,16 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user, onLogout }) => {
   const navigate = useNavigate();
   const [orderQuery, setOrderQuery] = useState('');
   const searchRef = useRef(null);
-  const fullAccess = hasFullAccess(user?.role);
+  const me = user || undefined;
+  const canSearchOrders = canOpenPath('/orders', me); // ⌘K order search
 
   const sections = SECTIONS
-    .map(section => ({ ...section, items: section.items.filter(item => canOpenPath(item.path)) }))
+    .map(section => ({ ...section, items: section.items.filter(item => canOpenPath(item.path, me)) }))
     .filter(section => section.items.length > 0);
 
   // ⌘K / Ctrl+K jumps to the order search.
   useEffect(() => {
-    if (!fullAccess) return undefined;
+    if (!canSearchOrders) return undefined;
     const onKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -74,7 +75,7 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user, onLogout }) => {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [fullAccess, setSidebarOpen]);
+  }, [canSearchOrders, setSidebarOpen]);
 
   const closeOnMobile = () => { if (window.innerWidth < 1024) setSidebarOpen(false); };
 
@@ -96,7 +97,7 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user, onLogout }) => {
     <aside className={`sidebar ${sidebarOpen ? 'open' : 'closed'}`}>
       <div className="sidebar-content">
         <div className="sidebar-header">
-          <Link to={fullAccess ? '/home' : '/profile'} className="sidebar-brand" onClick={closeOnMobile}>
+          <Link to={homePathFor(me)} className="sidebar-brand" onClick={closeOnMobile}>
             <img src="/favicon.svg" alt="" className="sidebar-brand-mark" />
             <span className="sidebar-brand-text">
               <strong>Canzey</strong>
@@ -108,7 +109,7 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user, onLogout }) => {
           </button>
         </div>
 
-        {fullAccess && (
+        {canSearchOrders && (
           <form className="sidebar-search" onSubmit={goToOrder} role="search">
             <Search size={15} />
             <input

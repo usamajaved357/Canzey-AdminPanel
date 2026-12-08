@@ -12,3 +12,7 @@
 @media (max-width: 1024px) {
   .admin-header { border-radius: 0; }
 }
+
+/* Right side: "View only" pill for sections a manager/staff account can only look at */
+.header-right { display: flex; align-items: center; gap: 8px; }
+.header-viewonly { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: 999px; background: #eef2ff; color: #3b4db8; font-size: 12px; font-weight: 600; white-space: nowrap; }

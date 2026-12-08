@@ -41,7 +41,7 @@ const formatWhen = (iso) => {
   });
 };
 
-const ShippingSection = ({ order, onUpdate }) => {
+const ShippingSection = ({ order, onUpdate, canManage = true }) => {
   const [loading, setLoading] = useState(false);
   const [provinces, setProvinces] = useState([]);
   const [cities, setCities] = useState([]);
@@ -531,7 +531,7 @@ const ShippingSection = ({ order, onUpdate }) => {
 
         {renderTracking()}
 
-        <div className="ship-actions">
+        {canManage && <div className="ship-actions">
           <button type="button" className="ship-btn ship-btn-primary" onClick={handleManualLabelDownload} disabled={loading}>
             <Printer size={14} />
             {loading ? 'Working…' : 'Print label'}
@@ -541,15 +541,15 @@ const ShippingSection = ({ order, onUpdate }) => {
               <Send size={13} /> Rebook
             </button>
           )}
-        </div>
-        <p className="ship-muted">
+        </div>}
+        {canManage && <p className="ship-muted">
           {existingIsTest
             ? 'Test label only. Printing it does not change the order.'
             : 'Printing the label marks this order as shipped.'}
-        </p>
+        </p>}
 
-        {existingIsTest && showShipForm && renderForm()}
-        {renderTestModeRow()}
+        {canManage && existingIsTest && showShipForm && renderForm()}
+        {canManage && renderTestModeRow()}
       </div>
     );
   }
@@ -586,13 +586,17 @@ const ShippingSection = ({ order, onUpdate }) => {
           {donatedCount > 0 && (
             <div className="ship-donated"><Heart size={13} /> Ship {itemCount} only. {donatedCount} donated shirt{donatedCount === 1 ? '' : 's'} must not be sent.</div>
           )}
-          <button type="button" className="ship-btn ship-btn-primary ship-btn-block" onClick={handleOpenShipForm}>
-            <Send size={14} /> {testMode ? 'Book test shipment' : 'Book ZMC shipment'}
-          </button>
-          <p className="ship-muted">Province, city and address fill in from the order.</p>
+          {canManage && (
+            <>
+              <button type="button" className="ship-btn ship-btn-primary ship-btn-block" onClick={handleOpenShipForm}>
+                <Send size={14} /> {testMode ? 'Book test shipment' : 'Book ZMC shipment'}
+              </button>
+              <p className="ship-muted">Province, city and address fill in from the order.</p>
+            </>
+          )}
         </>
       ) : renderForm()}
-      {renderTestModeRow()}
+      {canManage && renderTestModeRow()}
     </div>
   );
 };

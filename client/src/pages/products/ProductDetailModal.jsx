@@ -19,7 +19,7 @@ const Img = ({ src, className, fallback = null }) => {
 };
 
 /** T-shirt window: photos, shop status, sales, variants and its prize. */
-const ProductDetailModal = ({ product: p, prize, onClose, onEdit, onDelete, onStatus, onOrders, onPrize, onDraw }) => {
+const ProductDetailModal = ({ product: p, prize, onClose, onEdit, onDelete, onStatus, onOrders, onPrize, onDraw, canManage = true }) => {
   const [active, setActive] = useState(0);
   const images = (p.images?.length ? p.images.map(i => i.image_url) : [p.main_image_url]).filter(Boolean);
   useEffect(() => { setActive(0); }, [p.id, images.length]);
@@ -41,9 +41,9 @@ const ProductDetailModal = ({ product: p, prize, onClose, onEdit, onDelete, onSt
       size="wide"
       footer={(
         <>
-          <button type="button" className="cz-btn cz-btn-danger pd-delete" onClick={onDelete}><Trash2 />Delete</button>
+          {canManage && <button type="button" className="cz-btn cz-btn-danger pd-delete" onClick={onDelete}><Trash2 />Delete</button>}
           <button type="button" className="cz-btn cz-btn-secondary" onClick={onClose}>Close</button>
-          <button type="button" className="cz-btn cz-btn-primary" onClick={() => onEdit()}><Pencil />Edit T-shirt</button>
+          {canManage && <button type="button" className="cz-btn cz-btn-primary" onClick={() => onEdit()}><Pencil />Edit T-shirt</button>}
         </>
       )}
     >
@@ -90,7 +90,8 @@ const ProductDetailModal = ({ product: p, prize, onClose, onEdit, onDelete, onSt
                   return (
                     <button key={value} type="button" role="radio" aria-checked={on}
                       className={`cm-seg-btn${value === 'active' ? ' is-green' : value === 'draft' ? ' is-amber' : ''}${on ? ' is-on' : ''}`}
-                      onClick={() => { if (!on) onStatus(value); }}>
+                      disabled={!canManage && !on}
+                      onClick={() => { if (!on && canManage) onStatus(value); }}>
                       <Icon size={13} />{s.label}
                     </button>
                   );
@@ -115,7 +116,7 @@ const ProductDetailModal = ({ product: p, prize, onClose, onEdit, onDelete, onSt
         <div className="cm-actions">
           <button type="button" className="cm-chip-btn" onClick={onOrders}><ShoppingBag size={13} />View orders</button>
           {st !== 'none' && <button type="button" className="cm-chip-btn" onClick={onPrize}><Trophy size={13} />Open prize</button>}
-          {st === 'ready' && <button type="button" className="cm-chip-btn" onClick={() => onEdit('draw')}><CalendarClock size={13} />{p.draw_date ? 'Change draw date' : 'Set draw date'}</button>}
+          {st === 'ready' && canManage && <button type="button" className="cm-chip-btn" onClick={() => onEdit('draw')}><CalendarClock size={13} />{p.draw_date ? 'Change draw date' : 'Set draw date'}</button>}
           {st === 'ready' && <button type="button" className="cm-chip-btn pd-chip-draw" onClick={onDraw}><Dices size={13} />Pick the winner</button>}
         </div>
 
@@ -123,10 +124,10 @@ const ProductDetailModal = ({ product: p, prize, onClose, onEdit, onDelete, onSt
         <section className="cm-section">
           <h4>Prize</h4>
           {st === 'none' ? (
-            <button type="button" className="pdx-empty" onClick={() => onEdit('prize')}>
+            <button type="button" className="pdx-empty" onClick={() => onEdit('prize')} disabled={!canManage}>
               <span className="pdx-empty-ico"><Link2 size={16} /></span>
               <span><b>Not linked to a prize</b><small>It sells as a normal T-shirt with no raffle tickets. Link it to a prize to sell it with tickets.</small></span>
-              <span className="pdx-empty-go">Link a prize →</span>
+              {canManage && <span className="pdx-empty-go">Link a prize →</span>}
             </button>
           ) : (
             <div className="pd-sale">

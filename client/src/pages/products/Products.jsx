@@ -23,6 +23,7 @@ import '../customers/Customers.css';
 import '../campaigns/Campaigns.css';
 import './Products.css';
 import SearchClear from '../../components/ui/SearchClear';
+import useAccess from '../../utils/useAccess';
 
 const CARD_PAGE_SIZES = [12, 24, 48, 96];
 
@@ -44,6 +45,7 @@ const Img = ({ src, className, fallback }) => {
 const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` });
 
 const Products = () => {
+  const { canManage } = useAccess('products');
   const navigate = useNavigate();
   const [products, setProducts] = useState([]);
   const [campaigns, setCampaigns] = useState([]);
@@ -187,25 +189,29 @@ const Products = () => {
       <>
         <div className="cz-menu-group">
           <MenuItem close={close} icon={Eye} tone="rose" label="Open details" onClick={() => setDetailId(p.id)} />
-          <MenuItem close={close} icon={Pencil} tone="blue" label="Edit T-shirt" onClick={() => setForm({ product: p })} />
+          {canManage && <MenuItem close={close} icon={Pencil} tone="blue" label="Edit T-shirt" onClick={() => setForm({ product: p })} />}
           <MenuItem close={close} icon={ShoppingBag} tone="amber" label={p.orders_count ? `View ${p.orders_count} order${p.orders_count === 1 ? '' : 's'}` : 'View orders'} onClick={() => ordersLink(p)} />
         </div>
         <div className="cz-menu-group">
           <span className="cz-menu-title">Prize</span>
-          {st === 'none' && <MenuItem close={close} icon={Link2} tone="blue" label="Link to a prize" onClick={() => setForm({ product: p, focus: 'prize' })} />}
+          {st === 'none' && canManage && <MenuItem close={close} icon={Link2} tone="blue" label="Link to a prize" onClick={() => setForm({ product: p, focus: 'prize' })} />}
           {st !== 'none' && <MenuItem close={close} icon={Trophy} tone="amber" label="Open prize" onClick={() => prizeLink(p)} />}
-          {st === 'ready' && <MenuItem close={close} icon={CalendarClock} tone="blue" label={p.draw_date ? 'Change draw date' : 'Set draw date'} onClick={() => setForm({ product: p, focus: 'draw' })} />}
+          {st === 'ready' && canManage && <MenuItem close={close} icon={CalendarClock} tone="blue" label={p.draw_date ? 'Change draw date' : 'Set draw date'} onClick={() => setForm({ product: p, focus: 'draw' })} />}
           {st === 'ready' && <MenuItem close={close} icon={Dices} tone="green" label="Pick the winner" onClick={() => navigate(`/draws?prize=${p.campaign_id}`)} />}
         </div>
-        <div className="cz-menu-group">
-          <span className="cz-menu-title">In the app</span>
-          {Object.entries(PRODUCT_STATUS).map(([value, s]) => (
-            <MenuItem key={value} close={close} icon={s.icon} tone={s.tone === 'grey' ? undefined : s.tone} label={s.label} current={p.status === value} onClick={() => changeStatus(p, value)} />
-          ))}
-        </div>
-        <div className="cz-menu-group">
-          <MenuItem close={close} icon={Trash2} tone="danger" label="Delete T-shirt" onClick={() => deleteProduct(p)} />
-        </div>
+        {canManage && (
+          <>
+            <div className="cz-menu-group">
+              <span className="cz-menu-title">In the app</span>
+              {Object.entries(PRODUCT_STATUS).map(([value, s]) => (
+                <MenuItem key={value} close={close} icon={s.icon} tone={s.tone === 'grey' ? undefined : s.tone} label={s.label} current={p.status === value} onClick={() => changeStatus(p, value)} />
+              ))}
+            </div>
+            <div className="cz-menu-group">
+              <MenuItem close={close} icon={Trash2} tone="danger" label="Delete T-shirt" onClick={() => deleteProduct(p)} />
+            </div>
+          </>
+        )}
       </>
     );
   };
@@ -233,9 +239,11 @@ const Products = () => {
                 <p className="or-sub">T-shirts in the shop. Link one to a prize to sell it with raffle tickets.</p>
               )}
             </div>
-            <button type="button" className="cu-add" onClick={() => setForm({ create: true })}>
-              <Plus size={14} /> Add product
-            </button>
+            {canManage && (
+              <button type="button" className="cu-add" onClick={() => setForm({ create: true })}>
+                <Plus size={14} /> Add product
+              </button>
+            )}
           </div>
 
           <div className="or-bar">
@@ -333,10 +341,10 @@ const Products = () => {
                       </div>
 
                       {st === 'none' ? (
-                        <button type="button" className="prd-prize is-missing" onClick={(e) => { e.stopPropagation(); setForm({ product: p, focus: 'prize' }); }}>
+                        <button type="button" className="prd-prize is-missing" disabled={!canManage} onClick={(e) => { e.stopPropagation(); if (canManage) setForm({ product: p, focus: 'prize' }); }}>
                           <span className="prd-ring is-empty"><Link2 size={13} /></span>
                           <span className="prd-prize-text"><b>No prize linked</b><small>Sells without tickets</small></span>
-                          <em>Link</em>
+                          {canManage && <em>Link</em>}
                         </button>
                       ) : (() => {
                         const pct = total > 0 ? Math.min(100, Math.round((sold / total) * 100)) : 0;
@@ -391,6 +399,7 @@ const Products = () => {
             onEdit={(focus) => setForm({ product: detail, focus })}
             onDelete={() => deleteProduct(detail)}
             onStatus={(to) => changeStatus(detail, to)}
+            canManage={canManage}
             onOrders={() => ordersLink(detail)}
             onPrize={() => prizeLink(detail)}
             onDraw={() => navigate(`/draws?prize=${detail.campaign_id}`)}

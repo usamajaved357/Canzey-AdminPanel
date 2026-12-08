@@ -49,6 +49,7 @@ export const API_ENDPOINTS = {
   USERS: {
     LIST: `${API_BASE_URL}/api/admin/users`,
     UPDATE: (id) => `${API_BASE_URL}/api/admin/users/${id}`,
+    DELETE: (id) => `${API_BASE_URL}/api/admin/users/${id}`,
   },
   
   

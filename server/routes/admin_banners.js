@@ -1,6 +1,6 @@
 import express from 'express';
 import { createBanner, listAllBanners, updateBanner, deleteBanner, toggleBannerStatus } from '../controllers/bannerController.js';
-import { authenticateToken, requireAdmin } from '../middleware/auth.js';
+import { authenticateToken, requireAccess } from '../middleware/auth.js';
 import upload from '../middleware/bannerUpload.js';
 
 const router = express.Router();
@@ -9,7 +9,7 @@ const router = express.Router();
  * POST /api/admin/banners
  * Create new banner (admin only)
  */
-router.post('/', authenticateToken, requireAdmin, upload.single('image'), async (req, res) => {
+router.post('/', authenticateToken, requireAccess('banners'), upload.single('image'), async (req, res) => {
   try {
     // Add image path to request body if file was uploaded
     const bannerData = { ...req.body };
@@ -47,7 +47,7 @@ router.post('/', authenticateToken, requireAdmin, upload.single('image'), async 
  * GET /api/admin/banners
  * Get all banners (admin only)
  */
-router.get('/', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/', authenticateToken, requireAccess(['banners', 'promos']), async (req, res) => {
   const result = await listAllBanners();
 
   if (!result.success) {
@@ -67,7 +67,7 @@ router.get('/', authenticateToken, requireAdmin, async (req, res) => {
  * PUT /api/admin/banners/:id
  * Update banner (admin only)
  */
-router.put('/:id', authenticateToken, requireAdmin, upload.single('image'), async (req, res) => {
+router.put('/:id', authenticateToken, requireAccess('banners'), upload.single('image'), async (req, res) => {
   try {
     const bannerId = parseInt(req.params.id);
     
@@ -107,7 +107,7 @@ router.put('/:id', authenticateToken, requireAdmin, upload.single('image'), asyn
  * DELETE /api/admin/banners/:id
  * Delete banner (admin only)
  */
-router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.delete('/:id', authenticateToken, requireAccess('banners'), async (req, res) => {
   const bannerId = parseInt(req.params.id);
   const result = await deleteBanner(bannerId);
 
@@ -125,7 +125,7 @@ router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
  * PATCH /api/admin/banners/:id/toggle
  * Toggle banner active status (admin only)
  */
-router.patch('/:id/toggle', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/:id/toggle', authenticateToken, requireAccess('banners'), async (req, res) => {
   try {
     const bannerId = parseInt(req.params.id);
     const { is_active } = req.body;

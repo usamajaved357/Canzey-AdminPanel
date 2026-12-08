@@ -43,7 +43,7 @@ const fromCustomer = (c) => ({
  * Customer details (edit) or Add customer (create).
  * Edit mode loads the customer's totals and latest orders from GET /api/admin/customers/:id.
  */
-const CustomerModal = ({ customer, onClose, onUpdate, onCreate, onSaved, onStatus, onCopy, copied }) => {
+const CustomerModal = ({ customer, onClose, onUpdate, onCreate, onSaved, onStatus, onCopy, copied, readOnly = false, canNotify = true }) => {
   const navigate = useNavigate();
   const isCreate = !customer;
   const [form, setForm] = useState(customer ? fromCustomer(customer) : EMPTY);
@@ -227,7 +227,7 @@ const CustomerModal = ({ customer, onClose, onUpdate, onCreate, onSaved, onStatu
         <>
           {error && <span className="cm-error" role="alert">{error}</span>}
           <button type="button" className="cz-btn cz-btn-secondary" onClick={onClose}>{dirty ? 'Discard' : isCreate ? 'Cancel' : 'Close'}</button>
-          {(isCreate || dirty) && (
+          {(isCreate || dirty) && !readOnly && (
             <button type="submit" form="customer-form" className="cz-btn cz-btn-primary" disabled={saving}>
               <Save />{saving ? 'Saving…' : isCreate ? 'Create customer' : 'Save changes'}
             </button>
@@ -241,7 +241,7 @@ const CustomerModal = ({ customer, onClose, onUpdate, onCreate, onSaved, onStatu
           <div className="cm-profile">
             <div className="cm-photo">
               <CustomerAvatar customer={{ ...c, profile_url: form.profile_url }} src={photo || undefined} size="xl" />
-              {!deleted && (
+              {!deleted && !readOnly && (
                 <button type="button" className="cm-photo-btn" onClick={() => fileRef.current?.click()} disabled={uploading} aria-label="Change profile photo" title="Change profile photo">
                   {uploading ? <span className="cz-spinner" /> : <Camera size={13} />}
                 </button>
@@ -263,13 +263,18 @@ const CustomerModal = ({ customer, onClose, onUpdate, onCreate, onSaved, onStatu
                 <span><Mail size={12} />{SIGN_IN[c.auth_method] || 'Email'} sign-in</span>
                 <span className={c.has_push ? 'is-on' : ''}>{c.has_push ? <Bell size={12} /> : <BellOff size={12} />}{c.has_push ? 'Push on' : 'Push off'}</span>
               </span>
-              {hasPhoto && !deleted && <button type="button" className="cm-link" onClick={removePhoto}>Remove photo</button>}
+              {hasPhoto && !deleted && !readOnly && <button type="button" className="cm-link" onClick={removePhoto}>Remove photo</button>}
             </div>
           </div>
 
           {/* status */}
           {deleted ? (
             <div className="cm-deleted">This customer deleted their account on {datePart(c.deleted_at, { day: 'numeric', month: 'short', year: 'numeric' })}. Their orders and tickets are kept.</div>
+          ) : readOnly ? (
+            <div className="cm-status-row">
+              <span className={`cu-status is-${CUSTOMER_STATES[status]?.tone || 'grey'}`}><i />{CUSTOMER_STATES[status]?.label || status}</span>
+              <span className="cm-status-note">{CUSTOMER_STATES[status]?.sub}</span>
+            </div>
           ) : (
             <div className="cm-status-row">
               <div className="cm-seg" role="radiogroup" aria-label="Account status">
@@ -309,14 +314,14 @@ const CustomerModal = ({ customer, onClose, onUpdate, onCreate, onSaved, onStatu
           {/* quick actions */}
           <div className="cm-actions">
             <button type="button" className="cm-chip-btn" onClick={() => navigate(`/orders?search=${encodeURIComponent(c.email || fullName(c))}`)}><ShoppingBag size={13} />All orders</button>
-            {!deleted && <button type="button" className="cm-chip-btn" onClick={() => navigate(`/notifications?customer=${c.id}`)}><Send size={13} />Send notification</button>}
+            {!deleted && canNotify && <button type="button" className="cm-chip-btn" onClick={() => navigate(`/notifications?customer=${c.id}`)}><Send size={13} />Send notification</button>}
             {wa && <a className="cm-chip-btn is-wa" href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={13} />WhatsApp</a>}
           </div>
 
           {/* details */}
           <section className="cm-section">
             <h4>Details</h4>
-            {fields}
+            <fieldset className="cm-fieldset" disabled={readOnly}>{fields}</fieldset>
           </section>
 
           {/* latest orders */}

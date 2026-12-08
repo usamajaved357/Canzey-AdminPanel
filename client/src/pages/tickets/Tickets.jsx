@@ -20,6 +20,7 @@ import '../customers/Customers.css';
 import '../campaigns/Campaigns.css';
 import './Tickets.css';
 import SearchClear from '../../components/ui/SearchClear';
+import useAccess from '../../utils/useAccess';
 
 const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` });
 
@@ -43,6 +44,10 @@ const Img = ({ src, className, fallback }) => {
 };
 
 const Tickets = () => {
+  // Marking a winner is allowed with Manage on Tickets or on Draws (same as the server).
+  const ticketAccess = useAccess('tickets');
+  const drawAccess = useAccess('draws');
+  const canManage = ticketAccess.canManage || drawAccess.canManage;
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [tickets, setTickets] = useState([]);
@@ -191,7 +196,7 @@ const Tickets = () => {
           {t.customer_id && <MenuItem close={close} icon={User} tone="blue" label="Find customer" onClick={() => goCustomer(t)} />}
           {t.campaign_id && <MenuItem close={close} icon={Dices} tone="amber" label="Open draw" onClick={() => goDraw(t)} />}
         </div>
-        {(won || canWin) && (
+        {canManage && (won || canWin) && (
           <div className="cz-menu-group">
             {won
               ? <MenuItem close={close} icon={X} tone="red" label="Remove winner" onClick={() => setWinner(t, false)} />
@@ -432,6 +437,7 @@ const Tickets = () => {
             ticket={open}
             onClose={() => setOpenId(null)}
             onWinner={(make) => setWinner(open, make)}
+            canManage={canManage}
             onCopy={copy}
             onOrder={() => goOrder(open)}
             onCustomer={() => goCustomer(open)}

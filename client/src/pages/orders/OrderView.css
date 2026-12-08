@@ -386,3 +386,4 @@ span.od-thumb { display: inline-flex; align-items: center; justify-content: cent
   .od-pill.is-wa { width: 30px; padding: 0; justify-content: center; }
   .od-wa-label { display: none; }
 }
+.od-notes-read { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--cz-surface-2); box-shadow: inset 0 0 0 1px var(--cz-line); font-size: 13px; line-height: 1.5; color: var(--cz-ink-2); white-space: pre-wrap; }

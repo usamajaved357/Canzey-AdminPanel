@@ -15,6 +15,7 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import './components/ShippingSection.css';
 import { IRAQ_TZ } from '../../utils/time';
 import { formatIQD } from '../../utils/money';
+import useAccess from '../../utils/useAccess';
 
 const STEP_STATUS = ['pending', 'processing', 'shipped', 'delivered'];
 
@@ -115,6 +116,7 @@ const OrderView = () => {
   const [notesDraft, setNotesDraft] = useState('');
   const [savingNotes, setSavingNotes] = useState(false);
   const [dialog, setDialog] = useState(null);
+  const { canManage } = useAccess('orders');
   const confirmAsk = (ask) => new Promise((resolve) => setDialog({ ask, resolve }));
   const closeDialog = useCallback((ok) => {
     setDialog((d) => { d?.resolve(ok); return null; });
@@ -309,7 +311,7 @@ const OrderView = () => {
     body: 'The customer gets a notification that the order was cancelled. You can reopen it later.',
   };
   const menuGroups = [
-    {
+    canManage && {
       title: 'Order status',
       items: [
         ...STEP_STATUS.map((v, i) => ({
@@ -321,7 +323,7 @@ const OrderView = () => {
           : { key: 'cancel', label: 'Cancel order', icon: XCircle, tone: 'danger', onClick: () => setStatus('cancelled', CANCEL_ASK) },
       ],
     },
-    {
+    canManage && {
       title: 'Payment',
       items: Object.entries(PAY_STATES).map(([v, o]) => ({
         key: `pay-${v}`, label: o.label, icon: o.icon, tone: o.tone, current: pay === v,
@@ -335,7 +337,7 @@ const OrderView = () => {
         ...(addrCopy ? [{ key: 'copy-addr', label: 'Delivery address', icon: MapPin, onClick: () => copy(addrCopy, 'address') }] : []),
       ],
     },
-  ];
+  ].filter(Boolean);
 
   return (
     <Layout>
@@ -366,17 +368,17 @@ const OrderView = () => {
               </div>
             </div>
             <div className="od-status-actions">
-              {next?.status && (
+              {canManage && next?.status && (
                 <button type="button" className="od-btn od-btn-primary" disabled={!!busy} onClick={() => setStatus(next.status)}>
                   {busy === 'status' ? <span className="cz-spinner" /> : <next.icon size={14} />} {next.label} <ArrowRight size={13} />
                 </button>
               )}
-              {!next?.status && next?.pay && (
+              {canManage && !next?.status && next?.pay && (
                 <button type="button" className="od-btn od-btn-primary" disabled={!!busy} onClick={() => setPayment(next.pay)}>
                   {busy === 'pay' ? <span className="cz-spinner" /> : <next.icon size={14} />} {next.label} <ArrowRight size={13} />
                 </button>
               )}
-              {status === 'cancelled' && (
+              {canManage && status === 'cancelled' && (
                 <button type="button" className="od-btn od-btn-primary" disabled={!!busy} onClick={() => setStatus('pending', reopenAsk())}>
                   <Undo2 size={13} /> Reopen order
                 </button>
@@ -408,9 +410,9 @@ const OrderView = () => {
                         type="button"
                         className={`od-step${done ? ' is-done' : ''}${now ? ' is-now' : ''}`}
                         aria-pressed={now}
-                        disabled={!!busy}
+                        disabled={!!busy || !canManage}
                         onClick={() => pickStep(i)}
-                        title={now ? `Current: ${label}` : `Set to ${label}`}
+                        title={now ? `Current: ${label}` : canManage ? `Set to ${label}` : label}
                       >
                         <span className="od-step-dot">{done ? <Check size={12} /> : <S.icon size={12} />}</span>
                         <span className="od-step-label">{label}</span>
@@ -685,13 +687,14 @@ const OrderView = () => {
             <section className="od-card">
               <div className="od-card-head"><h2><Truck size={14} /> Shipping</h2></div>
               <div className="od-card-body">
-                <ShippingSection order={order} onUpdate={() => fetchOrderDetails(true)} />
+                <ShippingSection order={order} onUpdate={() => fetchOrderDetails(true)} canManage={canManage} />
               </div>
             </section>
 
             <section className="od-card od-notes">
               <div className="od-card-head"><h2><StickyNote size={14} /> Admin notes</h2><span className="od-head-note"><span>Only the team sees these</span></span></div>
               <div className="od-card-body">
+                {canManage ? (
                 <textarea
                   className="od-textarea"
                   placeholder="Private notes about this order"
@@ -699,11 +702,14 @@ const OrderView = () => {
                   onChange={(e) => setNotesDraft(e.target.value)}
                   maxLength={5000}
                 />
-                <div className="od-notes-actions">
+                ) : (
+                  <p className="od-notes-read">{order.admin_notes || 'No notes yet.'}</p>
+                )}
+                {canManage && <div className="od-notes-actions">
                   <button type="button" className="od-btn od-btn-primary" onClick={saveNotes} disabled={savingNotes || notesDraft === (order.admin_notes || '')}>
                     {savingNotes ? <span className="cz-spinner" /> : <Check size={13} />} {savingNotes ? 'Saving…' : 'Save notes'}
                   </button>
-                </div>
+                </div>}
               </div>
             </section>
           </div>

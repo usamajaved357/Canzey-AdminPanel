@@ -26,7 +26,7 @@ const sourceOf = (t) => (t.source === 'donation'
   : t.source === 'direct' ? { label: 'Added', tone: '', icon: Ticket } : { label: 'Bought', tone: '', icon: Ticket });
 
 /** One prize's draw: progress, every ticket in it, and picking (or showing) the winner. */
-const DrawDetailModal = ({ draw: d, ask, onClose, onPrize, onShirt, onOrder, onToast, onPicked }) => {
+const DrawDetailModal = ({ draw: d, ask, onClose, onPrize, onShirt, onOrder, onToast, onPicked, canManage = true, canSetDate = true }) => {
   const S = DRAW_STAGE[d.stage];
   const SIcon = S.icon;
   const [tickets, setTickets] = useState(null);
@@ -188,13 +188,17 @@ const DrawDetailModal = ({ draw: d, ask, onClose, onPrize, onShirt, onOrder, onT
           <p className="prz-note"><Timer size={14} /> The draw opens when all {d.total} T-shirts are sold. {d.total - d.sold} to go. You can look through the tickets in the meantime.</p>
         )}
 
-        {d.stage === 'ready' && (
+        {d.stage === 'ready' && !canManage && (
+          <p className="prz-note"><Dices size={14} /> Ready for the draw. Someone with Manage access to Draws picks the winner.</p>
+        )}
+
+        {d.stage === 'ready' && canManage && (
           <section className={`drw-stage${pick ? ' has-pick' : ''}${rolling ? ' is-rolling' : ''}`}>
             {!d.draw_date && (
               <div className="drw-stage-warn">
                 <AlertCircle size={14} />
                 <span>No draw date is set, so customers don't know when the draw happens.</span>
-                <button type="button" className="cm-link-btn" onClick={() => onShirt('draw')}>Set draw date</button>
+                {canSetDate && <button type="button" className="cm-link-btn" onClick={() => onShirt('draw')}>Set draw date</button>}
               </div>
             )}
             {pick ? (
@@ -267,7 +271,7 @@ const DrawDetailModal = ({ draw: d, ask, onClose, onPrize, onShirt, onOrder, onT
                           {won ? <span className="pd-pill is-gold">Winner</span> : <span className={`pd-pill${src.tone ? ` is-${src.tone}` : ''}`}>{src.label}</span>}
                           <small>{relative(t.created_at)}</small>
                         </span>
-                        {d.stage === 'ready' && (
+                        {d.stage === 'ready' && canManage && (
                           <button type="button" className={`drw-tk-pick${chosen ? ' is-on' : ''}`} onClick={() => setPick(chosen ? null : t)} disabled={rolling || saving}>
                             {chosen ? <><CheckCircle2 size={12} />Selected</> : 'Choose'}
                           </button>

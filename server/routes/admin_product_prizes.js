@@ -5,7 +5,7 @@ import {
   updateProductPrize, 
   deleteProductPrize 
 } from '../controllers/productPrizeController.js';
-import { authenticateToken, requireAdmin } from '../middleware/auth.js';
+import { authenticateToken, requireAccess } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -13,7 +13,7 @@ const router = express.Router();
  * POST /api/admin/product-prizes
  * Attach prize to product (admin only)
  */
-router.post('/', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/', authenticateToken, requireAccess('prizes'), async (req, res) => {
   try {
     const result = await attachPrizeToProduct(req.body);
 
@@ -38,7 +38,7 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
  * GET /api/admin/product-prizes
  * Get all product-prize mappings (admin only)
  */
-router.get('/', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/', authenticateToken, requireAccess('prizes'), async (req, res) => {
   const result = await getAllProductPrizes();
 
   if (!result.success) {
@@ -58,7 +58,7 @@ router.get('/', authenticateToken, requireAdmin, async (req, res) => {
  * PUT /api/admin/product-prizes/:id
  * Update product prize (admin only)
  */
-router.put('/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.put('/:id', authenticateToken, requireAccess('prizes'), async (req, res) => {
   try {
     const prizeId = parseInt(req.params.id);
     const result = await updateProductPrize(prizeId, req.body);
@@ -84,7 +84,7 @@ router.put('/:id', authenticateToken, requireAdmin, async (req, res) => {
  * DELETE /api/admin/product-prizes/:id
  * Delete product prize mapping (admin only)
  */
-router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.delete('/:id', authenticateToken, requireAccess('prizes'), async (req, res) => {
   const prizeId = parseInt(req.params.id);
   const result = await deleteProductPrize(prizeId);
 

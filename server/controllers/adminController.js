@@ -3,6 +3,14 @@ import jwt from 'jsonwebtoken';
 import pool from '../database/connection.js';
 
 import { JWT_SECRET } from '../config/jwt.js';
+import {
+  ACCESS_SECTIONS,
+  FULL_ACCESS_ROLES,
+  LIMITED_ROLES,
+  effectivePermissions,
+  normalizePermissions,
+  parsePermissionsInput,
+} from '../utils/adminAccess.js';
 
 /**
  * Admin sign in
@@ -52,6 +60,7 @@ export async function adminSignIn(email, password) {
         role: user.role,
         profile_url: user.profile_url,
         status: user.status,
+        permissions: effectivePermissions(user),
       },
     };
   } catch (error) {
@@ -68,37 +77,62 @@ export async function adminSignIn(email, password) {
 }
 
 /**
- * Admin sign up (admin only)
+ * Create an admin panel user. Super admins may create any role; admins may
+ * create managers and staff only. Manager/staff get `permissions` per section.
  */
-export async function adminSignUp(userData, requesterRole) {
+export async function adminSignUp(userData, requester) {
   try {
-    if (requesterRole !== 'super_admin' && requesterRole !== 'admin') {
+    const requesterRole = requester?.role;
+    if (!FULL_ACCESS_ROLES.includes(requesterRole)) {
       return { success: false, error: 'Only admins can create new users' };
     }
 
-    const { first_name, last_name, email, phone_number, password, role } = userData;
-    if (role !== undefined && !ADMIN_ROLES.includes(role)) {
+    const first_name = String(userData.first_name || '').trim();
+    const last_name = String(userData.last_name || '').trim();
+    const email = String(userData.email || '').trim().toLowerCase();
+    const phone_number = String(userData.phone_number || '').trim() || null;
+    const { password } = userData;
+    const role = userData.role || 'staff';
+    const status = userData.status || 'active';
+
+    if (!ADMIN_ROLES.includes(role)) {
       return { success: false, error: `Role must be one of: ${ADMIN_ROLES.join(', ')}` };
     }
-    if (role === 'super_admin' && requesterRole !== 'super_admin') {
-      return { success: false, error: 'Only a super admin can create another super admin' };
+    if (!assignableRoles(requesterRole).includes(role)) {
+      return { success: false, error: requesterRole === 'admin' ? 'Admins can add managers and staff only' : 'You cannot give that role' };
+    }
+    if (!ADMIN_STATUSES.includes(status)) {
+      return { success: false, error: `Status must be one of: ${ADMIN_STATUSES.join(', ')}` };
     }
     if (!first_name || !last_name || !email || !password) {
       return { success: false, error: 'First name, last name, email, and password are required' };
     }
+    if (!EMAIL_RE.test(email)) return { success: false, error: 'Enter a valid email address' };
+    if (phone_number && phone_number.length > 20) return { success: false, error: 'The phone number is too long' };
+    if (String(password).length < MIN_PASSWORD_LENGTH) {
+      return { success: false, error: `The password must be at least ${MIN_PASSWORD_LENGTH} characters` };
+    }
 
-    const connection = await pool.getConnection();
-    const [existingUsers] = await connection.execute('SELECT id FROM admin_users WHERE email = ?', [email]);
+    let permissions = null;
+    if (LIMITED_ROLES.includes(role)) {
+      const parsed = parsePermissionsInput(userData.permissions ?? {});
+      if (parsed.error) return { success: false, error: parsed.error };
+      permissions = parsed.value;
+    }
+
+    const [existingUsers] = await pool.execute('SELECT id FROM admin_users WHERE email = ?', [email]);
     if (existingUsers.length > 0) {
-      connection.release();
       return { success: false, error: 'Email already registered' };
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
-    const [result] = await connection.execute('INSERT INTO admin_users (first_name, last_name, email, phone_number, password_hash, role, status) VALUES (?, ?, ?, ?, ?, ?, ?)', [first_name, last_name, email, phone_number || null, hashedPassword, role || 'staff', 'active']);
-    connection.release();
+    const hashedPassword = await bcrypt.hash(String(password), 10);
+    const [result] = await pool.execute(
+      'INSERT INTO admin_users (first_name, last_name, email, phone_number, password_hash, role, status, permissions) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [first_name, last_name, email, phone_number, hashedPassword, role, status, permissions ? JSON.stringify(permissions) : null]
+    );
 
-    return { success: true, message: 'User created successfully', user: { id: result.insertId, first_name, last_name, email, phone_number, role: role || 'staff', status: 'active' } };
+    const user = await getAdminUserRow(result.insertId);
+    return { success: true, message: 'User created successfully', user };
   } catch (error) {
     console.error('Sign up error:', error);
     return { success: false, error: 'Server error during sign up' };
@@ -106,14 +140,16 @@ export async function adminSignUp(userData, requesterRole) {
 }
 
 /**
- * Get admin by token
+ * Get admin by token (includes effective permissions for the panel)
  */
 export async function getAdminByToken(userId) {
   try {
-    const connection = await pool.getConnection();
-    const [users] = await connection.execute('SELECT id, first_name, last_name, email, phone_number, role, profile_url, status FROM admin_users WHERE id = ?', [userId]);
-    connection.release();
-    return users.length > 0 ? users[0] : null;
+    const [users] = await pool.execute(
+      'SELECT id, first_name, last_name, email, phone_number, role, profile_url, status, permissions FROM admin_users WHERE id = ?',
+      [userId]
+    );
+    if (users.length === 0) return null;
+    return { ...users[0], permissions: effectivePermissions(users[0]) };
   } catch (error) {
     console.error('Get admin error:', error);
     return null;
@@ -283,13 +319,11 @@ export async function updateAdminInfo(userId, updateData) {
     
     console.log('✅ [UPDATE ADMIN] UPDATE query successful');
     
-    const [users] = await connection.execute('SELECT id, first_name, last_name, email, phone_number, role, profile_url, status FROM admin_users WHERE id = ?', [userId]);
     connection.release();
+    const user = await getAdminByToken(userId);
     
     console.log('✅ [UPDATE ADMIN] Profile updated successfully');
-    console.log('   Updated user:', users[0]);
-    
-    return { success: true, message: 'Profile updated successfully', user: users[0] };
+    return { success: true, message: 'Profile updated successfully', user };
   } catch (error) {
     console.error('❌ [UPDATE ADMIN] Error:', error.message);
     console.error('   Stack:', error.stack);
@@ -383,67 +417,180 @@ export async function updateCustomerStatus(customerId, status) {
 export const ADMIN_ROLES = ['super_admin', 'admin', 'manager', 'staff'];
 export const ADMIN_STATUSES = ['active', 'inactive', 'suspended'];
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ADMIN_USER_COLUMNS = `id, first_name, last_name, email, phone_number, role, status, permissions,
+  profile_url, last_login, created_at, updated_at`;
+
+function cleanAdminRow(row) {
+  if (!row) return row;
+  return { ...row, permissions: normalizePermissions(row.permissions) };
+}
+
+async function getAdminUserRow(id) {
+  const [rows] = await pool.execute(`SELECT ${ADMIN_USER_COLUMNS} FROM admin_users WHERE id = ?`, [id]);
+  return cleanAdminRow(rows[0]);
+}
+
+/** Roles a requester may give: super admin → any; admin → manager/staff. */
+export function assignableRoles(requesterRole) {
+  if (requesterRole === 'super_admin') return ADMIN_ROLES;
+  if (requesterRole === 'admin') return LIMITED_ROLES;
+  return [];
+}
+
+/** Whether `requester` may manage (edit, suspend, delete…) an account with `targetRole`. */
+function canManageRole(requesterRole, targetRole) {
+  if (requesterRole === 'super_admin') return true;
+  if (requesterRole === 'admin') return LIMITED_ROLES.includes(targetRole);
+  return false;
+}
+
+async function activeSuperAdminCount() {
+  const [[row]] = await pool.query(
+    "SELECT COUNT(*) AS n FROM admin_users WHERE role = 'super_admin' AND status = 'active'"
+  );
+  return Number(row.n);
+}
+
 /** All admin panel users (no password hashes). */
 export async function listAdminUsers() {
-  const [users] = await pool.execute(
-    `SELECT id, first_name, last_name, email, phone_number, role, status, profile_url, last_login, created_at, updated_at
-     FROM admin_users ORDER BY id ASC`
-  );
-  return { success: true, data: users };
+  const [users] = await pool.execute(`SELECT ${ADMIN_USER_COLUMNS} FROM admin_users ORDER BY id ASC`);
+  return { success: true, data: users.map(cleanAdminRow), sections: ACCESS_SECTIONS };
 }
 
 /**
- * Update another admin user. Name/phone: any admin. Role/status: super admin
- * only, never on yourself, and only a super admin may touch a super admin.
+ * Update an admin user.
+ *  - Super admins manage everyone; admins manage managers and staff only.
+ *  - Your own account: name, email and phone only (role, status, access and
+ *    password stay with someone else; your password is on Profile).
+ *  - The last active super admin can't be demoted or switched off.
+ * Body: { first_name?, last_name?, email?, phone_number?, role?, status?, permissions?, password? }
  */
 export async function updateAdminUser(targetId, data, requester) {
   const id = Number.parseInt(targetId, 10);
-  const [rows] = await pool.execute('SELECT id, role FROM admin_users WHERE id = ?', [id]);
-  if (rows.length === 0) return { success: false, status: 404, error: 'Admin user not found' };
-  const target = rows[0];
-  const isSuper = requester.role === 'super_admin';
+  const target = await getAdminUserRow(id);
+  if (!target) return { success: false, status: 404, error: 'Admin user not found' };
   const isSelf = Number(requester.userId) === id;
 
-  if (target.role === 'super_admin' && !isSuper) {
-    return { success: false, status: 403, error: 'Only a super admin can edit a super admin' };
+  if (!isSelf && !canManageRole(requester.role, target.role)) {
+    return {
+      success: false,
+      status: 403,
+      error: target.role === 'super_admin' ? 'Only a super admin can edit a super admin' : 'Only a super admin can edit an admin',
+    };
   }
 
   const updates = [];
   const values = [];
-  for (const field of ['first_name', 'last_name', 'phone_number']) {
-    if (data[field] !== undefined) {
-      updates.push(`${field} = ?`);
-      values.push(data[field] === '' ? null : data[field]);
-    }
-  }
-  for (const [field, allowed] of [['role', ADMIN_ROLES], ['status', ADMIN_STATUSES]]) {
+
+  for (const field of ['first_name', 'last_name']) {
     if (data[field] === undefined) continue;
-    if (!allowed.includes(data[field])) {
-      return { success: false, status: 400, error: `${field} must be one of: ${allowed.join(', ')}` };
-    }
-    if (!isSuper) return { success: false, status: 403, error: 'Only a super admin can change roles or status' };
-    if (isSelf) return { success: false, status: 400, error: 'You cannot change your own role or status' };
+    const value = String(data[field] || '').trim();
+    if (!value) return { success: false, status: 400, error: field === 'first_name' ? 'First name is required' : 'Last name is required' };
     updates.push(`${field} = ?`);
-    values.push(data[field]);
+    values.push(value);
   }
+  if (data.phone_number !== undefined) {
+    const phone = String(data.phone_number || '').trim();
+    if (phone.length > 20) return { success: false, status: 400, error: 'The phone number is too long' };
+    updates.push('phone_number = ?');
+    values.push(phone || null);
+  }
+  if (data.email !== undefined) {
+    const email = String(data.email || '').trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) return { success: false, status: 400, error: 'Enter a valid email address' };
+    if (email !== String(target.email).toLowerCase()) {
+      const [taken] = await pool.execute('SELECT id FROM admin_users WHERE email = ? AND id <> ?', [email, id]);
+      if (taken.length > 0) return { success: false, status: 409, error: 'Another admin already uses this email' };
+      updates.push('email = ?');
+      values.push(email);
+    }
+  }
+
+  const touchesAccess = ['role', 'status', 'permissions'].some((f) => data[f] !== undefined)
+    || (data.password !== undefined && data.password !== '');
+  if (touchesAccess && isSelf) {
+    return { success: false, status: 400, error: 'You cannot change your own role, status, access or password here' };
+  }
+
+  let nextRole = target.role;
+  if (data.role !== undefined && data.role !== target.role) {
+    if (!ADMIN_ROLES.includes(data.role)) {
+      return { success: false, status: 400, error: `role must be one of: ${ADMIN_ROLES.join(', ')}` };
+    }
+    if (!assignableRoles(requester.role).includes(data.role)) {
+      return { success: false, status: 403, error: 'Admins can switch users between manager and staff only' };
+    }
+    nextRole = data.role;
+    updates.push('role = ?');
+    values.push(nextRole);
+  }
+
+  let nextStatus = target.status;
+  if (data.status !== undefined && data.status !== target.status) {
+    if (!ADMIN_STATUSES.includes(data.status)) {
+      return { success: false, status: 400, error: `status must be one of: ${ADMIN_STATUSES.join(', ')}` };
+    }
+    nextStatus = data.status;
+    updates.push('status = ?');
+    values.push(nextStatus);
+  }
+
+  if (target.role === 'super_admin' && target.status === 'active'
+      && (nextRole !== 'super_admin' || nextStatus !== 'active')
+      && (await activeSuperAdminCount()) <= 1) {
+    return { success: false, status: 400, error: 'Keep at least one active super admin' };
+  }
+
+  if (FULL_ACCESS_ROLES.includes(nextRole)) {
+    // Admins have every section; stored access would only confuse a later demotion.
+    if (target.permissions && Object.keys(target.permissions).length) {
+      updates.push('permissions = ?');
+      values.push(null);
+    }
+  } else if (data.permissions !== undefined) {
+    const parsed = parsePermissionsInput(data.permissions);
+    if (parsed.error) return { success: false, status: 400, error: parsed.error };
+    updates.push('permissions = ?');
+    values.push(JSON.stringify(parsed.value));
+  }
+
   if (data.password !== undefined && data.password !== '') {
-    if (!isSuper) return { success: false, status: 403, error: 'Only a super admin can set another user’s password' };
-    if (isSelf) return { success: false, status: 400, error: 'Use Profile → Change password for your own password' };
     if (String(data.password).length < MIN_PASSWORD_LENGTH) {
       return { success: false, status: 400, error: `The password must be at least ${MIN_PASSWORD_LENGTH} characters` };
     }
     updates.push('password_hash = ?');
     values.push(await bcrypt.hash(String(data.password), 10));
   }
-  if (updates.length === 0) return { success: false, status: 400, error: 'Nothing to update' };
+  if (updates.length === 0) return { success: true, data: target, unchanged: true };
 
   await pool.execute(`UPDATE admin_users SET ${updates.join(', ')} WHERE id = ?`, [...values, id]);
-  const [after] = await pool.execute(
-    `SELECT id, first_name, last_name, email, phone_number, role, status, profile_url, last_login, created_at, updated_at
-     FROM admin_users WHERE id = ?`,
-    [id]
-  );
-  return { success: true, data: after[0] };
+  return { success: true, data: await getAdminUserRow(id) };
+}
+
+/**
+ * Delete an admin user (their sessions go with them). Same rules as editing;
+ * never yourself, never the last active super admin.
+ */
+export async function deleteAdminUser(targetId, requester) {
+  const id = Number.parseInt(targetId, 10);
+  const target = await getAdminUserRow(id);
+  if (!target) return { success: false, status: 404, error: 'Admin user not found' };
+  if (Number(requester.userId) === id) {
+    return { success: false, status: 400, error: 'You cannot delete your own account' };
+  }
+  if (!canManageRole(requester.role, target.role)) {
+    return {
+      success: false,
+      status: 403,
+      error: target.role === 'super_admin' ? 'Only a super admin can delete a super admin' : 'Only a super admin can delete an admin',
+    };
+  }
+  if (target.role === 'super_admin' && target.status === 'active' && (await activeSuperAdminCount()) <= 1) {
+    return { success: false, status: 400, error: 'Keep at least one active super admin' };
+  }
+  await pool.execute('DELETE FROM admin_users WHERE id = ?', [id]);
+  return { success: true, data: { id } };
 }
 
 const MIN_PASSWORD_LENGTH = 8;

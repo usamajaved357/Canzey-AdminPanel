@@ -197,3 +197,5 @@
   .cm-order-pay { grid-area: pay; justify-self: end; }
   .cm-order-go { display: none; }
 }
+.cm-fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.cm-fieldset:disabled .cz-input, .cm-fieldset:disabled input, .cm-fieldset:disabled select { background: var(--cz-sunken); color: var(--cz-ink-2); cursor: default; }

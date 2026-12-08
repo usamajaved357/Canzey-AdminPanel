@@ -21,6 +21,7 @@ import '../customers/Customers.css';
 import '../campaigns/Campaigns.css';
 import './Draws.css';
 import SearchClear from '../../components/ui/SearchClear';
+import useAccess from '../../utils/useAccess';
 
 const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` });
 const STAGE_ORDER = { ready: 0, selling: 1, drawn: 2 };
@@ -33,6 +34,8 @@ const Img = ({ src, className, fallback }) => {
 };
 
 const Draws = () => {
+  const { canManage } = useAccess('draws');
+  const { canManage: canSetDate } = useAccess('products');
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [draws, setDraws] = useState([]);
@@ -129,14 +132,14 @@ const Draws = () => {
   const menu = (d, close) => (
     <>
       <div className="cz-menu-group">
-        <MenuItem close={close} icon={d.stage === 'ready' ? Dices : Eye} tone={d.stage === 'ready' ? 'green' : 'rose'}
-          label={d.stage === 'ready' ? 'Pick the winner' : d.stage === 'drawn' ? 'See the winner' : 'Open draw'} onClick={() => setOpenKey(d.key)} />
+        <MenuItem close={close} icon={d.stage === 'ready' && canManage ? Dices : Eye} tone={d.stage === 'ready' && canManage ? 'green' : 'rose'}
+          label={d.stage === 'ready' && canManage ? 'Pick the winner' : d.stage === 'drawn' ? 'See the winner' : 'Open draw'} onClick={() => setOpenKey(d.key)} />
         <MenuItem close={close} icon={Download} tone="blue" label="Download tickets (CSV)" onClick={() => downloadCsv(d)} />
       </div>
       <div className="cz-menu-group">
         <MenuItem close={close} icon={Trophy} tone="amber" label="Open prize" onClick={() => goPrize(d)} />
         <MenuItem close={close} icon={Shirt} tone="rose" label="Open T-shirt" onClick={() => goShirt(d)} />
-        {d.stage === 'ready' && <MenuItem close={close} icon={CalendarClock} tone="blue" label={d.draw_date ? 'Change draw date' : 'Set draw date'} onClick={() => goShirt(d, 'draw')} />}
+        {d.stage === 'ready' && canSetDate && <MenuItem close={close} icon={CalendarClock} tone="blue" label={d.draw_date ? 'Change draw date' : 'Set draw date'} onClick={() => goShirt(d, 'draw')} />}
       </div>
     </>
   );
@@ -182,10 +185,10 @@ const Draws = () => {
                 {!next.draw_date && <span className="drw-spot-warn"><AlertCircle size={12} /> No draw date yet. Customers see one once you set it.</span>}
               </div>
               <div className="drw-spot-actions">
-                {!next.draw_date && (
+                {!next.draw_date && canSetDate && (
                   <button type="button" className="drw-spot-ghost" onClick={() => goShirt(next, 'draw')}><CalendarClock size={14} /> Set draw date</button>
                 )}
-                <button type="button" className="drw-spot-btn" onClick={() => setOpenKey(next.key)}><Dices size={15} /> Pick the winner</button>
+                <button type="button" className="drw-spot-btn" onClick={() => setOpenKey(next.key)}>{canManage ? <><Dices size={15} /> Pick the winner</> : <><Eye size={15} /> Open draw</>}</button>
               </div>
             </section>
           )}
@@ -292,7 +295,7 @@ const Draws = () => {
                   </span>
 
                   <span role="cell" className="drw-act">
-                    {d.stage === 'ready' && (
+                    {d.stage === 'ready' && canManage && (
                       <button type="button" className="drw-pick" onClick={(e) => { e.stopPropagation(); setOpenKey(d.key); }}><Dices size={13} /> Pick</button>
                     )}
                     <span className="cu-actions" onClick={(e) => e.stopPropagation()}>
@@ -325,6 +328,8 @@ const Draws = () => {
             onShirt={(focus) => goShirt(open, focus)}
             onOrder={(id) => navigate(`/orders/${id}`)}
             onToast={setToast}
+            canManage={canManage}
+            canSetDate={canSetDate}
             onPicked={async () => {
               const list = await fetchDraws();
               if (list && !list.some(d => d.key === open.key)) setOpenKey(null);

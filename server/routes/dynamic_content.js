@@ -1,5 +1,5 @@
 import express from 'express';
-import { authenticateToken, requireAdmin } from '../middleware/auth.js';
+import { authenticateToken, requireAccess } from '../middleware/auth.js';
 import {
   listDynamicContent,
   getContentByKey,
@@ -18,19 +18,19 @@ const router = express.Router();
  */
 
 // Get all content (admin)
-router.get('/admin', authenticateToken, requireAdmin, listDynamicContent);
+router.get('/admin', authenticateToken, requireAccess('promos'), listDynamicContent);
 
 // Create new content
-router.post('/admin', authenticateToken, requireAdmin, createDynamicContent);
+router.post('/admin', authenticateToken, requireAccess('promos'), createDynamicContent);
 
 // Update content
-router.put('/admin/:id', authenticateToken, requireAdmin, updateDynamicContent);
+router.put('/admin/:id', authenticateToken, requireAccess('promos'), updateDynamicContent);
 
 // Delete content
-router.delete('/admin/:id', authenticateToken, requireAdmin, deleteDynamicContent);
+router.delete('/admin/:id', authenticateToken, requireAccess('promos'), deleteDynamicContent);
 
 // Toggle status
-router.patch('/admin/:id/status', authenticateToken, requireAdmin, toggleContentStatus);
+router.patch('/admin/:id/status', authenticateToken, requireAccess('promos'), toggleContentStatus);
 
 /**
  * Public Routes (For Flutter App)

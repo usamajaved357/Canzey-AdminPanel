@@ -29,7 +29,7 @@ const Img = ({ src, className, fallback = null }) => {
 };
 
 /** Prize window: gallery, status, numbers, sales and draw, latest tickets. */
-const PrizeDetailModal = ({ campaign: c, onClose, onEdit, onDelete, onStatus, onTickets, onDraw }) => {
+const PrizeDetailModal = ({ campaign: c, onClose, onEdit, onDelete, onStatus, onTickets, onDraw, canManage = true }) => {
   const navigate = useNavigate();
   const [active, setActive] = useState(0);
   const [tickets, setTickets] = useState(null);
@@ -66,9 +66,9 @@ const PrizeDetailModal = ({ campaign: c, onClose, onEdit, onDelete, onStatus, on
       size="wide"
       footer={(
         <>
-          <button type="button" className="cz-btn cz-btn-danger pd-delete" onClick={onDelete}><Trash2 />Delete</button>
+          {canManage && <button type="button" className="cz-btn cz-btn-danger pd-delete" onClick={onDelete}><Trash2 />Delete</button>}
           <button type="button" className="cz-btn cz-btn-secondary" onClick={onClose}>Close</button>
-          <button type="button" className="cz-btn cz-btn-primary" onClick={() => onEdit(c)}><Pencil />Edit prize</button>
+          {canManage && <button type="button" className="cz-btn cz-btn-primary" onClick={() => onEdit(c)}><Pencil />Edit prize</button>}
         </>
       )}
     >
@@ -115,7 +115,8 @@ const PrizeDetailModal = ({ campaign: c, onClose, onEdit, onDelete, onStatus, on
                     return (
                       <button key={s.value} type="button" role="radio" aria-checked={on}
                         className={`cm-seg-btn ${s.tone}${on ? ' is-on' : ''}`}
-                        onClick={() => { if (!on) onStatus(s.value); }}>
+                        disabled={!canManage && !on}
+                        onClick={() => { if (!on && canManage) onStatus(s.value); }}>
                         <Icon size={13} />{s.label}
                       </button>
                     );

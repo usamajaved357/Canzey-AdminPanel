@@ -1,6 +1,6 @@
 import React from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { UserProvider } from './context/UserContext'
+import { UserProvider, useUser } from './context/UserContext'
 import ErrorBoundary from './components/ErrorBoundary'
 import Login from './pages/auth/Login'
 import Dashboard from './pages/dashboard/Dashboard'
@@ -19,7 +19,7 @@ import Draws from './pages/draws/Draws'
 import NotFound from './pages/notfound/NotFound'
 import Settings from './pages/settings/Settings'
 import { isTokenExpired } from './utils/session'
-import { canOpenPath } from './utils/roles'
+import { canOpenPath, homePathFor } from './utils/roles'
 import NoAccess from './pages/notfound/NoAccess'
 
 // Public legal pages are static files in public/<slug>/index.html. If the web
@@ -36,6 +36,7 @@ const StaticPage = ({ slug }) => {
 const ProtectedRoute = ({ children }) => {
   const token = localStorage.getItem('token');
   const location = useLocation();
+  const { user } = useUser();
 
   if (!token) {
     return <Navigate to="/signin" replace />;
@@ -44,11 +45,12 @@ const ProtectedRoute = ({ children }) => {
   if (isTokenExpired(token)) {
     return <Navigate to="/login?session=expired" replace />;
   }
-  // Manager and staff only have their own profile; send them there instead of
-  // pages whose data the backend would refuse.
-  if (!canOpenPath(location.pathname)) {
+  // Manager and staff open only the sections their account was given (the
+  // server refuses the rest). Overview without access → their first page.
+  const current = user || undefined;
+  if (!canOpenPath(location.pathname, current)) {
     if (['/dashboard', '/home'].includes(location.pathname)) {
-      return <Navigate to="/profile" replace />;
+      return <Navigate to={homePathFor(current)} replace />;
     }
     return <NoAccess />;
   }

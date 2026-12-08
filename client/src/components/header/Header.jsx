@@ -1,8 +1,8 @@
 import React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, Bell, ChevronRight } from 'lucide-react';
+import { Menu, Bell, ChevronRight, Eye } from 'lucide-react';
 import './Header.css';
-import { hasFullAccess } from '../../utils/roles';
+import { accessLevel, canOpenPath, homePathFor, sectionForPath } from '../../utils/roles';
 
 // Breadcrumb names for each top-level route.
 const PAGE_NAMES = {
@@ -18,7 +18,9 @@ const Header = ({ setSidebarOpen, sidebarOpen, user }) => {
   const { pathname } = useLocation();
   const [first, second] = pathname.split('/').filter(Boolean);
   const page = PAGE_NAMES[first] || 'Page not found';
-  const crumbs = [{ label: 'Admin console', to: hasFullAccess(user?.role) ? '/home' : '/profile' }];
+  const crumbs = [{ label: 'Admin console', to: homePathFor(user || undefined) }];
+  const section = sectionForPath(pathname);
+  const viewOnly = Boolean(section) && accessLevel(section, user || undefined) === 'view';
   if (second) {
     crumbs.push({ label: page, to: `/${first}` });
     crumbs.push({ label: first === 'orders' ? `#${second}` : second });
@@ -43,7 +45,13 @@ const Header = ({ setSidebarOpen, sidebarOpen, user }) => {
           ))}
         </nav>
       </div>
-      {hasFullAccess(user?.role) && (
+      <div className="header-right">
+      {viewOnly && (
+        <span className="header-viewonly" title="Your account can look at this section but not change it">
+          <Eye size={13} /> View only
+        </span>
+      )}
+      {canOpenPath('/notifications', user || undefined) && (
         <button
           type="button"
           className="header-icon-btn"
@@ -54,6 +62,7 @@ const Header = ({ setSidebarOpen, sidebarOpen, user }) => {
           <Bell size={16} />
         </button>
       )}
+      </div>
     </header>
   );
 };

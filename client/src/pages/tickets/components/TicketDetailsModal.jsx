@@ -16,12 +16,12 @@ const Img = ({ src, className, fallback }) => {
 const money = (v) => `IQD ${Number(v || 0).toLocaleString('en-US')}`;
 
 /** One raffle ticket: who has it, where it came from, and how its draw went. */
-const TicketDetailsModal = ({ ticket: t, onClose, onWinner, onCopy, onOrder, onCustomer, onDraw }) => {
+const TicketDetailsModal = ({ ticket: t, onClose, onWinner, onCopy, onOrder, onCustomer, onDraw, canManage = true }) => {
   const [saving, setSaving] = useState(false);
   const R = resultOf(t);
   const Src = sourceOf(t);
   const won = R.key === 'winner';
-  const canWin = !won && !t.campaign_winner_ticket && t.status === 'active';
+  const canWin = canManage && !won && !t.campaign_winner_ticket && t.status === 'active';
 
   const toggleWinner = async () => {
     setSaving(true);
@@ -45,7 +45,7 @@ const TicketDetailsModal = ({ ticket: t, onClose, onWinner, onCopy, onOrder, onC
       size="wide"
       footer={(
         <>
-          {won && (
+          {won && canManage && (
             <button type="button" className="cz-btn cz-btn-secondary tk-foot-left tk-btn-danger" onClick={toggleWinner} disabled={saving}>
               {saving ? <span className="cz-spinner" /> : <X />}Remove winner
             </button>

@@ -21,6 +21,7 @@ import {
 import '../orders/Orders.css';
 import './Customers.css';
 import SearchClear from '../../components/ui/SearchClear';
+import useAccess from '../../utils/useAccess';
 
 const PAGE_SIZES = [25, 50, 100, 200];
 
@@ -63,6 +64,8 @@ const Customers = () => {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
   const [modal, setModal] = useState(null); // { customer } | { create: true }
+  const { canManage } = useAccess('customers');
+  const { canManage: canNotify } = useAccess('notifications');
   const [toast, setToast] = useState(null);
   const [copied, setCopied] = useState(null);
   const [dialog, setDialog] = useState(null);
@@ -221,9 +224,11 @@ const Customers = () => {
               <button type="button" className="or-cta" onClick={exportCsv} disabled={!filtered.length}>
                 <Download size={13} /> Export CSV
               </button>
-              <button type="button" className="cu-add" onClick={() => setModal({ create: true })}>
-                <Plus size={14} /> Add customer
-              </button>
+              {canManage && (
+                <button type="button" className="cu-add" onClick={() => setModal({ create: true })}>
+                  <Plus size={14} /> Add customer
+                </button>
+              )}
             </div>
           </div>
 
@@ -384,14 +389,14 @@ const Customers = () => {
                           <div className="cz-menu-group">
                             <MenuItem close={close} icon={Eye} tone="rose" label="Open details" onClick={() => setModal({ customer: c })} />
                             <MenuItem close={close} icon={ShoppingBag} tone="blue" label={c.orders_count ? `View ${c.orders_count} order${c.orders_count === 1 ? '' : 's'}` : 'View orders'} onClick={() => navigate(ordersLink(c))} />
-                            {!c.deleted_at && <MenuItem close={close} icon={Send} tone="amber" label="Send notification" onClick={() => navigate(`/notifications?customer=${c.id}`)} />}
+                            {!c.deleted_at && canNotify && <MenuItem close={close} icon={Send} tone="amber" label="Send notification" onClick={() => navigate(`/notifications?customer=${c.id}`)} />}
                           </div>
                           <div className="cz-menu-group">
                             {c.email && <MenuItem close={close} icon={copied === 'email' ? Check : Copy} label="Copy email" onClick={() => copy(c.email, 'email')} />}
                             {c.phone_number && <MenuItem close={close} icon={Copy} label="Copy phone" onClick={() => copy(c.phone_number, 'phone number')} />}
                             {wa && <MenuItem close={close} icon={MessageCircle} tone="green" label="WhatsApp" onClick={() => window.open(wa, '_blank', 'noopener,noreferrer')} />}
                           </div>
-                          {!c.deleted_at && (
+                          {!c.deleted_at && canManage && (
                             <div className="cz-menu-group">
                               <span className="cz-menu-title">Status</span>
                               {Object.entries(CUSTOMER_STATES).map(([value, s]) => (
@@ -441,6 +446,8 @@ const Customers = () => {
             onStatus={changeStatus}
             onCopy={copy}
             copied={copied}
+            readOnly={!canManage}
+            canNotify={canNotify}
           />
         )}
       </div>
