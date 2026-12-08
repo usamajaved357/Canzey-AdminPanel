@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus, Search, ChevronDown, Check, ArrowDownUp, MoreHorizontal, Eye, Pencil, Trash2, Shirt, Trophy,
-  ShoppingBag, Wallet, AlertCircle, AlertTriangle, Link2, CalendarClock, Dices, PackageX, Package,
+  ShoppingBag, Wallet, AlertCircle, AlertTriangle, Link2, CalendarClock, CalendarDays, Dices, PackageX, Package, Timer,
 } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import Tabs from '../../components/ui/Tabs';
@@ -16,12 +16,14 @@ import { formatIQD } from '../../utils/money';
 import ProductFormModal from './ProductFormModal';
 import ProductDetailModal from './ProductDetailModal';
 import {
-  PRODUCT_STATUS, PRIZE_STAGE, statusOf, stageOf, tabOf, priceOf, imageOf, LOW_STOCK, fmtDrawDate, statusAsk,
+  PRODUCT_STATUS, PRIZE_STAGE, statusOf, stageOf, tabOf, priceOf, imageOf, LOW_STOCK, fmtDay, relative, statusAsk,
 } from './productUtils';
 import '../orders/Orders.css';
 import '../customers/Customers.css';
 import '../campaigns/Campaigns.css';
 import './Products.css';
+
+const CARD_PAGE_SIZES = [12, 24, 48, 96];
 
 const SORTS = [
   { value: 'newest', label: 'Newest first', fn: (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id },
@@ -164,7 +166,7 @@ const Products = () => {
     }
     return [...list].sort((SORTS.find(s => s.value === sort) || SORTS[0]).fn);
   }, [products, tab, search, sort, campaignById]);
-  const { rows, pager } = usePaged(shown, `${tab}|${search}|${sort}`);
+  const { rows, pager } = usePaged(shown, `${tab}|${search}|${sort}`, 12);
 
   const TABS = [
     { value: 'all', label: 'All', count: counts.all },
@@ -262,130 +264,122 @@ const Products = () => {
         </div>
 
         <div className="or-scroll">
-          <div className="or-card" role="table" aria-label="T-shirts">
-            <div className="or-row prd-row or-head" role="row">
-              <span role="columnheader">T-shirt</span>
-              <span role="columnheader">Price</span>
-              <span role="columnheader">Stock</span>
-              <span role="columnheader" className="prd-sales-col">Sales</span>
-              <span role="columnheader">Prize</span>
-              <span role="columnheader">Status</span>
-              <span role="columnheader"><span className="customers-sr">Actions</span></span>
-            </div>
-
-            {loading && products.length === 0 ? (
-              <div className="cz-loading"><span className="cz-spinner" /> Loading T-shirts</div>
-            ) : loadError && products.length === 0 ? (
-              <div className="cz-empty"><Shirt /><span className="cz-empty-title">Could not load T-shirts</span>
-                <button type="button" className="or-cta" onClick={fetchAll}>Try again</button></div>
-            ) : shown.length === 0 ? (
-              <div className="cz-empty"><Shirt />
-                <span className="cz-empty-title">{products.length === 0 ? 'No T-shirts yet' : 'Nothing here'}</span>
-                {products.length === 0 ? 'Add your first T-shirt to start selling.' : search ? 'No T-shirts match this search.' : 'No T-shirts in this tab.'}</div>
-            ) : rows.map((p) => {
-              const S = statusOf(p);
-              const st = stageOf(p);
-              const G = PRIZE_STAGE[st];
-              const prize = campaignById[p.campaign_id];
-              const stock = Number(p.stock_quantity) || 0;
-              const total = Number(p.tickets_required) || 0;
-              const sold = Number(p.tickets_sold) || 0;
-              const pct = p.sales_progress_percent || 0;
-              const onSale = Number(p.sale_price) > 0 && Number(p.sale_price) < Number(p.price);
-              return (
-                <div
-                  key={p.id}
-                  role="row"
-                  tabIndex={0}
-                  className={`or-row prd-row or-item${p.status !== 'active' ? ' is-off' : ''}`}
-                  onClick={() => setDetailId(p.id)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setDetailId(p.id); }}
-                >
-                  <span role="cell" className="prd-who">
-                    <Img src={imageOf(p)} className="prd-photo" fallback={<span className="prd-photo is-empty"><Shirt size={18} /></span>} />
-                    <span className="prd-who-text">
-                      <span className="prd-name-line">
-                        <span className="prd-name">{p.name}</span>
-                        <span className="cu-id">#{p.id}</span>
-                      </span>
-                      <span className="prd-sku">{p.sku || 'No SKU'}</span>
-                      {(p.colors?.length > 0 || p.sizes?.length > 0) && (
-                        <span className="prd-variants">
-                          {p.colors?.length > 0 && (
-                            <span className="prd-dots" title={p.colors.map(c => c.name).join(', ')}>
-                              {p.colors.slice(0, 5).map(c => <i key={c.id || c.name} style={{ background: c.code }} />)}
-                              {p.colors.length > 5 && <em>+{p.colors.length - 5}</em>}
-                            </span>
+          {loading && products.length === 0 ? (
+            <div className="or-card"><div className="cz-loading"><span className="cz-spinner" /> Loading T-shirts</div></div>
+          ) : loadError && products.length === 0 ? (
+            <div className="or-card"><div className="cz-empty"><Shirt /><span className="cz-empty-title">Could not load T-shirts</span>
+              <button type="button" className="or-cta" onClick={fetchAll}>Try again</button></div></div>
+          ) : shown.length === 0 ? (
+            <div className="or-card"><div className="cz-empty"><Shirt />
+              <span className="cz-empty-title">{products.length === 0 ? 'No T-shirts yet' : 'Nothing here'}</span>
+              {products.length === 0 ? 'Add your first T-shirt to start selling.' : search ? 'No T-shirts match this search.' : 'No T-shirts in this tab.'}</div></div>
+          ) : (
+            <div className="prz-grid">
+              {rows.map((p) => {
+                const S = statusOf(p);
+                const SIcon = S.icon;
+                const st = stageOf(p);
+                const G = PRIZE_STAGE[st];
+                const prize = campaignById[p.campaign_id];
+                const stock = Number(p.stock_quantity) || 0;
+                const total = Number(p.tickets_required) || 0;
+                const sold = Number(p.tickets_sold) || 0;
+                const onSale = Number(p.sale_price) > 0 && Number(p.sale_price) < Number(p.price);
+                const off = onSale ? Math.round((1 - Number(p.sale_price) / Number(p.price)) * 100) : 0;
+                return (
+                  <article
+                    key={p.id}
+                    className={`prz-card prd-card is-${st === 'none' ? 'rose' : G.tone}${p.status !== 'active' ? ' is-off' : ''}`}
+                    tabIndex={0}
+                    onClick={() => setDetailId(p.id)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setDetailId(p.id); }}
+                  >
+                    <div className="prz-cover prd-cover">
+                      <Img src={imageOf(p)} className="prz-cover-img" fallback={<span className="prz-cover-img is-empty"><Shirt size={34} /></span>} />
+                      <span className={`prz-state is-${S.tone}`}><SIcon size={12} />{S.label}</span>
+                      {onSale && <span className="prd-off">−{off}%</span>}
+                      <span className="prz-kebab-wrap">
+                        <Dropdown
+                          label={`Actions for ${p.name}`}
+                          button={({ open, toggle }) => (
+                            <button type="button" className={`prz-kebab${open ? ' is-open' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open} aria-label={`Actions for ${p.name}`}>
+                              <MoreHorizontal size={16} />
+                            </button>
                           )}
-                          {p.sizes?.length > 0 && <span className="prd-sizes">{p.sizes.map(s => s.size).join(' · ')}</span>}
+                        >
+                          {(close) => menu(p, close)}
+                        </Dropdown>
+                      </span>
+                    </div>
+
+                    <div className="prz-body prd-body">
+                      <div className="prd-line">
+                        <h3>{p.name}</h3>
+                        <span className="prd-price"><b>{formatIQD(priceOf(p))}</b>{onSale && <s>{formatIQD(p.price)}</s>}</span>
+                      </div>
+                      <div className="prd-meta">
+                        <span className="prd-id">#{p.id}</span>
+                        <span className={`prd-stock${stock <= 0 ? ' is-out' : stock <= LOW_STOCK ? ' is-low' : ''}`}>
+                          {stock <= 0 ? 'Out of stock' : `${stock} in stock`}
                         </span>
-                      )}
-                    </span>
-                  </span>
+                        {p.colors?.length > 0 && (
+                          <span className="prd-dots" title={p.colors.map(c => c.name).join(', ')}>
+                            {p.colors.slice(0, 4).map(c => <i key={c.id || c.name} style={{ background: c.code }} />)}
+                            {p.colors.length > 4 && <em>+{p.colors.length - 4}</em>}
+                          </span>
+                        )}
+                      </div>
 
-                  <span role="cell" className="cu-money">
-                    <span className="cu-amount">{formatIQD(priceOf(p)).replace('IQD ', '')}<small>IQD</small></span>
-                    {onSale && <s className="prd-was">{formatIQD(p.price)}</s>}
-                  </span>
-
-                  <span role="cell" className={`prd-stock${stock <= 0 ? ' is-out' : stock <= LOW_STOCK ? ' is-low' : ''}`}>
-                    <b>{stock}</b>
-                    <small>{stock <= 0 ? 'Out of stock' : stock <= LOW_STOCK ? 'Running low' : 'in stock'}</small>
-                  </span>
-
-                  <span role="cell" className="cu-orders prd-sales-col">
-                    {p.units_ordered > 0 ? (
-                      <>
-                        <span className="cu-big"><b>{p.units_ordered}</b> ordered</span>
-                        <span className="or-cell-sub">{formatIQD(p.paid_revenue)} paid{p.open_orders ? <span className="cu-open"> · {p.open_orders} open</span> : null}</span>
-                      </>
-                    ) : <span className="cu-none">No orders yet</span>}
-                  </span>
-
-                  <span role="cell" className={`prd-prize is-${G.tone}`}>
-                    {st === 'none' ? (
-                      <button type="button" className="prd-link-btn" onClick={(e) => { e.stopPropagation(); setForm({ product: p, focus: 'prize' }); }}>
-                        <Link2 size={13} /> Link a prize
-                      </button>
-                    ) : (
-                      <>
-                        <span className="prd-prize-top">
-                          <Img src={prize?.image_url || prize?.images?.[0]?.image_url} className="prd-prize-img" fallback={<span className="prd-prize-img is-empty"><Trophy size={11} /></span>} />
-                          <span className="prd-prize-title">{prize?.title || `Prize #${p.campaign_id}`}</span>
-                        </span>
-                        <span className="prd-mini"><i style={{ width: `${Math.min(100, pct)}%` }} /></span>
-                        <span className="prd-prize-sub">
-                          {st === 'drawn' ? <><Trophy size={11} /> {p.winner_name || 'Winner picked'}</>
-                            : st === 'ready' ? <><AlertCircle size={11} /> {p.draw_date ? `Draw ${fmtDrawDate(p.draw_date)}` : 'Sold out, set a draw date'}</>
-                              : <>{sold}/{total} sold{p.draw_date ? ` · draw ${fmtDrawDate(p.draw_date)}` : ''}</>}
-                        </span>
-                      </>
-                    )}
-                  </span>
-
-                  <span role="cell">
-                    <span className={`cu-status is-${S.tone}`}><i />{S.label}</span>
-                  </span>
-
-                  <span role="cell" className="cu-actions">
-                    <Dropdown
-                      label={`Actions for ${p.name}`}
-                      button={({ open, toggle }) => (
-                        <button type="button" className={`cu-kebab${open ? ' is-open' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open} aria-label={`Actions for ${p.name}`}>
-                          <MoreHorizontal size={16} />
+                      {st === 'none' ? (
+                        <button type="button" className="prd-prize is-missing" onClick={(e) => { e.stopPropagation(); setForm({ product: p, focus: 'prize' }); }}>
+                          <span className="prd-ring is-empty"><Link2 size={13} /></span>
+                          <span className="prd-prize-text"><b>No prize linked</b><small>Sells without tickets</small></span>
+                          <em>Link</em>
                         </button>
+                      ) : (() => {
+                        const pct = total > 0 ? Math.min(100, Math.round((sold / total) * 100)) : 0;
+                        return (
+                          <div className="prd-prize" title={prize?.title || `Prize #${p.campaign_id}`}>
+                            <span className="prd-ring">
+                              <svg className="prd-ring-svg" viewBox="0 0 36 36" aria-hidden="true">
+                                <circle cx="18" cy="18" r="15.5" className="prd-ring-track" />
+                                <circle cx="18" cy="18" r="15.5" className="prd-ring-fill" strokeDasharray={`${(pct * 97.4) / 100} 97.4`} transform="rotate(-90 18 18)" />
+                              </svg>
+                              {st === 'drawn' ? <Trophy size={12} /> : <b>{pct}%</b>}
+                            </span>
+                            <span className="prd-prize-text">
+                              <b>{prize?.title || `Prize #${p.campaign_id}`}</b>
+                              <small>{total > 0 ? <>{sold} of {total} ticket{total === 1 ? '' : 's'} sold</> : 'Prize linked'}</small>
+                            </span>
+                          </div>
+                        );
+                      })()}
+                    </div>
+
+                    <div className="prd-foot">
+                      <span className={`prd-foot-note${st === 'drawn' ? ' is-gold' : st === 'ready' ? ' is-amber' : ''}`}>
+                        {st === 'drawn' ? <><Trophy size={12} /> {p.winner_name || 'Winner picked'} won</>
+                          : st === 'none' ? <>Added {fmtDay(p.created_at)}</>
+                          : st === 'ready' ? <><Timer size={12} /> {p.draw_date ? `Draw ${relative(p.draw_date)}` : 'Ready to draw'}</>
+                          : p.draw_date ? <><CalendarDays size={12} /> Draw {relative(p.draw_date)}</>
+                          : <>{total - sold} left to sell</>}
+                      </span>
+                      {st === 'ready' ? (
+                        <button type="button" className="prz-go" onClick={(e) => { e.stopPropagation(); navigate(`/draws?prize=${p.campaign_id}`); }}>
+                          <Dices size={13} /> Draw
+                        </button>
+                      ) : (
+                        <span className="prd-sold" title={`${p.units_ordered || 0} ordered · ${formatIQD(p.paid_revenue || 0)} paid`}><b>{p.units_ordered || 0}</b> ordered</span>
                       )}
-                    >
-                      {(close) => menu(p, close)}
-                    </Dropdown>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        <Pager {...pager} noun="T-shirts" />
+        <Pager {...pager} noun="T-shirts" sizes={CARD_PAGE_SIZES} />
 
         {detail && (
           <ProductDetailModal

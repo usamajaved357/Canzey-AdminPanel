@@ -9,67 +9,61 @@
 .cm-stat.is-red { --b: var(--tone-red); }
 .cm-seg-btn.is-amber { --b: #c27615; }
 
-/* ───────── rows ───────── */
-.or-row.prd-row { grid-template-columns: minmax(0, 1fr) 104px 96px 142px 232px 100px 32px; column-gap: 20px; }
-.prd-row.is-off .prd-photo, .prd-row.is-off .prd-who-text { opacity: 0.62; }
+/* ───────── cards (built on the Prizes card: .prz-card in ../campaigns/Campaigns.css) ───────── */
+.prd-page .prz-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 12px; }
+.prz-card.is-rose { --b: #d0675c; }
+.prd-cover { aspect-ratio: 4 / 3; }
+.prd-cover .prz-cover-img:not(.is-empty) { object-position: center 22%; }
+.prd-card.is-off .prz-cover-img:not(.is-empty) { filter: saturate(0.4); opacity: 0.8; }
+.prd-card.is-off h3 { color: var(--cz-ink-2); }
+.prd-off { position: absolute; z-index: 1; left: 8px; bottom: 8px; height: 20px; padding: 0 7px; display: inline-flex; align-items: center; border-radius: 999px; background: linear-gradient(180deg, #ee9f95, #d97a70); color: #fff; font-size: 10.5px; font-weight: 700; box-shadow: 0 4px 10px -3px rgba(217, 122, 112, 0.6); }
 
-.prd-who { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.prd-photo { width: 52px; height: 52px; flex: none; border-radius: 12px; object-fit: cover; background: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6), 0 2px 8px -4px rgba(25, 25, 25, 0.3); }
-.prd-photo.is-empty { display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(180deg, #fbe9e6, #f6dad5); color: #d0675c; }
-.prd-who-text { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; }
-.prd-name-line { display: flex; align-items: center; gap: 8px; max-width: 100%; }
-.prd-name { font-size: 14px; font-weight: 600; color: var(--cz-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .12s ease; }
-.or-item:hover .prd-name { color: var(--cz-rose-deep); }
-.prd-sku { font: 500 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--cz-muted); }
-.prd-variants { display: flex; align-items: center; gap: 10px; margin-top: 4px; min-width: 0; }
-.prd-dots { display: inline-flex; align-items: center; }
-.prd-dots i { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 2px #fff, inset 0 0 0 1px rgba(25, 25, 25, 0.14); }
+.prd-body { gap: 7px; padding: 10px 12px 11px; }
+.prd-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.prd-line h3 { margin: 0; min-width: 0; font-size: 13.5px; font-weight: 700; line-height: 1.3; color: var(--cz-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .12s ease; }
+.prd-price { flex: none; display: inline-flex; align-items: baseline; gap: 5px; }
+.prd-price b { font-size: 13.5px; font-weight: 700; color: var(--cz-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.prd-price s { font-size: 11px; color: var(--cz-faint); white-space: nowrap; }
+
+.prd-meta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11.5px; color: var(--cz-muted); }
+.prd-id { font: 600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--cz-faint); }
+.prd-stock { white-space: nowrap; }
+.prd-stock.is-low { color: #c27615; font-weight: 600; }
+.prd-stock.is-out { color: var(--tone-red); font-weight: 600; }
+.prd-dots { margin-left: auto; display: inline-flex; align-items: center; flex: none; }
+.prd-dots i { width: 11px; height: 11px; border-radius: 50%; box-shadow: 0 0 0 1.5px #fff, inset 0 0 0 1px rgba(25, 25, 25, 0.15); }
 .prd-dots i + i { margin-left: -3px; }
-.prd-dots em { margin-left: 5px; font-style: normal; font-size: 11px; font-weight: 600; color: var(--cz-muted); }
-.prd-sizes { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--cz-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prd-dots em { margin-left: 4px; font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--cz-muted); }
 
-.prd-was { font-size: 11.5px; color: var(--cz-faint); }
+.prd-prize { display: flex; align-items: center; gap: 9px; min-width: 0; margin-top: 2px; padding-top: 9px; border-top: 1px dashed var(--cz-line-soft); }
+.prd-prize-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.prd-prize-text b { font-size: 12.5px; font-weight: 600; color: var(--cz-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prd-prize-text small { font-size: 11px; color: var(--cz-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 
-.prd-stock { display: flex; flex-direction: column; gap: 2px; }
-.prd-stock b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.prd-stock small { font-size: 11.5px; color: var(--cz-muted); white-space: nowrap; }
-.prd-stock.is-low b, .prd-stock.is-low small { color: #c27615; }
-.prd-stock.is-out b, .prd-stock.is-out small { color: var(--tone-red); }
+.prd-ring { position: relative; flex: none; width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; color: var(--b); }
+.prd-ring .prd-ring-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.prd-ring-track { fill: none; stroke: color-mix(in srgb, var(--b) 13%, white); stroke-width: 3.5; }
+.prd-ring-fill { fill: none; stroke: var(--b); stroke-width: 3.5; stroke-linecap: round; transition: stroke-dasharray .4s ease; }
+.prd-ring b { position: relative; font-size: 9.5px; font-weight: 700; letter-spacing: -0.02em; color: var(--cz-ink); font-variant-numeric: tabular-nums; }
+.prd-ring > svg:not(.prd-ring-svg) { position: relative; width: 13px; height: 13px; }
+.prd-ring.is-empty { border: 1.5px dashed var(--cz-line-strong); border-radius: 50%; color: var(--cz-faint); }
 
-.prd-prize { --b: #2f8a4c; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.prd-prize.is-amber { --b: #c27615; }
-.prd-prize.is-gold { --b: #b8901c; }
-.prd-prize.is-grey { --b: #7c7471; }
-.prd-prize-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.prd-prize-img { width: 20px; height: 20px; flex: none; border-radius: 6px; object-fit: cover; background: #fff; box-shadow: inset 0 0 0 1px var(--cz-line-soft); }
-.prd-prize-img.is-empty { display: inline-flex; align-items: center; justify-content: center; background: #fbe9e6; color: #d0675c; }
-.prd-prize-title { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.prd-mini { display: block; height: 4px; border-radius: 999px; background: #efe7e4; overflow: hidden; }
-.prd-mini i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--b) 40%, white), var(--b)); }
-.prd-prize-sub { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--cz-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.prd-prize.is-amber .prd-prize-sub, .prd-prize.is-gold .prd-prize-sub { color: var(--b); font-weight: 600; }
-.prd-link-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border: 1px dashed var(--cz-line-strong); border-radius: 999px; background: transparent; color: var(--cz-muted); font: 600 11.5px var(--cz-font); cursor: pointer; }
-.prd-link-btn:hover { border-color: var(--cz-rose); color: var(--cz-rose-deep); background: #fff; }
-.prd-link-btn:focus-visible { outline: none; box-shadow: var(--cz-focus); }
+button.prd-prize.is-missing { width: 100%; border: 0; border-top: 1px dashed var(--cz-line-soft); background: none; font: inherit; text-align: left; cursor: pointer; }
+button.prd-prize.is-missing .prd-prize-text b { color: var(--cz-ink-2); }
+button.prd-prize.is-missing em { flex: none; height: 24px; padding: 0 11px; display: inline-flex; align-items: center; border-radius: 999px; font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--cz-rose-deep); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cz-rose) 45%, white); transition: background .12s ease; }
+button.prd-prize.is-missing:hover em { background: color-mix(in srgb, var(--cz-rose) 10%, white); }
+button.prd-prize.is-missing:hover .prd-ring.is-empty { border-color: var(--cz-rose); color: var(--cz-rose-deep); }
+button.prd-prize.is-missing:focus-visible { outline: none; box-shadow: var(--cz-focus); border-radius: 8px; }
 
-@media (max-width: 1320px) {
-  .or-row.prd-row { grid-template-columns: minmax(0, 1fr) 100px 92px 212px 100px 32px; column-gap: 18px; }
-  .prd-sales-col { display: none; }
-}
-@media (max-width: 1060px) {
-  .or-row.prd-row { grid-template-columns: minmax(0, 1fr) 96px 88px 100px 32px; }
-  .prd-row > .prd-prize, .prd-row.or-head > :nth-child(5) { display: none; }
-}
-@media (max-width: 760px) {
-  .or-row.prd-row { position: relative; grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "who who who" "prize prize prize" "price stock status"; column-gap: 22px; row-gap: 12px; align-items: center; }
-  .prd-row.or-head { display: none; }
-  .prd-row .prd-who { grid-area: who; padding-right: 36px; }
-  .prd-row > .cu-money { grid-area: price; align-items: flex-start; text-align: left; }
-  .prd-row .prd-stock { grid-area: stock; align-items: flex-start; text-align: left; }
-  .prd-row > .prd-prize { display: flex; grid-area: prize; }
-  .prd-row > [role="cell"]:nth-child(6) { grid-area: status; justify-self: end; }
-  .prd-row .cu-actions { position: absolute; top: 12px; right: 10px; }
-}
+.prd-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 6px 12px; border-top: 1px solid var(--cz-line-soft); font-size: 11.5px; color: var(--cz-muted); }
+.prd-foot-note { display: inline-flex; align-items: center; gap: 5px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prd-foot-note svg { flex: none; }
+.prd-foot-note.is-gold { color: #8f6f12; font-weight: 600; }
+.prd-foot-note.is-gold svg { color: #b8901c; }
+.prd-foot-note.is-amber { color: #a25f0d; font-weight: 600; }
+.prd-sold { flex: none; white-space: nowrap; }
+.prd-sold b { color: var(--cz-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.prd-foot .prz-go { height: 24px; }
 
 /* ───────── T-shirt window (extends the prize window .pd styles) ───────── */
 .pdx-main { aspect-ratio: 1 / 1; }

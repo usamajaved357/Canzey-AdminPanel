@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search, MoreHorizontal, Eye, Trophy, Ticket, Users, Dices, Shirt, CalendarClock, Download, AlertCircle,
-  Timer, CheckCircle2, ChevronRight, Heart,
+  Timer, CheckCircle2, Heart,
 } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import Tabs from '../../components/ui/Tabs';
@@ -242,9 +242,18 @@ const Draws = () => {
                     </span>
                   </span>
 
-                  <span role="cell" className="drw-sales">
-                    <span className="drw-sales-top"><b>{d.sold}</b>/{d.total} sold<em>{d.pct}%</em></span>
-                    <span className={`drw-bar is-${S.tone}`}><i style={{ width: `${Math.min(100, d.pct)}%` }} /></span>
+                  <span role="cell" className={`drw-sales is-${S.tone}`}>
+                    <span className="drw-ring" title={`${d.pct}% sold`}>
+                      <svg className="drw-ring-svg" viewBox="0 0 36 36" aria-hidden="true">
+                        <circle cx="18" cy="18" r="15.5" className="drw-ring-track" />
+                        <circle cx="18" cy="18" r="15.5" className="drw-ring-fill" strokeDasharray={`${(Math.min(100, d.pct) * 97.4) / 100} 97.4`} transform="rotate(-90 18 18)" />
+                      </svg>
+                      {d.stage === 'drawn' ? <Trophy size={13} /> : <b>{Math.min(100, d.pct)}%</b>}
+                    </span>
+                    <span className="drw-sales-text">
+                      <b>{d.sold} <span>of {d.total} sold</span></b>
+                      <small>{d.stage === 'selling' ? `${d.total - d.sold} ticket${d.total - d.sold === 1 ? '' : 's'} left` : d.stage === 'ready' ? 'Sold out · ready' : 'Sold out · closed'}</small>
+                    </span>
                   </span>
 
                   <span role="cell" className="drw-tk drw-tk-col">
@@ -281,10 +290,8 @@ const Draws = () => {
                   </span>
 
                   <span role="cell" className="drw-act">
-                    {d.stage === 'ready' ? (
+                    {d.stage === 'ready' && (
                       <button type="button" className="drw-pick" onClick={(e) => { e.stopPropagation(); setOpenKey(d.key); }}><Dices size={13} /> Pick</button>
-                    ) : (
-                      <span className="drw-go" aria-hidden="true"><ChevronRight size={15} /></span>
                     )}
                     <span className="cu-actions" onClick={(e) => e.stopPropagation()}>
                       <Dropdown
