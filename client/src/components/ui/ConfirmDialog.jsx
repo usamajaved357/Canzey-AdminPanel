@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle } from 'lucide-react';
+import { lockScroll } from '../../utils/scrollLock';
 import './ConfirmDialog.css';
 
 // Styled confirm dialog (replaces window.confirm).
@@ -13,9 +14,8 @@ const ConfirmDialog = ({ ask, subject, onDone }) => {
     cancelRef.current?.focus();
     const onKey = (e) => { if (e.key === 'Escape') onDone(false); };
     document.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+    const unlock = lockScroll();
+    return () => { document.removeEventListener('keydown', onKey); unlock(); };
   }, [onDone]);
   const Icon = ask.icon || AlertTriangle;
   return createPortal(
