@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 import {
   Package, User, MapPin, Truck, Heart, FlaskConical, Ticket, StickyNote, Mail, Phone, Ruler, Palette,
   Trophy, ArrowLeft, Copy, Check, CalendarDays, Shirt, Wallet, XCircle, ArrowRight, Undo2, MessageSquare,
-  Receipt, Clock, ChevronDown, ClipboardCopy, ClipboardList,
+  Receipt, Clock, AlertTriangle, ChevronDown, ClipboardCopy, ClipboardList, MessageCircle, Map as MapIcon, RotateCcw, ExternalLink,
 } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import Toast from '../../components/ui/Toast';
@@ -34,6 +35,50 @@ const CopyBtn = ({ text, label, copied, onCopy }) => (
     {copied === label ? <Check size={12} /> : <Copy size={12} />}
   </button>
 );
+
+// WhatsApp link for an Iraqi number (07xx… → 9647xx…). Null when there is no usable number.
+const waLink = (phone) => {
+  let d = String(phone || '').replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('0')) d = `964${d.slice(1)}`;
+  else if (d.length === 10 && d.startsWith('7')) d = `964${d}`;
+  return d.length >= 10 ? `https://wa.me/${d}` : null;
+};
+const mapsLink = (q) => (q ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : null);
+const ordinal = (n) => {
+  const v = n % 100;
+  const suf = v >= 11 && v <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
+  return `${n}${suf}`;
+};
+
+// Confirmation dialog for actions that notify the customer or change money labels.
+const ConfirmDialog = ({ ask, orderRef, onDone }) => {
+  const cancelRef = useRef(null);
+  useEffect(() => {
+    cancelRef.current?.focus();
+    const onKey = (e) => { if (e.key === 'Escape') onDone(false); };
+    document.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }, [onDone]);
+  const Icon = ask.icon || AlertTriangle;
+  return createPortal(
+    <div className="od-dialog-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onDone(false); }}>
+      <div className={`od-dialog is-${ask.tone || 'amber'}`} role="alertdialog" aria-modal="true" aria-labelledby="od-dialog-title" aria-describedby="od-dialog-body">
+        <span className="od-dialog-ico"><Icon size={20} /></span>
+        <h2 id="od-dialog-title">{ask.title}</h2>
+        <span className="od-dialog-ref">{orderRef}</span>
+        <p id="od-dialog-body">{ask.body}</p>
+        <div className="od-dialog-actions">
+          <button ref={cancelRef} type="button" className="od-btn" onClick={() => onDone(false)}>{ask.cancel || 'Go back'}</button>
+          <button type="button" className={`od-btn ${ask.tone === 'red' ? 'od-btn-solid-red' : 'od-btn-primary'}`} onClick={() => onDone(true)}>{ask.confirm || 'Confirm'}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+};
 
 // "More" menu in the order header: every status and payment option, plus quick copies.
 const MoreMenu = ({ disabled, groups }) => {
@@ -97,6 +142,11 @@ const OrderView = () => {
   const [copied, setCopied] = useState(null);
   const [notesDraft, setNotesDraft] = useState('');
   const [savingNotes, setSavingNotes] = useState(false);
+  const [dialog, setDialog] = useState(null);
+  const confirmAsk = (ask) => new Promise((resolve) => setDialog({ ask, resolve }));
+  const closeDialog = useCallback((ok) => {
+    setDialog((d) => { d?.resolve(ok); return null; });
+  }, []);
 
   const token = localStorage.getItem('token');
 
@@ -118,11 +168,25 @@ const OrderView = () => {
   useEffect(() => { setNotesDraft(order?.admin_notes || ''); }, [order?.id, order?.admin_notes]);
 
   const copy = async (text, label) => {
+    let ok = false;
     try {
       await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      // Fallback for browsers that block the clipboard API (e.g. an unfocused window).
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+      document.body.appendChild(ta);
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch { ok = false; }
+      ta.remove();
+    }
+    if (ok) {
       setCopied(label);
       setTimeout(() => setCopied(c => (c === label ? null : c)), 1500);
-    } catch {
+    } else {
       setToast({ type: 'error', message: `Could not copy the ${label}` });
     }
   };
@@ -130,7 +194,7 @@ const OrderView = () => {
   const ref = order?.order_number || `#${id}`;
 
   const setStatus = async (value, ask) => {
-    if (ask && !window.confirm(`${ref}\n\n${ask}`)) return;
+    if (ask && !(await confirmAsk(ask))) return;
     setBusy('status');
     try {
       const response = await fetch(`${API_BASE_URL}/api/orders/admin/${id}/status`, {
@@ -153,7 +217,7 @@ const OrderView = () => {
   };
 
   const setPayment = async (value, ask) => {
-    if (ask && !window.confirm(`${ref}\n\n${ask}`)) return;
+    if (ask && !(await confirmAsk(ask))) return;
     setBusy('pay');
     try {
       const response = await fetch(`${API_BASE_URL}/api/orders/admin/${id}/payment`, {
@@ -252,21 +316,37 @@ const OrderView = () => {
     const target = STEP_STATUS[i];
     if (target === status) return;
     const back = step && i + 1 < step;
-    setStatus(target, back ? `Move this order back to "${STEPS[i]}"?` : null);
+    setStatus(target, back ? {
+      title: `Move back to ${STEPS[i]}?`, tone: 'amber', icon: Undo2, confirm: `Move to ${STEPS[i]}`,
+      body: 'The order goes back a step and the customer gets a status notification.',
+    } : null);
   };
 
-  const PAY_ASK = { refunded: 'Mark this order as refunded?', failed: 'Mark this payment as failed?' };
+  const PAY_ASK = {
+    failed: { title: 'Mark the payment as failed?', tone: 'red', icon: XCircle, confirm: 'Mark failed',
+      body: 'This only changes the payment label. Nothing is charged and the customer is not notified.' },
+    refunded: { title: 'Mark this order as refunded?', tone: 'grey', icon: RotateCcw, confirm: 'Mark refunded',
+      body: 'Use this after you have returned the money yourself. Nothing is sent automatically, and the raffle tickets stay valid.' },
+  };
+  const reopenAsk = (to = 'pending') => ({
+    title: 'Reopen this order?', tone: 'blue', icon: Undo2, confirm: 'Reopen order',
+    body: `It goes back to ${ORDER_STATES[to].label} and the customer gets a status notification.`,
+  });
+  const CANCEL_ASK = {
+    title: 'Cancel this order?', tone: 'red', icon: XCircle, confirm: 'Cancel order', cancel: 'Keep order',
+    body: 'The customer gets a notification that the order was cancelled. You can reopen it later.',
+  };
   const menuGroups = [
     {
       title: 'Order status',
       items: [
         ...STEP_STATUS.map((v, i) => ({
           key: v, label: ORDER_STATES[v].label, icon: ORDER_STATES[v].icon, tone: ORDER_STATES[v].tone, current: status === v,
-          onClick: () => (status === 'cancelled' ? setStatus(v, `Reopen this order as "${ORDER_STATES[v].label}"?`) : pickStep(i)),
+          onClick: () => (status === 'cancelled' ? setStatus(v, reopenAsk(v)) : pickStep(i)),
         })),
         status === 'cancelled'
-          ? { key: 'reopen', label: 'Reopen order', icon: Undo2, onClick: () => setStatus('pending', 'Reopen this order as pending?') }
-          : { key: 'cancel', label: 'Cancel order', icon: XCircle, tone: 'danger', onClick: () => setStatus('cancelled', 'Cancel this order? The customer is notified.') },
+          ? { key: 'reopen', label: 'Reopen order', icon: Undo2, onClick: () => setStatus('pending', reopenAsk()) }
+          : { key: 'cancel', label: 'Cancel order', icon: XCircle, tone: 'danger', onClick: () => setStatus('cancelled', CANCEL_ASK) },
       ],
     },
     {
@@ -289,6 +369,7 @@ const OrderView = () => {
     <Layout>
       <div className="cz-page od">
         {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+        {dialog && <ConfirmDialog ask={dialog.ask} orderRef={`#${order.order_number || order.id}`} onDone={closeDialog} />}
 
         <Link to="/orders" className="od-back"><ArrowLeft size={13} /> All orders</Link>
 
@@ -324,7 +405,7 @@ const OrderView = () => {
                 </button>
               )}
               {status === 'cancelled' && (
-                <button type="button" className="od-btn od-btn-primary" disabled={!!busy} onClick={() => setStatus('pending', 'Reopen this order as pending?')}>
+                <button type="button" className="od-btn od-btn-primary" disabled={!!busy} onClick={() => setStatus('pending', reopenAsk())}>
                   <Undo2 size={13} /> Reopen order
                 </button>
               )}
@@ -420,12 +501,22 @@ const OrderView = () => {
                           </div>
                         </div>
                         <div className="od-tags">
-                          <span className="od-tag"><Ruler size={12} /><em>Size</em><b>{item.size || '—'}</b></span>
-                          <span className="od-tag">
-                            {item.color_hex ? <i className="od-swatch" style={{ background: item.color_hex }} /> : <Palette size={12} />}
-                            <em>Colour</em><b>{item.color_name || (item.color_hex ? item.color_hex.toUpperCase() : '—')}</b>
+                          <span className="od-tag is-size">
+                            <span className="od-tag-ico"><Ruler size={13} /></span>
+                            <span className="od-tag-txt"><em>Size</em><b>{item.size || '—'}</b></span>
                           </span>
-                          {item.campaign_title && <span className="od-tag is-prize"><Trophy size={12} /><em>Prize</em><b>{item.campaign_title}</b></span>}
+                          <span className="od-tag is-colour">
+                            {item.color_hex
+                              ? <span className="od-tag-ico is-swatch" style={{ background: item.color_hex }} />
+                              : <span className="od-tag-ico"><Palette size={13} /></span>}
+                            <span className="od-tag-txt"><em>Colour</em><b>{item.color_name || (item.color_hex ? item.color_hex.toUpperCase() : '—')}</b></span>
+                          </span>
+                          {item.campaign_title && (
+                            <span className="od-tag is-prize" title={item.campaign_title}>
+                              <span className="od-tag-ico"><Trophy size={13} /></span>
+                              <span className="od-tag-txt"><em>Prize</em><b>{item.campaign_title}</b></span>
+                            </span>
+                          )}
                         </div>
                         <div className="od-pack">
                           <span className="od-pack-bar" aria-hidden="true">
@@ -460,6 +551,11 @@ const OrderView = () => {
                   {addr ? (
                     <>
                       <address className="od-address">
+                        {mapsLink(addrLine) && (
+                          <a className="od-maplink" href={mapsLink(addrLine)} target="_blank" rel="noopener noreferrer" title="Open this address in Google Maps">
+                            <MapIcon size={12} /> Map <ExternalLink size={10} />
+                          </a>
+                        )}
                         {addr.address && <span>{addr.address}</span>}
                         {(addr.city || addr.postal_code) && <span>{[addr.city, addr.postal_code].filter(Boolean).join(', ')}</span>}
                         {addr.country && <span className="od-muted">{addr.country}</span>}
@@ -467,7 +563,14 @@ const OrderView = () => {
                       {addr.phone && (
                         <div className="od-panel-foot">
                           <a className="od-pill" href={`tel:${addr.phone}`}><Phone size={13} />{addr.phone}</a>
-                          <CopyBtn text={addr.phone} label="delivery phone" copied={copied} onCopy={copy} />
+                          {waLink(addr.phone) && (
+                            <a className="od-pill is-wa" href={waLink(addr.phone)} target="_blank" rel="noopener noreferrer" title="Message on WhatsApp">
+                              <MessageCircle size={13} /><span className="od-wa-label">WhatsApp</span>
+                            </a>
+                          )}
+                          <button type="button" className="od-pill od-pill-copy" title="Copy delivery phone" aria-label="Copy delivery phone" onClick={() => copy(addr.phone, 'delivery phone')}>
+                            {copied === 'delivery phone' ? <Check size={14} /> : <Copy size={14} />}
+                          </button>
                         </div>
                       )}
                     </>
@@ -485,6 +588,20 @@ const OrderView = () => {
                     </div>
                     {order.customer_id && <span className="od-idchip">#{order.customer_id}</span>}
                   </div>
+                  {order.customer_order_count != null && <div className="od-history">
+                    {order.customer_order_count > 1 ? (
+                      <span className="od-history-text">
+                        <b>{ordinal(order.customer_order_number || 1)}</b> order · {order.customer_order_count} in total
+                      </span>
+                    ) : (
+                      <span className="od-history-text is-new">First order</span>
+                    )}
+                    {order.customer_order_count > 1 && (order.email || customerName) && (
+                      <Link className="od-history-link" to={`/orders?search=${encodeURIComponent(order.email || customerName)}`}>
+                        All their orders <ArrowRight size={12} />
+                      </Link>
+                    )}
+                  </div>}
                   <ul className="od-contacts">
                     <li>
                       <span className="od-ico is-blue"><Mail size={13} /></span>
@@ -494,6 +611,9 @@ const OrderView = () => {
                     <li>
                       <span className="od-ico is-green"><Phone size={13} /></span>
                       <div><span>Phone</span>{customerPhone ? <a href={`tel:${customerPhone}`}>{customerPhone}</a> : <em>Not on file</em>}</div>
+                      {waLink(customerPhone) && (
+                        <a className="od-wa-btn" href={waLink(customerPhone)} target="_blank" rel="noopener noreferrer" aria-label="Message the customer on WhatsApp" title="Message on WhatsApp"><MessageCircle size={13} /></a>
+                      )}
                       {customerPhone && <CopyBtn text={customerPhone} label="customer phone" copied={copied} onCopy={copy} />}
                     </li>
                     <li>
@@ -512,7 +632,13 @@ const OrderView = () => {
             <section className="od-card">
               <div className="od-card-head">
                 <h2><Ticket size={14} /> Raffle tickets</h2>
-                <span className="od-head-note"><span><b>{tickets.length}</b> issued</span>{ticketsDonated > 0 && <span className="is-rose"><Heart size={12} /><b>{ticketsDonated}</b> from donations</span>}</span>
+                <span className="od-head-note"><span><b>{tickets.length}</b> issued</span>{ticketsDonated > 0 && <span className="is-rose"><Heart size={12} /><b>{ticketsDonated}</b> from donations</span>}
+                  {tickets.length > 1 && (
+                    <button type="button" className="od-btn od-btn-sm" onClick={() => copy(tickets.map(t => t.ticket_number).join('\n'), 'ticket numbers')}>
+                      {copied === 'ticket numbers' ? <Check size={12} /> : <Copy size={12} />} {copied === 'ticket numbers' ? 'Copied' : 'Copy all'}
+                    </button>
+                  )}
+                </span>
               </div>
               {ticketGroups.length ? (
                 <div className="od-tgroups">
@@ -530,13 +656,15 @@ const OrderView = () => {
                           const won = Number(t.is_winner) === 1;
                           const don = t.source === 'donation';
                           return (
-                            <li key={t.id || t.ticket_number} className={`od-stub${don ? ' is-don' : ''}${won ? ' is-won' : ''}`}>
+                            <li key={t.id || t.ticket_number} className="od-stub-wrap">
+                              <div className={`od-stub${don ? ' is-don' : ''}${won ? ' is-won' : ''}`}>
                               <span className="od-stub-ico">{won ? <Trophy size={14} /> : <Ticket size={14} />}</span>
                               <div className="od-stub-main">
                                 <b>{t.ticket_number}</b>
                                 <span>{won ? 'Winning ticket' : don ? <><Heart size={11} /> Donated shirt</> : <><Shirt size={11} /> Purchase</>}</span>
                               </div>
                               <CopyBtn text={t.ticket_number} label={`ticket ${t.ticket_number}`} copied={copied} onCopy={copy} />
+                              </div>
                             </li>
                           );
                         })}

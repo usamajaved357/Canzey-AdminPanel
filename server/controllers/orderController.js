@@ -598,6 +598,16 @@ export async function getOrderById(req, res) {
     // Admin notes are private to the team.
     if (isCustomerToken(req)) delete order.admin_notes;
 
+    // Admin only: how many orders this customer has, and which one this is.
+    if (!isCustomerToken(req)) {
+      const [[counts]] = await pool.query(
+        `SELECT COUNT(*) AS total, SUM(id <= ?) AS position FROM orders WHERE customer_id = ?`,
+        [order.id, order.customer_id]
+      );
+      order.customer_order_count = Number(counts.total) || 1;
+      order.customer_order_number = Number(counts.position) || 1;
+    }
+
     // Get order items
     const [orderItems] = await pool.execute(
       `SELECT 
