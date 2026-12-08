@@ -79,11 +79,14 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user, onLogout }) => {
 
   const goToOrder = (e) => {
     e.preventDefault();
-    const id = orderQuery.replace(/\D/g, '');
-    if (!id) return;
+    const q = orderQuery.trim().replace(/^#/, '');
+    if (!q) return;
     setOrderQuery('');
     closeOnMobile();
-    navigate(`/orders/${id}`);
+    // A short number is the order id; anything else (e.g. ORD-1796644316971-885,
+    // as the app shows it) is searched on the Orders page.
+    if (/^\d{1,9}$/.test(q)) navigate(`/orders/${q}`);
+    else navigate(`/orders?search=${encodeURIComponent(q)}`);
   };
 
   const displayName = [user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.email || 'Admin';
@@ -111,7 +114,7 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user, onLogout }) => {
               ref={searchRef}
               type="text"
               inputMode="numeric"
-              placeholder="Go to order #"
+              placeholder="Go to order ID or ORD-…"
               value={orderQuery}
               onChange={(e) => setOrderQuery(e.target.value)}
               aria-label="Go to order number"

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search, Package, Clock, XCircle, Download, Heart, Shirt, ChevronDown, ChevronLeft, ChevronRight,
   CalendarDays, LayoutList, Loader, Truck, PackageCheck, Wallet, CheckCircle2, RotateCcw,
+  MoreHorizontal, Check, ArrowUpRight, PackageOpen, Copy,
 } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import Toast from '../../components/ui/Toast';
@@ -30,21 +31,100 @@ const PAY_STATES = {
 };
 const PAY_METHODS = { cod: 'Cash on delivery', demo: 'Test payment', card: 'Card' };
 
-// Icon circle, coloured label and a short line under it. A click opens the native menu to change it.
-const StateCell = ({ states, value, sub, onChange, label }) => {
-  const s = states[value] || { label: value, sub: '', tone: 'grey', icon: Clock };
-  const Icon = s.icon;
+// Read-only state: coloured dot + label, a short line under it.
+const StateBadge = ({ states, value, sub }) => {
+  const s = states[value] || { label: value, sub: '', tone: 'grey' };
   return (
-    <span className={`or-state is-${s.tone}`}>
-      <span className="or-state-icon"><Icon size={16} /></span>
-      <span className="or-state-text">
-        <span className="or-state-label">{s.label}<ChevronDown size={12} className="or-caret" /></span>
-        <span className="or-state-sub">{sub || s.sub}</span>
-      </span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
-        {Object.entries(states).map(([v, o]) => <option key={v} value={v}>{o.label}</option>)}
-      </select>
+    <span className="or-stack">
+      <span className={`or-badge is-${s.tone}`}><i />{s.label}</span>
+      <span className="or-cell-sub">{sub ?? s.sub}</span>
     </span>
+  );
+};
+
+// The one obvious next step for an order, shown as a button on the row.
+const nextStep = (order) => {
+  const status = order.order_status || 'pending';
+  const pay = order.payment_status || 'pending';
+  if (order.is_fully_donated && status !== 'cancelled') {
+    return pay === 'pending' ? { pay: 'paid', label: 'Mark paid', icon: Wallet } : null;
+  }
+  if (status === 'pending') return { status: 'processing', label: 'Start packing', icon: PackageOpen };
+  if (status === 'processing') return { status: 'shipped', label: 'Mark shipped', icon: Truck };
+  if (status === 'shipped') return { status: 'delivered', label: 'Mark delivered', icon: PackageCheck };
+  if (status === 'delivered' && pay === 'pending') return { pay: 'paid', label: 'Mark paid', icon: Wallet };
+  return null;
+};
+
+// Changes that need a second look before they go out (the customer gets a push).
+const CONFIRM = {
+  'status:cancelled': 'Cancel this order? The customer is notified.',
+  'pay:refunded': 'Mark this order as refunded?',
+  'pay:failed': 'Mark this payment as failed?',
+};
+
+// "More" menu: every order and payment state, the current one ticked.
+const RowMenu = ({ order, anchor, onPick, onOpen, onClose }) => {
+  const ref = React.useRef(null);
+  const [pos, setPos] = useState(null);
+
+  React.useLayoutEffect(() => {
+    const r = anchor.getBoundingClientRect();
+    const h = ref.current?.offsetHeight || 420;
+    const w = ref.current?.offsetWidth || 264;
+    const below = window.innerHeight - r.bottom - 8;
+    const top = below >= h ? r.bottom + 6 : Math.max(8, r.top - h - 6);
+    setPos({ top, left: Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) });
+  }, [anchor]);
+
+  useEffect(() => {
+    const away = (e) => { if (!ref.current?.contains(e.target) && !anchor.contains(e.target)) onClose(); };
+    const key = (e) => { if (e.key === 'Escape') { onClose(); anchor.focus(); } };
+    const scroll = (e) => { if (!ref.current?.contains(e.target)) onClose(); };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', key);
+    window.addEventListener('scroll', scroll, true);
+    window.addEventListener('resize', onClose);
+    ref.current?.querySelector('button:not(:disabled)')?.focus();
+    return () => {
+      document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', key);
+      window.removeEventListener('scroll', scroll, true);
+      window.removeEventListener('resize', onClose);
+    };
+  }, [anchor, onClose]);
+
+  const status = order.order_status || 'pending';
+  const pay = order.payment_status || 'pending';
+  const group = (title, states, current, kind) => (
+    <div className="or-menu-group" role="group" aria-label={title}>
+      <div className="or-menu-title">{title}</div>
+      {Object.entries(states).map(([v, o]) => {
+        const Icon = o.icon;
+        const on = v === current;
+        return (
+          <button key={v} type="button" role="menuitemradio" aria-checked={on} disabled={on}
+            className={`or-menu-item is-${o.tone}${on ? ' is-on' : ''}`} onClick={() => onPick(kind, v)}>
+            <span className="or-menu-icon"><Icon size={14} /></span>
+            <span className="or-menu-text"><b>{o.label}</b><small>{o.sub}</small></span>
+            {on && <Check size={15} className="or-menu-check" />}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <div ref={ref} className="or-menu" role="menu" aria-label={`Change order ${order.order_number || order.id}`}
+      style={pos ? { top: pos.top, left: pos.left } : { visibility: 'hidden', top: 0, left: 0 }}
+      onClick={(e) => e.stopPropagation()}>
+      {group('Order status', ORDER_STATES, status, 'status')}
+      {group('Payment', PAY_STATES, pay, 'pay')}
+      <button type="button" role="menuitem" className="or-menu-item or-menu-open" onClick={onOpen}>
+        <span className="or-menu-icon"><ArrowUpRight size={14} /></span>
+        <span className="or-menu-text"><b>Open order</b><small>Items, address, shipping, tickets</small></span>
+      </button>
+    </div>
   );
 };
 
@@ -65,6 +145,7 @@ const iraqDay = (d) => d.toLocaleDateString('en-CA', { timeZone: IRAQ_TZ });
 
 const Orders = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -80,6 +161,30 @@ const Orders = () => {
   const [pagination, setPagination] = useState({ total: 0, pages: 1 });
   const [appliedSearch, setAppliedSearch] = useState('');
   const [stats, setStats] = useState(null);
+  const [menu, setMenu] = useState(null); // { order, anchor }
+  const [busyId, setBusyId] = useState(null);
+  const closeMenu = React.useCallback(() => setMenu(null), []);
+  const [copied, setCopied] = useState(null);
+  const copyNumber = async (num) => {
+    try {
+      await navigator.clipboard.writeText(num);
+      setCopied(num);
+      setTimeout(() => setCopied(c => (c === num ? null : c)), 1500);
+    } catch {
+      setToast({ type: 'error', message: 'Could not copy the order number' });
+    }
+  };
+  const orderRef = (o) => o.order_number || `#${o.id}`;
+
+  // The sidebar's "Go to order" sends order numbers here as ?search=.
+  useEffect(() => {
+    const q = searchParams.get('search');
+    if (q) {
+      setSearchTerm(q);
+      setAppliedSearch(q);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   // Search runs on the server across all orders; wait for typing to pause.
   useEffect(() => {
@@ -165,7 +270,7 @@ const Orders = () => {
     }
   };
 
-  const handleStatusUpdate = async (orderId, newStatus) => {
+  const handleStatusUpdate = async (orderId, newStatus, ref = `#${orderId}`) => {
     try {
       const token = localStorage.getItem('token');
       const response = await fetch(`${API_BASE_URL}/api/orders/admin/${orderId}/status`, {
@@ -177,16 +282,19 @@ const Orders = () => {
         body: JSON.stringify({ status: newStatus })
       });
 
-      if (response.ok) {
-        setToast({ type: 'success', message: 'Order status updated!' });
-        fetchOrders();
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data.success !== false) {
+        setToast({ type: 'success', message: `${ref} is now ${ORDER_STATES[newStatus]?.label.toLowerCase() || newStatus}` });
+        await fetchOrders();
+      } else {
+        setToast({ type: 'error', message: data.message || 'Could not update the order status' });
       }
     } catch (error) {
       setToast({ type: 'error', message: 'Error updating status' });
     }
   };
 
-  const handlePaymentUpdate = async (orderId, newPaymentStatus) => {
+  const handlePaymentUpdate = async (orderId, newPaymentStatus, ref = `#${orderId}`) => {
     try {
       const token = localStorage.getItem('token');
       const response = await fetch(`${API_BASE_URL}/api/orders/admin/${orderId}/payment`, {
@@ -199,13 +307,26 @@ const Orders = () => {
       });
       const data = await response.json().catch(() => ({}));
       if (response.ok && data.success !== false) {
-        setToast({ type: 'success', message: `Payment marked ${newPaymentStatus}` });
-        fetchOrders();
+        setToast({ type: 'success', message: `${ref} payment: ${PAY_STATES[newPaymentStatus]?.label.toLowerCase() || newPaymentStatus}` });
+        await fetchOrders();
       } else {
         setToast({ type: 'error', message: data.message || 'Could not update payment status' });
       }
     } catch (error) {
       setToast({ type: 'error', message: 'Error updating payment status' });
+    }
+  };
+
+  const applyChange = async (order, kind, value) => {
+    setMenu(null);
+    const ask = CONFIRM[`${kind}:${value}`];
+    if (ask && !window.confirm(`${orderRef(order)}\n\n${ask}`)) return;
+    setBusyId(order.id);
+    try {
+      if (kind === 'status') await handleStatusUpdate(order.id, value, orderRef(order));
+      else await handlePaymentUpdate(order.id, value, orderRef(order));
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -268,7 +389,7 @@ const Orders = () => {
                 <Search size={15} />
                 <input
                   type="text"
-                  placeholder="Order #, name or email"
+                  placeholder="Order no., name or email"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   aria-label="Search orders"
@@ -312,10 +433,11 @@ const Orders = () => {
           <div className="or-card" role="table" aria-label="Orders">
             <div className="or-row or-head" role="row">
               <span role="columnheader">Order</span>
-              <span role="columnheader">Status</span>
-              <span role="columnheader">Payment</span>
+              <span role="columnheader" className="or-c">Status</span>
+              <span role="columnheader" className="or-c">Payment</span>
               <span role="columnheader" className="or-c">Total</span>
-              <span role="columnheader" className="or-c">Placed</span>
+              <span role="columnheader" className="or-c or-placed-col">Placed</span>
+              <span role="columnheader" className="or-r">Actions</span>
             </div>
 
             {loading && orders.length === 0 ? (
@@ -331,12 +453,15 @@ const Orders = () => {
               const pay = order.payment_status || 'pending';
               const statusSub = order.is_fully_donated && status !== 'cancelled' ? 'Donated, nothing to ship' : null;
               const method = PAY_METHODS[order.payment_method] || (order.payment_method ? String(order.payment_method) : null);
+              const next = nextStep(order);
+              const busy = busyId === order.id;
+              const menuOpen = menu?.order.id === order.id;
               return (
                 <div
                   key={order.id}
                   role="row"
                   tabIndex={0}
-                  className={`or-row or-item${loading ? ' is-stale' : ''}`}
+                  className={`or-row or-item${loading && !busy ? ' is-stale' : ''}${menuOpen ? ' is-menu' : ''}`}
                   onClick={() => handleViewOrder(order.id)}
                   onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) handleViewOrder(order.id); }}
                 >
@@ -345,32 +470,58 @@ const Orders = () => {
                       ? <img src={getImageUrl(order.first_image)} alt="" />
                       : <span className="or-thumb"><Shirt size={18} /></span>}
                     <span className="or-order-text">
-                      <span className="or-order-title">{order.first_item || 'Order'}{extra > 0 ? ` + ${extra} more` : ''}</span>
-                      <span className="or-order-meta" title={order.order_number}>
-                        <span className="or-id">#{order.id}</span>
+                      <span className="or-order-line">
+                        <span className="or-order-title">{order.first_item || 'Order'}{extra > 0 ? ` + ${extra} more` : ''}</span>
+                        {donated > 0 && <span className="or-don"><Heart size={11} /> {order.is_fully_donated ? 'All donated' : `${donated} donated`}</span>}
+                      </span>
+                      <span className="or-order-meta">
+                        <span className="or-num" title="Order number the customer sees in the app">
+                          {order.order_number || `#${order.id}`}
+                          {order.order_number && (
+                            <button type="button" className="or-copy" aria-label={`Copy order number ${order.order_number}`}
+                              onClick={(e) => { e.stopPropagation(); copyNumber(order.order_number); }}
+                              onKeyDown={(e) => e.stopPropagation()}>
+                              {copied === order.order_number ? <Check size={12} /> : <Copy size={12} />}
+                            </button>
+                          )}
+                        </span>
                         <span>{name}</span>
                         <span>{units} shirt{units === 1 ? '' : 's'}</span>
-                        {donated > 0 && <span className="or-don"><Heart size={11} /> {order.is_fully_donated ? 'all donated' : `${donated} donated`}</span>}
                       </span>
                     </span>
                   </span>
 
-                  <span role="cell" onClick={(e) => e.stopPropagation()}>
-                    <StateCell states={ORDER_STATES} value={status} sub={statusSub} onChange={(v) => handleStatusUpdate(order.id, v)} label={`Order status for order ${order.id}`} />
+                  <span role="cell" className="or-c">
+                    <StateBadge states={ORDER_STATES} value={status} sub={statusSub} />
                   </span>
 
-                  <span role="cell" onClick={(e) => e.stopPropagation()}>
-                    <StateCell states={PAY_STATES} value={pay} onChange={(v) => handlePaymentUpdate(order.id, v)} label={`Payment for order ${order.id}`} />
+                  <span role="cell" className="or-c">
+                    <StateBadge states={PAY_STATES} value={pay} sub={method || PAY_STATES[pay]?.sub} />
                   </span>
 
                   <span role="cell" className="or-c or-total">
                     <span className="or-amount"><small>IQD</small> {formatIQD(order.total_amount).replace('IQD ', '')}</span>
-                    {method && <span className="or-cell-sub">{method}</span>}
                   </span>
 
-                  <span role="cell" className="or-c or-placed">
+                  <span role="cell" className="or-c or-placed or-placed-col">
                     <span className="or-day">{dayLabel(order.created_at)}</span>
                     <span className="or-cell-sub">{timeLabel(order.created_at)}</span>
+                  </span>
+
+                  <span role="cell" className="or-actions" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                    {next ? (
+                      <button type="button" className="or-next" disabled={busy}
+                        onClick={() => applyChange(order, next.status ? 'status' : 'pay', next.status || next.pay)}>
+                        {busy ? <span className="cz-spinner" /> : <next.icon size={14} />} {next.label}
+                      </button>
+                    ) : (
+                      <span className="or-done">{status === 'cancelled' ? 'Stopped' : 'All done'}</span>
+                    )}
+                    <button type="button" className={`or-more${menuOpen ? ' is-open' : ''}`} disabled={busy}
+                      aria-label={`More actions for order ${order.order_number || order.id}`} aria-haspopup="menu" aria-expanded={menuOpen}
+                      onClick={(e) => { const a = e.currentTarget; setMenu(m => (m?.order.id === order.id ? null : { order, anchor: a })); }}>
+                      <MoreHorizontal size={16} />
+                    </button>
                   </span>
                 </div>
               );
@@ -399,6 +550,15 @@ const Orders = () => {
             <button type="button" className="or-page-arrow" onClick={() => setPage(p => Math.min(pagination.pages, p + 1))} disabled={loading || page >= pagination.pages} aria-label="Next page"><ChevronRight size={16} /></button>
           </nav>
         </div>
+        {menu && (
+          <RowMenu
+            order={menu.order}
+            anchor={menu.anchor}
+            onClose={closeMenu}
+            onOpen={() => { setMenu(null); handleViewOrder(menu.order.id); }}
+            onPick={(kind, value) => applyChange(menu.order, kind, value)}
+          />
+        )}
       </div>
     </Layout>
   );

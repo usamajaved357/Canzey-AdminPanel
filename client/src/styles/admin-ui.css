@@ -134,12 +134,12 @@
 .cz-toolbar-label .cz-input { width: auto; }
 
 /* ---------- tabs ---------- */
-.cz-tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--cz-surface); border-radius: 999px; box-shadow: 0 0 0 1px var(--cz-line), 0 4px 12px rgba(25, 25, 25, 0.05); }
-.cz-tab { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px; border: 0; border-radius: 999px; background: transparent; color: var(--cz-muted); font: 500 13px var(--cz-font); cursor: pointer; white-space: nowrap; transition: color .15s ease; }
-.cz-tab svg { width: 14px; height: 14px; }
+.cz-tabs { display: inline-flex; flex-wrap: wrap; gap: 1px; padding: 2px; background: var(--cz-surface); border-radius: 999px; box-shadow: 0 0 0 1px var(--cz-line), 0 4px 12px rgba(25, 25, 25, 0.05); }
+.cz-tab { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 11px; border: 0; border-radius: 999px; background: transparent; color: var(--cz-muted); font: 500 12.5px var(--cz-font); cursor: pointer; white-space: nowrap; transition: color .15s ease; }
+.cz-tab svg { width: 13px; height: 13px; }
 .cz-tab:hover { color: var(--cz-ink); }
 .cz-tab.is-active { background: linear-gradient(180deg, #ea948a, #d97a70); color: #fff; font-weight: 600; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 6px rgba(217, 122, 112, 0.4); }
-.cz-tab .cz-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: transparent; color: var(--cz-faint); font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.cz-tab .cz-count { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: transparent; color: var(--cz-faint); font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
 .cz-tab.is-active .cz-count { background: rgba(255, 255, 255, 0.22); color: #fff; }
 
 /* ---------- tables ---------- */
