@@ -113,6 +113,10 @@ jobs:
               npm run build
               # cp keeps the docroot's .htaccess (the /api proxy rule); dist/ has no dotfiles
               cp -r dist/. "$WEB_DIR/"
+              # A docroot folder named like an app route (e.g. login/) makes Apache list
+              # that folder instead of serving the app. The login photo moved to images/
+              # (2026-12-08); remove the old folder cp left behind.
+              rm -rf "${WEB_DIR:?}/login"
               chown -R canzey:canzey "$WEB_DIR"
               # client/dist/index.html is tracked in git; put it back so the next
               # deploy's "no local edits" check stays clean.

@@ -112,7 +112,7 @@ const Login = () => {
         </div>
         <figure className="auth-prize" aria-hidden="true">
           <div className="auth-prize-photo">
-            <img src="/login/tee.jpg" alt="" />
+            <img src="/images/login-tee.jpg" alt="" />
           </div>
           <figcaption className="auth-prize-info">
             <span className="auth-prize-kicker">New drop</span>
