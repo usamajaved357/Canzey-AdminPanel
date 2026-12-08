@@ -716,13 +716,10 @@ export async function getAllOrders(req, res) {
     }
     // Shared filters for the page, the total count and the stats.
     // Dates are Iraq calendar days (YYYY-MM-DD); the DB stores UTC.
+    // The status filter is added last: the stats (tab counts) ignore it, so every
+    // tab keeps its count whichever tab is open.
     let where = '';
     const params = [];
-
-    if (status) {
-      where += ` AND o.order_status = ?`;
-      params.push(status);
-    }
 
     if (customer_id) {
       where += ` AND o.customer_id = ?`;
@@ -749,6 +746,13 @@ export async function getAllOrders(req, res) {
       params.push(like, term, like, like);
     }
 
+    const baseWhere = where;
+    const baseParams = [...params];
+    if (status) {
+      where += ` AND o.order_status = ?`;
+      params.push(status);
+    }
+
     query += where + ` ORDER BY o.created_at DESC LIMIT ? OFFSET ?`;
 
     const [orders] = await pool.query(query, [...params, limitNum, offset]);
@@ -768,11 +772,11 @@ export async function getAllOrders(req, res) {
                 SUM(o.order_status = 'cancelled') AS cancelled_orders
          FROM orders o
          LEFT JOIN customers c ON o.customer_id = c.id
-         WHERE 1=1 ${where}`,
-        params
+         WHERE 1=1 ${baseWhere}`,
+        baseParams
       );
-      total = Number(summary.total_orders) || 0;
       stats = Object.fromEntries(Object.entries(summary).map(([k, v]) => [k, Number(v) || 0]));
+      total = status ? (stats[`${status}_orders`] ?? 0) : stats.total_orders;
     }
 
     // What to pack: every line of the orders on this page, with photo, size and colour.

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search, Package, Clock, XCircle, Download, Heart, Shirt, ChevronDown, ChevronLeft, ChevronRight,
-  CalendarDays, LayoutList, Wallet, Check, Copy, User, Ruler, Palette,
+  CalendarDays, Wallet, Check, Copy, User, Ruler, Palette, ShoppingBag, AlertCircle, Globe2,
 } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import Toast from '../../components/ui/Toast';
@@ -245,13 +245,13 @@ const Orders = () => {
     new Date(iso).toLocaleTimeString('en-GB', { timeZone: IRAQ_TZ, hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase();
 
   const STATUS_TABS = [
-    { value: 'all', label: 'All orders', count: stats?.total_orders, icon: LayoutList },
+    { value: 'all', label: 'All orders', count: stats?.total_orders },
     { value: 'pending', label: 'Pending', count: stats?.pending_orders },
     { value: 'processing', label: 'Processing', count: stats?.processing_orders },
     { value: 'shipped', label: 'Shipped', count: stats?.shipped_orders },
     { value: 'delivered', label: 'Delivered', count: stats?.delivered_orders },
     { value: 'cancelled', label: 'Cancelled', count: stats?.cancelled_orders },
-  ].map(t => ({ ...t, count: filterStatus === 'all' && t.count !== undefined ? Number(t.count) : undefined }));
+  ].map(t => ({ ...t, count: t.count !== undefined ? Number(t.count) : undefined }));
 
   const hasFilters = Boolean(startDate || endDate || filterStatus !== 'all' || searchTerm);
   const datesSet = [startDate, endDate].filter(Boolean).length;
@@ -266,16 +266,22 @@ const Orders = () => {
 
         <div className="or-top">
           <div className="or-head-row">
-            <div>
+            <div className="or-head-text">
               <h1 className="or-title">Orders</h1>
-              <p className="or-sub">
-                {stats
-                  ? <>{stats.total_orders} order{Number(stats.total_orders) === 1 ? '' : 's'}{needAction > 0 && <> · <strong>{needAction} need action</strong></>} · {formatIQD(stats.paid_revenue)} paid · Dates are Iraq time</>
-                  : 'Every order from the app. Dates are Iraq time.'}
-              </p>
+              {stats ? (
+                <div className="or-stats">
+                  <span className="or-stat"><ShoppingBag size={13} /><b>{stats.total_orders}</b> order{Number(stats.total_orders) === 1 ? '' : 's'}</span>
+                  {needAction > 0 && (
+                    <span className="or-stat is-alert"><AlertCircle size={13} /><b>{needAction}</b> need action</span>
+                  )}
+                  <span className="or-stat"><Wallet size={13} /><b>{formatIQD(stats.paid_revenue)}</b> paid</span>
+                </div>
+              ) : (
+                <p className="or-sub">Every order from the app.</p>
+              )}
             </div>
             <button type="button" onClick={handleExportCSV} disabled={exporting || orders.length === 0} className="or-cta">
-              <span><Download size={14} /></span> {exporting ? 'Exporting…' : 'Export CSV'}
+              {exporting ? <span className="cz-spinner" /> : <Download size={13} />} {exporting ? 'Exporting…' : 'Export CSV'}
             </button>
           </div>
 
@@ -283,7 +289,7 @@ const Orders = () => {
             <Tabs label="Filter by status" value={filterStatus} onChange={setFilterStatus} items={STATUS_TABS} />
             <div className="or-bar-right">
               <div className="or-search">
-                <Search size={15} />
+                <Search size={13} />
                 <input
                   type="text"
                   placeholder="Order no., name or email"
@@ -298,13 +304,14 @@ const Orders = () => {
                 onClick={() => setShowDates(v => !v)}
                 aria-expanded={showDates}
               >
-                <CalendarDays size={14} /> {datesSet ? `Dates · ${datesSet}` : 'Any date'} <ChevronDown size={13} />
+                <CalendarDays size={12} /> {datesSet ? `Dates · ${datesSet}` : 'Any date'} <ChevronDown size={12} />
               </button>
             </div>
           </div>
 
           {showDates && (
             <div className="or-dates">
+              <span className="or-dates-note"><Globe2 size={12} /> Iraq time (UTC+3)</span>
               <label>
                 From
                 <input type="date" className="cz-input" value={startDate} max={endDate || undefined} onChange={(e) => setStartDate(e.target.value)} />
