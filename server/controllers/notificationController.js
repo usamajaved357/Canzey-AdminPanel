@@ -235,8 +235,8 @@ const AUTO_TYPES = "type LIKE 'order\\_%' OR type IN ('winner', 'draw_complete')
 
 /**
  * GET /api/admin/notifications/history
- * Messages sent from this page (one row per send, grouped from the per-customer inbox rows)
- * plus a 30-day summary of the automatic ones.
+ * Messages sent from this page (one row per send, grouped from the per-customer inbox rows),
+ * leaving out the automatic ones, plus how many active customers can get a push.
  */
 export async function getNotificationHistory(req, res) {
   try {
@@ -253,13 +253,6 @@ export async function getNotificationHistory(req, res) {
       ORDER BY sent_at DESC
       LIMIT ?`, [limit]);
 
-    const [automatic] = await pool.query(`
-      SELECT CASE WHEN type LIKE 'order\\_%' THEN 'orders' ELSE type END AS kind,
-             COUNT(*) AS sent, COALESCE(SUM(is_read), 0) AS opened, MAX(created_at) AS last_at
-      FROM customer_notifications
-      WHERE (${AUTO_TYPES}) AND created_at >= NOW() - INTERVAL 30 DAY
-      GROUP BY kind`);
-
     const [[reach]] = await pool.query(`
       SELECT COUNT(*) AS customers,
              COALESCE(SUM(fcm_token IS NOT NULL AND fcm_token <> ''), 0) AS with_push
@@ -271,7 +264,6 @@ export async function getNotificationHistory(req, res) {
         title: r.title, body: r.body, type: r.type, route: r.route || null, sent_at: r.sent_at,
         recipients: Number(r.recipients), opened: Number(r.opened),
       })),
-      automatic: automatic.map(r => ({ kind: r.kind, sent: Number(r.sent), opened: Number(r.opened), last_at: r.last_at })),
       reach: { customers: Number(reach.customers), with_push: Number(reach.with_push) },
     });
   } catch (error) {

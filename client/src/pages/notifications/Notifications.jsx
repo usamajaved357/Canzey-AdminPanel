@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Bell, BellRing, BellOff, Send, Users, Globe2, Search, X, Check, Smartphone, Megaphone, Sparkles, Image as ImageIcon,
   Store, Trophy, Dices, History, Ticket, ShoppingBag, Shirt, ShoppingCart, Heart, Package, FileText, User, Settings,
-  ChevronDown, Braces, AlertTriangle, CheckCircle2, XCircle, Eye, Clock, Truck,
+  ChevronDown, Braces, AlertTriangle, CheckCircle2, XCircle, Eye, Clock, Info,
 } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import Toast from '../../components/ui/Toast';
@@ -39,12 +39,6 @@ const STARTERS = [
   { label: 'Draw reminder', icon: Dices, title: 'The draw is coming up', body: 'There is still time to get your tickets before the draw. Good luck!', route: '/prize-draw' },
   { label: 'New in the shop', icon: Shirt, title: 'New T-shirts just landed', body: 'Fresh designs are in the shop now. Take a look before they sell out.', route: '/bottom-ecom' },
 ];
-
-const AUTO = {
-  orders: { label: 'Order updates', sub: 'Confirmed, packing, shipped, delivered, cancelled', icon: Truck, tone: 'blue' },
-  winner: { label: 'Winner announcements', sub: '"You won!" to the winning customer', icon: Trophy, tone: 'gold' },
-  draw_complete: { label: 'Draw results', sub: 'Everyone else in a finished draw', icon: Dices, tone: 'rose' },
-};
 
 const TITLE_MAX = 65;
 const BODY_MAX = 180;
@@ -116,7 +110,7 @@ const Notifications = () => {
       if (!res.ok || !data.success) throw new Error(data.message || 'Could not load history');
       setHistory(data);
     } catch {
-      setHistory({ sent: [], automatic: [], reach: null, failed: true });
+      setHistory({ sent: [], reach: null, failed: true });
     }
   }, []);
 
@@ -487,25 +481,6 @@ const Notifications = () => {
             )}
           </section>
 
-          <section className="nt-card nt-auto">
-            <div className="nt-card-head">
-              <h2><Sparkles size={15} />Sent automatically</h2>
-              <span className="nt-muted">Last 30 days</span>
-            </div>
-            <ul className="nt-auto-list">
-              {Object.entries(AUTO).map(([kind, A]) => {
-                const row = history?.automatic?.find(a => a.kind === kind);
-                return (
-                  <li key={kind} className="nt-auto-row">
-                    <span className={`nt-auto-ico is-${A.tone}`}><A.icon size={15} /></span>
-                    <span className="nt-auto-text"><b>{A.label}</b><small>{A.sub}</small></span>
-                    <span className="nt-auto-num"><b>{row?.sent ?? 0}</b><small>{row ? `${pct(row.opened, row.sent)}% opened` : 'none yet'}</small></span>
-                  </li>
-                );
-              })}
-            </ul>
-            <p className="nt-muted nt-auto-note">These go out on their own when an order changes or a draw ends. Each one shows under the bell in the app and is pushed to their phone.</p>
-          </section>
           </div>
           </div>
 
@@ -536,6 +511,11 @@ const Notifications = () => {
               <div><dt><Bell size={13} />In the app</dt><dd>Under the bell</dd></div>
               <div><dt><route.icon size={13} />Opens</dt><dd>{route.label}{route.needs && form[route.needs] ? ` #${form[route.needs]}` : ''}</dd></div>
             </dl>
+
+            <p className="nt-auto-hint">
+              <Info size={14} />
+              <span>Order updates and winner messages go out automatically. You don't need to send them from here.</span>
+            </p>
 
             {result && (
               <div className={`nt-result is-${result.tone}`} role="status">
