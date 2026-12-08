@@ -59,13 +59,21 @@
 .pf-page .pf-wide { width: 100%; justify-content: center; }
 
 /* Password */
-.pf-page .pf-secret { display: flex; align-items: center; height: 40px; border: 1px solid var(--cz-line-strong); border-radius: 10px; background: #fff; transition: border-color .12s, box-shadow .12s; }
-.pf-page .pf-secret:focus-within { border-color: var(--cz-ink-2); box-shadow: var(--cz-focus); }
-.pf-page .pf-secret.is-invalid { border-color: var(--tone-red); }
-.pf-page .pf-secret-ico { flex: none; margin: 0 4px 0 12px; color: var(--cz-faint); }
-.pf-page .pf-secret input { flex: 1; min-width: 0; height: 100%; padding: 0 8px; border: 0; outline: 0; background: transparent; font: 500 14px var(--cz-font); color: var(--cz-ink); }
-.pf-page .pf-secret button { flex: none; width: 34px; height: 34px; margin-right: 3px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--cz-muted); cursor: pointer; }
+.pf-page .pf-secret { display: flex; align-items: center; height: 42px; padding: 0 4px 0 0; border: 1px solid var(--cz-line-strong); border-radius: 10px; background: var(--cz-surface); transition: border-color .15s, box-shadow .15s, background .15s; }
+.pf-page .pf-secret:hover { border-color: color-mix(in srgb, var(--cz-ink) 25%, var(--cz-line-strong)); }
+.pf-page .pf-secret:focus-within { border-color: var(--cz-rose-deep); box-shadow: var(--cz-focus); }
+.pf-page .pf-secret.is-invalid, .pf-page .pf-secret.is-invalid:focus-within { border-color: var(--tone-red); }
+.pf-page .pf-secret.is-invalid:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone-red) 18%, transparent); }
+.pf-page .pf-secret-ico { flex: none; margin: 0 2px 0 13px; color: var(--cz-faint); transition: color .15s; }
+.pf-page .pf-secret:focus-within .pf-secret-ico { color: var(--cz-rose-deep); }
+/* The field draws the focus ring; the input and eye button inside must not draw their own. */
+.pf-page .pf-secret input { flex: 1; min-width: 0; height: 100%; padding: 0 8px; border: 0; border-radius: 0; outline: 0; box-shadow: none; background: transparent; font: 500 14px var(--cz-font); letter-spacing: .02em; color: var(--cz-ink); }
+.pf-page .pf-secret input:focus { outline: none; box-shadow: none; }
+.pf-page .pf-secret input::placeholder { font-weight: 400; letter-spacing: 0; color: var(--cz-faint); }
+.pf-page .pf-secret button { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--cz-faint); cursor: pointer; transition: background .12s, color .12s; }
 .pf-page .pf-secret button:hover { background: var(--cz-sunken); color: var(--cz-ink); }
+.pf-page .pf-secret button:focus { box-shadow: none; }
+.pf-page .pf-secret button:focus-visible { box-shadow: 0 0 0 2px var(--cz-rose); }
 
 .pf-page .pf-meter { display: grid; grid-template-columns: repeat(4, 1fr) auto; align-items: center; gap: 4px; margin-top: 2px; }
 .pf-page .pf-meter span { height: 4px; border-radius: 4px; background: var(--cz-line); transition: background .15s; }

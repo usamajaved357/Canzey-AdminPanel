@@ -122,7 +122,9 @@
 .usm-pw.has-error { border-color: var(--tone-red); }
 .usm-pw-ico { flex: none; color: var(--cz-faint); }
 .usm-pw-input { flex: 1; min-width: 0; height: 100%; padding: 0 6px; border: 0; background: transparent; font: 500 14px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--cz-ink); }
-.usm-pw-input:focus { outline: none; }
+.usm-pw-input:focus { outline: none; box-shadow: none; }
+.usm-pw-btn:focus { box-shadow: none; }
+.usm-pw-btn:focus-visible { box-shadow: 0 0 0 2px var(--cz-rose); }
 .usm-pw-input::placeholder { font-family: var(--cz-font); font-weight: 400; color: var(--cz-faint); }
 .usm-pw-btn { width: 30px; height: 30px; flex: none; border: 0; border-radius: 8px; background: transparent; color: var(--cz-muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .usm-pw-btn:hover { background: var(--cz-sunken); color: var(--cz-ink); }

@@ -31,14 +31,6 @@
 .st-page .st-facts li svg { color: var(--cz-faint); flex: none; }
 .st-page .st-facts b { color: var(--cz-ink-2); font-weight: 600; }
 
-/* Environment segment */
-.st-page .st-seg { display: inline-grid; grid-auto-flow: column; padding: 3px; border-radius: 10px; background: var(--cz-sunken); }
-.st-page .st-seg-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; font: 500 12.5px var(--cz-font); color: var(--cz-muted); cursor: pointer; transition: background .12s, color .12s, box-shadow .12s; }
-.st-page .st-seg-btn:hover:not(.is-on) { color: var(--cz-ink); }
-.st-page .st-seg-btn:focus-visible { outline: none; box-shadow: var(--cz-focus); }
-.st-page .st-seg-btn.is-on { background: #fff; font-weight: 600; box-shadow: 0 1px 2px rgba(25, 25, 25, 0.12); }
-.st-page .st-seg-btn.is-on.is-sandbox { color: var(--tone-amber); }
-.st-page .st-seg-btn.is-on.is-prod { color: var(--tone-green); }
 
 /* Result strip under a card */
 .st-page .st-result { display: flex; align-items: flex-start; gap: 10px; margin: 0 20px 18px; padding: 12px 14px; border-radius: 12px; }
@@ -80,3 +72,42 @@
   .st-page .st-form ~ .st-result, .st-page .st-result { margin-left: 16px; margin-right: 16px; }
   .st-page .st-form-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ZMC live switch */
+.st-page .st-ico.tone-green { background: var(--tone-green-bg); color: var(--tone-green); }
+.st-page .st-state.is-warn { color: var(--tone-amber); }
+.st-page .st-zmc { border-width: 1.5px; }
+.st-page .st-zmc.is-sandbox { border-color: color-mix(in srgb, var(--tone-amber) 45%, var(--cz-line)); }
+.st-page .st-zmc.is-live { border-color: color-mix(in srgb, var(--tone-green) 55%, var(--cz-line)); }
+.st-page .st-zmc-band { display: flex; align-items: center; gap: 7px; padding: 8px 20px; font-size: 12.5px; font-weight: 600; background: var(--cz-sunken); color: var(--cz-muted); }
+.st-page .st-zmc.is-sandbox .st-zmc-band { background: var(--tone-amber-bg); color: var(--tone-amber); }
+.st-page .st-zmc.is-live .st-zmc-band { background: var(--tone-green-bg); color: var(--tone-green); }
+.st-page .st-zmc.is-live .st-zmc-band svg { animation: st-pulse 1.6s ease-in-out infinite; }
+@keyframes st-pulse { 50% { opacity: .35; } }
+.st-page .st-toggle-live input:checked + .slider { background: var(--tone-green); }
+.st-page .st-zmc-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 10px 20px 12px 74px; border-top: 1px solid var(--cz-line-soft); font-size: 12px; color: var(--cz-muted); }
+.st-page .st-zmc-foot > svg { color: var(--cz-faint); }
+.st-page .st-zmc-foot b { color: var(--cz-ink-2); }
+.st-page .st-zmc-foot-note { margin-left: auto; color: var(--cz-faint); }
+@media (max-width: 720px) { .st-page .st-zmc-foot { padding-left: 16px; } .st-page .st-zmc-foot-note { margin-left: 0; } }
+
+/* Connection check: one result per ZMC account */
+.st-page .st-conn { margin: 0 20px 18px 74px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.st-page .st-conn-row { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 12px; }
+.st-page .st-conn-row > svg { flex: none; margin-top: 1px; }
+.st-page .st-conn-row.is-ok { background: var(--tone-green-bg); color: var(--tone-green); }
+.st-page .st-conn-row.is-bad { background: var(--tone-red-bg); color: var(--tone-red); }
+.st-page .st-in-use { margin-left: 8px; padding: 1px 7px; border-radius: 6px; background: rgba(255, 255, 255, .7); font-style: normal; font-size: 11px; font-weight: 600; color: var(--cz-ink-2); }
+.st-page .st-conn-time { grid-column: 1 / -1; font-size: 11.5px; color: var(--cz-faint); }
+@media (max-width: 720px) { .st-page .st-conn { margin-left: 16px; margin-right: 16px; grid-template-columns: minmax(0, 1fr); } }
+
+/* Current mode shown on the cards below the switch */
+.st-page .st-pill.is-live { background: var(--tone-green-bg); color: var(--tone-green); }
+.st-page .st-mode-note { display: flex; align-items: flex-start; gap: 8px; margin: 0 20px 4px 74px; padding: 10px 12px; border-radius: 10px; background: var(--tone-amber-bg); color: var(--tone-amber); font-size: 12.5px; line-height: 1.45; }
+.st-page .st-mode-note > svg { flex: none; margin-top: 2px; }
+.st-page .st-mode-note span { color: var(--cz-ink-2); }
+.st-page .st-mode-note b { color: var(--tone-amber); font-weight: 650; }
+.st-page .st-mode-note.is-live { background: var(--tone-green-bg); color: var(--tone-green); }
+.st-page .st-mode-note.is-live b { color: var(--tone-green); }
+.orders-page.st-page .or-stat.is-live, .orders-page.st-page .or-stat.is-live b, .orders-page.st-page .or-stat.is-live svg { color: var(--tone-green); }
+@media (max-width: 720px) { .st-page .st-mode-note { margin-left: 16px; margin-right: 16px; } }

@@ -5,10 +5,11 @@ import { Truck, RefreshCw, Send, FlaskConical, ExternalLink, MapPin, Package, He
 import { IRAQ_TZ } from '../../../utils/time';
 import { API_BASE_URL } from '../../../config/api';
 import { formatIQD } from '../../../utils/money';
+import { hasFullAccess } from '../../../utils/roles';
 import '../../../components/ui/ToggleSwitch.css';
 
-// Sandbox is the default. Booking a live (real) ZMC shipment needs an explicit switch.
-const SANDBOX_KEY = 'zmcOrderSandbox';
+// Sandbox vs live is one switch on the Settings page (GET /api/admin/shipping/mode).
+// Until it loads, assume sandbox so nothing is ever booked live by accident.
 
 const isTestShipment = (order) =>
   /\(test\)/i.test(order?.shipping_company || '');
@@ -42,6 +43,7 @@ const formatWhen = (iso) => {
 };
 
 const ShippingSection = ({ order, onUpdate, canManage = true }) => {
+  const isAdmin = hasFullAccess();
   const [loading, setLoading] = useState(false);
   const [provinces, setProvinces] = useState([]);
   const [cities, setCities] = useState([]);
@@ -51,13 +53,8 @@ const ShippingSection = ({ order, onUpdate, canManage = true }) => {
   const [showShipForm, setShowShipForm] = useState(false);
   const [copied, setCopied] = useState(false);
   const [prefilled, setPrefilled] = useState(false);
-  const [testMode, setTestMode] = useState(() => {
-    try {
-      return localStorage.getItem(SANDBOX_KEY) !== 'false';
-    } catch {
-      return true;
-    }
-  });
+  const [zmcMode, setZmcMode] = useState(null); // 'sandbox' | 'prod' | null while loading
+  const testMode = zmcMode !== 'prod';
 
   const [formData, setFormData] = useState({
     province_id: '',
@@ -75,7 +72,6 @@ const ShippingSection = ({ order, onUpdate, canManage = true }) => {
   const headers = { Authorization: `Bearer ${token}` };
   const hasShipment = Boolean(order?.shipping_track_id);
   const existingIsTest = isTestShipment(order);
-  const hasLiveShipment = hasShipment && !existingIsTest;
   const listEnv = testMode ? 'sandbox' : 'prod';
   const itemCount = getTotalItemCount(order);
   const donatedCount = getDonatedCount(order);
@@ -171,13 +167,22 @@ const ShippingSection = ({ order, onUpdate, canManage = true }) => {
     setPrefilled(false);
   }, [order?.id, order?.shipping_track_id]);
 
-  useEffect(() => {
+  const loadMode = useCallback(async () => {
     try {
-      localStorage.setItem(SANDBOX_KEY, testMode ? 'true' : 'false');
+      const res = await axios.get(`${API_BASE_URL}/api/admin/shipping/mode`, { headers: { Authorization: `Bearer ${token}` } });
+      const next = res.data?.mode === 'prod' ? 'prod' : 'sandbox';
+      setZmcMode(prev => {
+        if (prev && prev !== next) { setProvinces([]); setPrefilled(false); }
+        return next;
+      });
+      return next;
     } catch {
-      /* ignore */
+      setZmcMode('sandbox');
+      return 'sandbox';
     }
-  }, [testMode]);
+  }, [token]);
+
+  useEffect(() => { loadMode(); }, [loadMode, order?.id]);
 
   useEffect(() => {
     if (!showShipForm || prefilled) return;
@@ -186,19 +191,6 @@ const ShippingSection = ({ order, onUpdate, canManage = true }) => {
       if (list.length) await applyOrderPrefill(list);
     })();
   }, [showShipForm, prefilled, provinces, fetchProvinces, applyOrderPrefill]);
-
-  const handleTestModeChange = (checked) => {
-    if (!checked) {
-      const ok = window.confirm(
-        'Switch to LIVE ZMC?\n\nThe next shipment you create will be a real booking: ZMC will collect the parcel, ' +
-        'the order will be marked shipped and the customer will be notified.'
-      );
-      if (!ok) return;
-    }
-    setTestMode(checked);
-    setProvinces([]);
-    setPrefilled(false);
-  };
 
   const downloadLabel = async (trackId) => {
     const response = await axios.get(
@@ -263,6 +255,7 @@ const ShippingSection = ({ order, onUpdate, canManage = true }) => {
       const res = await axios.post(`${API_BASE_URL}/api/admin/shipping/create`, payload, { headers });
       if (res.data.success) {
         let labelNote = '';
+        // (mode is enforced on the server; a 409 below means it changed meanwhile)
         if (res.data.labelAvailable && res.data.trackId) {
           try {
             await downloadLabel(res.data.trackId);
@@ -275,6 +268,11 @@ const ShippingSection = ({ order, onUpdate, canManage = true }) => {
         if (onUpdate) await onUpdate();
       }
     } catch (err) {
+      if (err.response?.data?.code === 'zmc_mode_changed') {
+        await loadMode();
+        alert(err.response.data.message);
+        return;
+      }
       alert('Failed to create shipment: ' + (err.response?.data?.message || err.message));
     } finally {
       setLoading(false);
@@ -307,26 +305,23 @@ const ShippingSection = ({ order, onUpdate, canManage = true }) => {
     } catch { /* ignore */ }
   };
 
-  const renderTestModeRow = () => (
-    <div className={`ship-mode ${testMode ? 'is-sandbox' : 'is-live'}`}>
-      <label className="toggle-switch" title="Book in the ZMC sandbox (no real shipment)">
-        <input
-          type="checkbox"
-          checked={testMode}
-          onChange={(e) => handleTestModeChange(e.target.checked)}
-          disabled={hasLiveShipment}
-        />
-        <span className="slider" />
-      </label>
-      <div className="ship-mode-text">
-        <strong>{testMode ? 'Sandbox mode' : 'Live mode'}</strong>
-        <span>{testMode ? 'Test bookings only, nothing is shipped' : 'Bookings are real ZMC shipments'}</span>
+  const renderTestModeRow = () => {
+    if (!zmcMode) return null;
+    return (
+      <div className={`ship-mode ${testMode ? 'is-sandbox' : 'is-live'}`}>
+        <span className="ship-mode-ico">{testMode ? <FlaskConical size={14} /> : <Radio size={14} />}</span>
+        <div className="ship-mode-text">
+          <strong>{testMode ? 'Sandbox mode' : 'Live mode'}</strong>
+          <span>{testMode ? 'New bookings are tests, nothing is shipped' : 'New bookings are real ZMC shipments'}</span>
+        </div>
+        {isAdmin && (
+          <Link to="/settings" className="ship-mode-link" title="Change the ZMC mode on Settings">
+            Change <ExternalLink size={11} />
+          </Link>
+        )}
       </div>
-      <Link to="/settings" className="ship-mode-link" title="Open the ZMC testing page">
-        Settings page <ExternalLink size={11} />
-      </Link>
-    </div>
-  );
+    );
+  };
 
   const renderPrefillSummary = () => {
     const addr = order?.shipping_address;
