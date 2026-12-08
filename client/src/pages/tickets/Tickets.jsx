@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search, Ticket, Trophy, Heart, Users, CheckCircle2, MoreHorizontal, Eye, ShoppingBag, User, Dices,
-  Copy, Download, ChevronDown, ArrowDownUp, Check, X, Filter, Shirt,
+  Copy, Download, ChevronDown, ArrowDownUp, Check, X, Filter, Shirt, RotateCcw,
 } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import Tabs from '../../components/ui/Tabs';
@@ -210,6 +210,8 @@ const Tickets = () => {
   const today = iraqDay(new Date());
   const prize = prizes.find(p => String(p.id) === String(prizeId));
   const filtered = Boolean(query || tab !== 'all' || prizeId || source);
+  // The tab already shows its own count, so the filter line only appears for prize, source or search.
+  const narrowed = Boolean(query || prizeId || source);
   const clearAll = () => { setSearch(''); setQuery(''); setTab('all'); setPrizeId(''); setSource(''); };
 
   return (
@@ -303,13 +305,14 @@ const Tickets = () => {
             </div>
           </div>
 
-          {filtered && (
+          {narrowed && (
             <div className="tk-filters">
-              <span>{loading ? 'Searching…' : `${total} ticket${total === 1 ? '' : 's'} match`}</span>
-              {prize && <button type="button" className="tk-chip" onClick={() => setPrizeId('')}><Trophy size={11} />{prize.title}<X size={11} /></button>}
-              {source && <button type="button" className="tk-chip" onClick={() => setSource('')}>{SOURCES.find(s => s.value === source)?.label}<X size={11} /></button>}
-              {query && <button type="button" className="tk-chip" onClick={() => setSearch('')}><Search size={11} />“{query}”<X size={11} /></button>}
-              <button type="button" className="tk-clear" onClick={clearAll}>Clear all</button>
+              <span className="tk-filters-label">Filtered by</span>
+              {prize && <button type="button" className="tk-chip" onClick={() => setPrizeId('')} title="Remove this filter"><Trophy size={11} /><span>{prize.title}</span><X size={11} /></button>}
+              {source && <button type="button" className="tk-chip" onClick={() => setSource('')} title="Remove this filter"><Filter size={11} /><span>{SOURCES.find(s => s.value === source)?.label}</span><X size={11} /></button>}
+              {query && <button type="button" className="tk-chip" onClick={() => setSearch('')} title="Clear the search"><Search size={11} /><span>“{query}”</span><X size={11} /></button>}
+              <button type="button" className="tk-clear" onClick={clearAll}><RotateCcw size={11} />Clear</button>
+              <span className="tk-filters-count">{loading ? 'Searching…' : `${total} ticket${total === 1 ? '' : 's'}`}</span>
             </div>
           )}
         </div>
