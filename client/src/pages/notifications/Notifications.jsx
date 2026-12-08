@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import Layout from '../../components/layout/Layout';
 import PageHeader from '../../components/ui/PageHeader';
 import StatusBadge from '../../components/ui/StatusBadge';
@@ -75,6 +76,17 @@ const Notifications = () => {
     order_id: ''
   });
   const [result, setResult] = useState(null);
+
+  // The Customers page links here as ?customer=<id> to message one customer.
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const id = Number(searchParams.get('customer'));
+    if (id) {
+      setActiveTab('customers');
+      setSelectedCustomers([id]);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     if (activeTab === 'customers') {

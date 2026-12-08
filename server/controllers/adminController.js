@@ -137,6 +137,107 @@ export async function listAllCustomers() {
   }
 }
 
+export const CUSTOMER_STATUSES = ['active', 'inactive', 'suspended'];
+
+/**
+ * Customers page list: each customer with order, spend and ticket totals.
+ * Push tokens are never sent; only whether the customer has one.
+ */
+export async function listCustomersForAdmin() {
+  try {
+    const [customers] = await pool.query(
+      `SELECT c.id, c.first_name, c.last_name, c.email, c.phone_number, c.profile_url, c.status,
+              c.auth_method, c.city, c.created_at, c.updated_at, c.deleted_at,
+              (c.fcm_token IS NOT NULL AND c.fcm_token <> '') AS has_push,
+              COALESCE(o.orders_count, 0) AS orders_count,
+              COALESCE(o.open_orders, 0) AS open_orders,
+              COALESCE(o.paid_total, 0) AS paid_total,
+              COALESCE(o.paid_orders, 0) AS paid_orders,
+              o.last_order_at,
+              COALESCE(t.tickets_count, 0) AS tickets_count,
+              COALESCE(t.wins_count, 0) AS wins_count
+         FROM customers c
+         LEFT JOIN (
+           SELECT customer_id,
+                  COUNT(*) AS orders_count,
+                  SUM(order_status IN ('pending', 'processing')) AS open_orders,
+                  SUM(CASE WHEN payment_status = 'paid' THEN total_amount ELSE 0 END) AS paid_total,
+                  SUM(payment_status = 'paid') AS paid_orders,
+                  MAX(created_at) AS last_order_at
+             FROM orders GROUP BY customer_id
+         ) o ON o.customer_id = c.id
+         LEFT JOIN (
+           SELECT customer_id, COUNT(*) AS tickets_count, SUM(is_winner = 1) AS wins_count
+             FROM campaign_tickets GROUP BY customer_id
+         ) t ON t.customer_id = c.id
+        ORDER BY c.id DESC`
+    );
+    return {
+      success: true,
+      customers: customers.map((c) => ({
+        ...c,
+        has_push: Boolean(Number(c.has_push)),
+        orders_count: Number(c.orders_count),
+        open_orders: Number(c.open_orders),
+        paid_total: Number(c.paid_total),
+        paid_orders: Number(c.paid_orders),
+        tickets_count: Number(c.tickets_count),
+        wins_count: Number(c.wins_count),
+      })),
+    };
+  } catch (error) {
+    console.error('List customers for admin error:', error);
+    return { success: false, error: 'Server error while fetching customers' };
+  }
+}
+
+/**
+ * Totals and the 5 latest orders for one customer (customer details window).
+ */
+export async function getCustomerActivity(customerId) {
+  const [[o]] = await pool.query(
+    `SELECT COUNT(*) AS orders_count,
+            COALESCE(SUM(order_status IN ('pending', 'processing')), 0) AS open_orders,
+            COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN total_amount ELSE 0 END), 0) AS paid_total,
+            MAX(created_at) AS last_order_at
+       FROM orders WHERE customer_id = ?`,
+    [customerId]
+  );
+  const [[t]] = await pool.query(
+    `SELECT COUNT(*) AS tickets_count, COALESCE(SUM(is_winner = 1), 0) AS wins_count
+       FROM campaign_tickets WHERE customer_id = ?`,
+    [customerId]
+  );
+  const [recent] = await pool.query(
+    `SELECT o.id, o.order_number, o.order_status, o.payment_status, o.payment_method, o.total_amount, o.created_at,
+            (SELECT oi.product_name FROM order_items oi WHERE oi.order_id = o.id ORDER BY oi.id LIMIT 1) AS first_item,
+            (SELECT COALESCE(NULLIF(oi.product_image, ''), p.main_image_url)
+               FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id
+              WHERE oi.order_id = o.id ORDER BY oi.id LIMIT 1) AS first_image,
+            (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS items_count,
+            (SELECT COALESCE(SUM(quantity), 0) FROM order_items oi WHERE oi.order_id = o.id) AS total_units,
+            (SELECT COALESCE(SUM(donated_quantity), 0) FROM order_items oi WHERE oi.order_id = o.id) AS donated_items
+       FROM orders o WHERE o.customer_id = ? ORDER BY o.created_at DESC, o.id DESC LIMIT 5`,
+    [customerId]
+  );
+  return {
+    stats: {
+      orders_count: Number(o.orders_count),
+      open_orders: Number(o.open_orders),
+      paid_total: Number(o.paid_total),
+      last_order_at: o.last_order_at,
+      tickets_count: Number(t.tickets_count),
+      wins_count: Number(t.wins_count),
+    },
+    recent_orders: recent.map((r) => ({
+      ...r,
+      items_count: Number(r.items_count),
+      total_units: Number(r.total_units),
+      donated_items: Number(r.donated_items),
+    })),
+  };
+}
+
 /**
  * Get customer by ID (for admin panel)
  */
@@ -216,10 +317,24 @@ export async function updateCustomer(customerId, updateData) {
     const connection = await pool.getConnection();
     
     // Build dynamic update query - only update fields that are provided
-    const allowedFields = ['first_name', 'last_name', 'phone_number', 'status', 'profile_url'];
+    const allowedFields = ['first_name', 'last_name', 'phone_number', 'status', 'profile_url', 'date_of_birth', 'gender'];
     const updates = [];
     const values = [];
-    
+
+    const GENDERS = ['male', 'female', 'other', 'prefer_not_to_say'];
+    if (updateData.gender && !GENDERS.includes(updateData.gender)) {
+      connection.release();
+      return { success: false, error: `Gender must be one of: ${GENDERS.join(', ')}` };
+    }
+    if (updateData.status && !CUSTOMER_STATUSES.includes(updateData.status)) {
+      connection.release();
+      return { success: false, error: `Status must be one of: ${CUSTOMER_STATUSES.join(', ')}` };
+    }
+    if (updateData.date_of_birth && !/^\d{4}-\d{2}-\d{2}$/.test(updateData.date_of_birth)) {
+      connection.release();
+      return { success: false, error: 'Date of birth must be YYYY-MM-DD' };
+    }
+
     for (const field of allowedFields) {
       if (updateData[field] !== undefined) {
         updates.push(`${field} = ?`);

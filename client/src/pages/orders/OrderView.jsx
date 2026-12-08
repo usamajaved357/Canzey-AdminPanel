@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { createPortal } from 'react-dom';
 import {
   Package, User, MapPin, Truck, Heart, FlaskConical, Ticket, StickyNote, Mail, Phone, Ruler, Palette,
   Trophy, ArrowLeft, Copy, Check, CalendarDays, Shirt, Wallet, XCircle, ArrowRight, Undo2, MessageSquare,
-  Receipt, Clock, AlertTriangle, ChevronDown, ClipboardCopy, ClipboardList, MessageCircle, Map as MapIcon, RotateCcw, ExternalLink,
+  Receipt, Clock, ChevronDown, ClipboardCopy, ClipboardList, MessageCircle, Map as MapIcon, RotateCcw, ExternalLink,
 } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import Toast from '../../components/ui/Toast';
@@ -12,6 +11,7 @@ import ShippingSection from './components/ShippingSection';
 import { API_BASE_URL, getImageUrl } from '../../config/api';
 import { ORDER_STATES, PAY_STATES, PAY_METHODS, STEPS, STEP_OF, nextStep } from './orderStates';
 import './OrderView.css';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import './components/ShippingSection.css';
 import { IRAQ_TZ } from '../../utils/time';
 import { formatIQD } from '../../utils/money';
@@ -51,34 +51,6 @@ const ordinal = (n) => {
   return `${n}${suf}`;
 };
 
-// Confirmation dialog for actions that notify the customer or change money labels.
-const ConfirmDialog = ({ ask, orderRef, onDone }) => {
-  const cancelRef = useRef(null);
-  useEffect(() => {
-    cancelRef.current?.focus();
-    const onKey = (e) => { if (e.key === 'Escape') onDone(false); };
-    document.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
-  }, [onDone]);
-  const Icon = ask.icon || AlertTriangle;
-  return createPortal(
-    <div className="od-dialog-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onDone(false); }}>
-      <div className={`od-dialog is-${ask.tone || 'amber'}`} role="alertdialog" aria-modal="true" aria-labelledby="od-dialog-title" aria-describedby="od-dialog-body">
-        <span className="od-dialog-ico"><Icon size={20} /></span>
-        <h2 id="od-dialog-title">{ask.title}</h2>
-        <span className="od-dialog-ref">{orderRef}</span>
-        <p id="od-dialog-body">{ask.body}</p>
-        <div className="od-dialog-actions">
-          <button ref={cancelRef} type="button" className="od-btn" onClick={() => onDone(false)}>{ask.cancel || 'Go back'}</button>
-          <button type="button" className={`od-btn ${ask.tone === 'red' ? 'od-btn-solid-red' : 'od-btn-primary'}`} onClick={() => onDone(true)}>{ask.confirm || 'Confirm'}</button>
-        </div>
-      </div>
-    </div>,
-    document.body,
-  );
-};
 
 // "More" menu in the order header: every status and payment option, plus quick copies.
 const MoreMenu = ({ disabled, groups }) => {
@@ -369,7 +341,7 @@ const OrderView = () => {
     <Layout>
       <div className="cz-page od">
         {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
-        {dialog && <ConfirmDialog ask={dialog.ask} orderRef={`#${order.order_number || order.id}`} onDone={closeDialog} />}
+        {dialog && <ConfirmDialog ask={dialog.ask} subject={`#${order.order_number || order.id}`} onDone={closeDialog} />}
 
         <Link to="/orders" className="od-back"><ArrowLeft size={13} /> All orders</Link>
 

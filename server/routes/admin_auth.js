@@ -5,7 +5,9 @@ import {
   getAdminByToken, 
   updateAdminInfo, 
   verifyToken, 
-  listAllCustomers,
+  listCustomersForAdmin,
+  getCustomerActivity,
+  CUSTOMER_STATUSES,
   getCustomerById,
   updateCustomer,
   updateCustomerStatus,
@@ -87,7 +89,7 @@ router.get('/userinfo', authenticateToken, requireAdminUser, async (req, res) =>
  * Get list of all customers (admin only)
  */
 router.get('/customers', authenticateToken, requireAdmin, async (req, res) => {
-  const result = await listAllCustomers();
+  const result = await listCustomersForAdmin();
 
   if (!result.success) {
     return res.status(500).json({
@@ -126,9 +128,13 @@ router.get('/customers/:id', authenticateToken, requireAdmin, async (req, res) =
       });
     }
 
+    // Never send the push token itself; the admin only needs to know there is one.
+    const { fcm_token, ...customer } = result.customer;
+    const activity = await getCustomerActivity(customer.id);
     res.json({
       success: true,
-      customer: result.customer
+      customer: { ...customer, has_push: Boolean(fcm_token && fcm_token.trim()) },
+      ...activity
     });
   } catch (error) {
     console.error('Get customer details error:', error);
@@ -230,6 +236,12 @@ router.put('/customers/:id', authenticateToken, requireAdmin, async (req, res) =
  */
 router.patch('/customers/:id/status', authenticateToken, requireAdmin, async (req, res) => {
   const { status } = req.body;
+  if (!CUSTOMER_STATUSES.includes(status)) {
+    return res.status(400).json({
+      success: false,
+      message: `Status must be one of: ${CUSTOMER_STATUSES.join(', ')}`
+    });
+  }
   const result = await updateCustomerStatus(req.params.id, status);
 
   if (!result.success) {
