@@ -158,7 +158,7 @@ const Campaigns = () => {
     { value: 'ended', label: 'Ended', count: counts.ended },
   ];
 
-  const ticketsLink = (c) => navigate(`/tickets?search=${encodeURIComponent(c.title)}`);
+  const ticketsLink = (c) => navigate(`/tickets?prize=${c.id}`);
 
   const menu = (c, close) => {
     const st = stateOf(c);
