@@ -24,6 +24,7 @@ import '../customers/Customers.css';
 import './Campaigns.css';
 import SearchClear from '../../components/ui/SearchClear';
 import useAccess from '../../utils/useAccess';
+import { useUser } from '../../context/UserContext';
 
 const SORTS = [
   { value: 'newest', label: 'Newest first', fn: (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id },
@@ -75,7 +76,14 @@ const Campaigns = () => {
   useEffect(() => { fetchCampaigns(); }, [fetchCampaigns]);
 
   // ?prize=<id> opens that prize's window (Products links here).
+  // ?new=1 opens Create prize (the Overview "New prize" button links here).
   const [searchParams, setSearchParams] = useSearchParams();
+  const { user: me } = useUser();
+  useEffect(() => {
+    if (searchParams.get('new') !== '1' || !me) return; // wait for the account so access is known
+    if (canManage) setForm({ create: true });
+    setSearchParams({}, { replace: true });
+  }, [searchParams, me, canManage, setSearchParams]);
   useEffect(() => {
     const id = Number(searchParams.get('prize'));
     if (!id || loading) return;

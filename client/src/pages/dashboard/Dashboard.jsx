@@ -1,17 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Wallet, ShoppingBag, Users, Ticket, Trophy, Truck, Shirt, Activity, Flag, ChevronRight, Plus,
   Heart, ChevronLeft, CalendarClock, CalendarDays, AlertCircle, CheckCircle2, User, ArrowRight,
+  TrendingUp, TrendingDown, Minus,
 } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
-import Tabs from '../../components/ui/Tabs';
 import { ORDER_STATES } from '../orders/orderStates';
 import LineChart from '../../components/charts/LineChart';
+import Tabs from '../../components/ui/Tabs';
 import { useUser } from '../../context/UserContext';
 import { API_BASE_URL, getImageUrl } from '../../config/api';
 import { IRAQ_TZ } from '../../utils/time';
 import { formatIQD } from '../../utils/money';
+import useAccess from '../../utils/useAccess';
+import { canOpenPath } from '../../utils/roles';
+import '../orders/Orders.css';
 import './Dashboard.css';
 
 const compactIQD = (v) => {
@@ -29,12 +33,55 @@ const METRICS = [
 ];
 
 const change = (now, before) => {
-  if (!before && !now) return { text: 'Same as the 30 days before', tone: '' };
-  if (!before) return { text: 'New this month', tone: 'is-up' };
+  if (!before && !now) return { text: 'No change', short: '0%', tone: '' };
+  if (!before) return { text: 'New this month', short: 'New', tone: 'is-up' };
   const pct = Math.round(((now - before) / before) * 100);
-  if (pct === 0) return { text: 'Same as the 30 days before', tone: '' };
-  return { text: `${pct > 0 ? 'Up' : 'Down'} ${Math.abs(pct)}% on the 30 days before`, tone: pct > 0 ? 'is-up' : 'is-down' };
+  if (pct === 0) return { text: 'Same as the 30 days before', short: '0%', tone: '' };
+  return { text: `${pct > 0 ? 'Up' : 'Down'} ${Math.abs(pct)}% on the 30 days before`, short: `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`, tone: pct > 0 ? 'is-up' : 'is-down' };
 };
+
+// Sum the 30 daily values into 10 three-day buckets so the card line reads as a trend, not spikes.
+const bucket = (values, n = 10) => {
+  if (values.length <= n) return values;
+  const size = values.length / n;
+  return Array.from({ length: n }, (_, i) => values.slice(Math.round(i * size), Math.round((i + 1) * size)).reduce((a, b) => a + b, 0));
+};
+
+/** Smooth trend line for a KPI card: soft fill, dot on the latest point, no axes. */
+const Spark = ({ values }) => {
+  const id = useId().replace(/:/g, '');
+  const W = 200; const H = 44; const TOP = 6; const BOT = 40;
+  const pts = bucket(values);
+  if (!pts.length) return <div className="ov-spark" aria-hidden="true" />;
+  const max = Math.max(...pts, 1);
+  const step = pts.length > 1 ? W / (pts.length - 1) : W;
+  const xy = pts.map((v, i) => [i * step, BOT - (v / max) * (BOT - TOP)]);
+  // Cubic segments with flat handles: smooth, and never dips below zero.
+  const line = xy.reduce((d, [x, y], i) => {
+    if (!i) return `M${x},${y.toFixed(1)}`;
+    const [px, py] = xy[i - 1];
+    const mx = (px + x) / 2;
+    return `${d} C${mx},${py.toFixed(1)} ${mx},${y.toFixed(1)} ${x},${y.toFixed(1)}`;
+  }, '');
+  const [lx, ly] = xy[xy.length - 1];
+  return (
+    <div className="ov-spark" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+        <defs>
+          <linearGradient id={`sp${id}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" style={{ stopColor: 'var(--k)', stopOpacity: 0.22 }} />
+            <stop offset="100%" style={{ stopColor: 'var(--k)', stopOpacity: 0 }} />
+          </linearGradient>
+        </defs>
+        <path d={`${line} L${W},${H} L0,${H} Z`} fill={`url(#sp${id})`} />
+        <path d={line} className="ov-spark-line" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <span className="ov-spark-dot" style={{ left: `${(lx / W) * 100}%`, top: `${(ly / H) * 100}%` }} />
+    </div>
+  );
+};
+
+const TrendIcon = ({ tone }) => (tone === 'is-up' ? <TrendingUp size={12} /> : tone === 'is-down' ? <TrendingDown size={12} /> : <Minus size={12} />);
 
 const ago = (iso) => {
   const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -61,6 +108,8 @@ const greeting = () => {
 const Dashboard = () => {
   const navigate = useNavigate();
   const { user } = useUser();
+  const canAddPrize = useAccess('prizes').canManage;
+  const canOrders = canOpenPath('/orders', user || undefined);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -109,66 +158,155 @@ const Dashboard = () => {
 
   const firstName = user?.first_name || 'there';
   const today = new Date().toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, weekday: 'long', day: 'numeric', month: 'long' });
-  const revChange = change(totals.revenue, prev.revenue);
-  const custChange = change(totals.customers, prev.customers);
+  const changes = Object.fromEntries(METRICS.map(x => [x.key, change(totals[x.key], prev[x.key])]));
+  const series = (k) => daily.map(d => Number(d[k]) || 0);
 
-  const strip = [
-    { icon: Wallet, color: 'green', label: 'Paid revenue', value: formatIQD(totals.revenue), meta: revChange.text, tone: revChange.tone },
-    { icon: ShoppingBag, color: 'blue', label: 'Orders', value: totals.orders, meta: `${stats.activeOrders ?? 0} need action` },
-    { icon: Ticket, color: 'rose', label: 'Tickets issued', value: totals.tickets, meta: `${stats.donationTickets ?? 0} from donated shirts` },
-    { icon: Users, color: 'amber', label: 'New customers', value: totals.customers, meta: custChange.text, tone: custChange.tone },
-    { icon: Trophy, color: 'grey', label: 'Prizes selling', value: health.prizesSelling ?? 0, meta: `${health.prizesReady ?? 0} ready to draw` },
+  const best = (k) => {
+    let top = null;
+    daily.forEach(d => { const v = Number(d[k]) || 0; if (v > 0 && (!top || v > top.v)) top = { v, date: d.date }; });
+    return top;
+  };
+  const dayLabel = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const bestText = (k, fmt = String) => { const b = best(k); return b ? `${fmt(b.v)} · ${dayLabel(b.date)}` : '—'; };
+  const perDay = (k) => { const v = totals[k] / 30; return v >= 10 || v === 0 ? Math.round(v) : v.toFixed(1); };
+  const sc = data?.statusCounts || {};
+  const shirtsLeft = prizes.reduce((s2, p) => s2 + p.remaining, 0);
+  const shirtsSold = prizes.reduce((s2, p) => s2 + p.sold, 0);
+  const shirtsAll = prizes.reduce((s2, p) => s2 + p.allocated, 0);
+
+  const cards = [
+    {
+      metric: 'revenue', icon: Wallet, color: 'green', label: 'Paid revenue', sub: 'Paid orders only', value: formatIQD(totals.revenue),
+      rows: [
+        ['Best day', bestText('revenue', formatIQD)],
+        ['Per day', formatIQD(Math.round(totals.revenue / 30))],
+        ['All time', formatIQD(stats.totalRevenue || 0)],
+        ['Awaiting payment', needs.unpaid || 0, needs.unpaid ? 'is-warn' : ''],
+      ],
+    },
+    {
+      metric: 'orders', icon: ShoppingBag, color: 'blue', label: 'Orders', sub: 'Placed in the app', value: totals.orders,
+      rows: [
+        ['To ship', needs.toShip || 0, needs.toShip ? 'is-warn' : ''],
+        ['In transit', sc.shipped || 0],
+        ['Delivered', sc.delivered || 0],
+        ['Cancelled this month', health.cancelledThisMonth || 0],
+      ],
+    },
+    {
+      metric: 'tickets', icon: Ticket, color: 'rose', label: 'Tickets issued', sub: 'Raffle entries earned', value: totals.tickets,
+      rows: [
+        ['All time', stats.ticketsIssued || 0],
+        ['From donations', stats.donationTickets || 0],
+        ['Shirts donated', health.donatedShirts || 0],
+        ['Winners this month', health.drawnThisMonth || 0],
+      ],
+    },
+    {
+      metric: 'customers', icon: Users, color: 'amber', label: 'New customers', sub: 'App sign-ups', value: totals.customers,
+      rows: [
+        ['All customers', stats.totalCustomers || 0],
+        ['Best day', bestText('customers')],
+        ['Per day', perDay('customers')],
+      ],
+    },
   ];
+  const mChange = changes[metric];
 
 
   return (
-    <Layout>
-      <div className="cz-page ov">
+    <Layout fill>
+      <div className="orders-page ov">
+        <div className="or-top">
+          <div className="or-head-row">
+            <div className="or-head-text">
+              <h1 className="or-title">{greeting()}, {firstName}</h1>
+              <div className="or-stats">
+                <span className="or-stat"><CalendarDays size={13} />{today}</span>
+                {loading ? (
+                  <span className="or-stat">Reading the business…</span>
+                ) : needItems.length ? (
+                  <span className="or-stat is-alert"><AlertCircle size={13} /><b>{needItems.length}</b> thing{needItems.length === 1 ? '' : 's'} need{needItems.length === 1 ? 's' : ''} you</span>
+                ) : (
+                  <span className="or-stat ov-ok"><CheckCircle2 size={13} />All clear today</span>
+                )}
+                <span className="or-stat">Last 30 days vs the 30 before, Iraq time</span>
+              </div>
+            </div>
+            {canAddPrize && <Link to="/campaigns?new=1" className="or-cta"><Plus size={14} /> New prize</Link>}
+          </div>
+        </div>
+
+        <div className="or-scroll ov-scroll">
         {error && <div className="cz-alert tone-red">{error}</div>}
 
-        <header className="ov-head">
-          <div className="ov-head-text">
-            <h1 className="ov-title">{greeting()}, {firstName}</h1>
-            <div className="ov-stats">
-              <span className="ov-stat"><CalendarDays size={13} />{today}</span>
-              {loading ? (
-                <span className="ov-stat">Reading the business…</span>
-              ) : needItems.length ? (
-                <span className="ov-stat is-alert"><AlertCircle size={13} /><b>{needItems.length}</b> thing{needItems.length === 1 ? '' : 's'} need{needItems.length === 1 ? 's' : ''} you</span>
-              ) : (
-                <span className="ov-stat is-ok"><CheckCircle2 size={13} />All clear today</span>
-              )}
-              <span className="ov-stat">Last 30 days, Iraq time</span>
-            </div>
-          </div>
-          <Link to="/campaigns" className="ov-cta"><Plus size={13} /> New prize</Link>
-        </header>
-
         <div className="ov-kpis">
-          {strip.map(s => (
-            <div className="ov-kpi" key={s.label}>
-              <div className="ov-kpi-top">
-                <span className={`ov-ico is-${s.color}`}><s.icon size={14} /></span>
-                <span className="ov-kpi-label">{s.label}</span>
-              </div>
-              <div className="ov-kpi-value">{loading ? '—' : s.value}</div>
-              <div className={`ov-kpi-meta ${s.tone || ''}`}>{s.meta}</div>
+          {cards.map(c => {
+            const ch = changes[c.metric];
+            return (
+              <section className={`ov-kpi is-${c.color}`} key={c.metric}>
+                <div className="ov-kpi-head">
+                  <span className="ov-kpi-ico"><c.icon size={16} /></span>
+                  <span className="ov-kpi-titles">
+                    <strong>{c.label}</strong>
+                    <span>{c.sub}</span>
+                  </span>
+                </div>
+                <div className="ov-kpi-num">
+                  <span className="ov-kpi-value">{loading ? '—' : c.value}</span>
+                  {!loading && <span className={`ov-delta ${ch.tone}`} title={ch.text}><TrendIcon tone={ch.tone} />{ch.short}</span>}
+                </div>
+                <Spark values={series(c.metric)} />
+                <dl className="ov-kpi-rows">
+                  {c.rows.map(([k, v, tone]) => (
+                    <div key={k} className={tone || ''}><dt>{k}</dt><dd>{loading ? '—' : v}</dd></div>
+                  ))}
+                </dl>
+              </section>
+            );
+          })}
+          <section className="ov-kpi is-grey">
+            <div className="ov-kpi-head">
+              <span className="ov-kpi-ico"><Trophy size={16} /></span>
+              <span className="ov-kpi-titles">
+                <strong>Prizes selling</strong>
+                <span>Live prize draws</span>
+              </span>
             </div>
-          ))}
+            <div className="ov-kpi-num">
+              <span className="ov-kpi-value">{loading ? '—' : (health.prizesSelling ?? 0)}</span>
+            </div>
+            <div className="ov-kpi-bar" title={`${shirtsSold} of ${shirtsAll} prize shirts sold`}>
+              <span style={{ width: `${shirtsAll ? Math.round((shirtsSold / shirtsAll) * 100) : 0}%` }} />
+            </div>
+            <dl className="ov-kpi-rows">
+              <div><dt>Shirts sold</dt><dd>{loading ? '—' : `${shirtsSold} of ${shirtsAll}`}</dd></div>
+              <div><dt>Shirts left</dt><dd>{loading ? '—' : shirtsLeft}</dd></div>
+              <div className={(health.prizesReady ?? 0) > 0 ? 'is-hot' : ''}><dt>Ready to draw</dt><dd>{loading ? '—' : (health.prizesReady ?? 0)}</dd></div>
+            </dl>
+            <Link to="/campaigns" className="ov-kpi-link">Open prizes <ArrowRight size={13} /></Link>
+          </section>
         </div>
 
         <div className="ov-row">
           <section className="ov-card">
             <div className="ov-card-head">
+              <span className="ov-head-ico"><Activity size={15} /></span>
               <div className="ov-card-titles">
-                <h2><Activity size={14} /> The last 30 days</h2>
-                <p>Day by day, Iraq time</p>
+                <h2>{m.label}, last 30 days</h2>
+                <p>Day by day in Iraq time</p>
               </div>
-              <Tabs label="Chart metric" value={metric} onChange={setMetric} items={METRICS.map(x => ({ value: x.key, label: x.label }))} />
+              <Tabs
+                label="Chart metric"
+                value={metric}
+                onChange={setMetric}
+                items={METRICS.map(x => ({ value: x.key, label: x.label }))}
+              />
             </div>
             <div className="ov-big">
               <strong>{m.big ? m.big(totals[metric]) : totals[metric]}</strong>
               <span>{m.noun(totals[metric])}</span>
+              {!loading && <span className={`ov-delta is-lg ${mChange.tone}`}><TrendIcon tone={mChange.tone} />{mChange.text}</span>}
             </div>
             <div className="ov-chart">
               {chartData.length > 0 && (
@@ -236,11 +374,12 @@ const Dashboard = () => {
         <div className="ov-row">
           <section className="ov-card ov-feed-card">
             <div className="ov-card-head">
+              <span className="ov-head-ico"><ShoppingBag size={15} /></span>
               <div className="ov-card-titles">
-                <h2><ShoppingBag size={14} /> Latest orders</h2>
+                <h2>Latest orders</h2>
                 <p>The newest orders from the app</p>
               </div>
-              <Link to="/orders" className="ov-link">All orders <ArrowRight size={13} /></Link>
+              {canOrders && <Link to="/orders" className="ov-link">All orders <ArrowRight size={13} /></Link>}
             </div>
             {recent.length === 0 ? (
               <div className="ov-clear">{loading ? 'Loading…' : 'No orders yet. Orders placed in the app appear here.'}</div>
@@ -253,7 +392,7 @@ const Dashboard = () => {
                   const units = Number(o.units) || 0;
                   return (
                     <li key={o.id}>
-                      <button type="button" className="ov-feed-row" onClick={() => navigate(`/orders/${o.id}`)}>
+                      <button type="button" className="ov-feed-row" onClick={() => navigate(`/orders/${o.id}`)} disabled={!canOrders}>
                         <span className="ov-photo">
                           <Thumb src={o.first_image} />
                           {extra > 0 && <span className="ov-photo-more">+{extra}</span>}
@@ -284,8 +423,9 @@ const Dashboard = () => {
 
           <section className="ov-card">
             <div className="ov-card-head">
+              <span className={`ov-head-ico ${needItems.length ? 'is-alert' : 'is-ok'}`}><Flag size={15} /></span>
               <div className="ov-card-titles">
-                <h2><Flag size={14} /> Needs you</h2>
+                <h2>Needs you {!loading && needItems.length > 0 && <span className="ov-count">{needItems.length}</span>}</h2>
                 <p>Shipping, draws, payments and stock</p>
               </div>
             </div>
@@ -306,7 +446,7 @@ const Dashboard = () => {
             </div>
           </section>
         </div>
-
+        </div>
       </div>
     </Layout>
   );
