@@ -706,7 +706,9 @@ export async function getAllOrders(req, res) {
           (SELECT COALESCE(SUM(quantity), 0) FROM order_items WHERE order_id = o.id) as total_units,
           (SELECT COALESCE(SUM(donated_quantity), 0) FROM order_items WHERE order_id = o.id) as donated_items,
           (SELECT product_name FROM order_items WHERE order_id = o.id ORDER BY id LIMIT 1) as first_item,
-          (SELECT product_image FROM order_items WHERE order_id = o.id ORDER BY id LIMIT 1) as first_image
+          (SELECT COALESCE(NULLIF(oi.product_image, ''), p.main_image_url)
+             FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id
+            WHERE oi.order_id = o.id ORDER BY oi.id LIMIT 1) as first_image
         FROM orders o
         LEFT JOIN customers c ON o.customer_id = c.id
         WHERE 1=1
@@ -773,10 +775,53 @@ export async function getAllOrders(req, res) {
       stats = Object.fromEntries(Object.entries(summary).map(([k, v]) => [k, Number(v) || 0]));
     }
 
+    // What to pack: every line of the orders on this page, with photo, size and colour.
+    const linesByOrder = new Map();
+    if (!isExport && orders.length > 0) {
+      const ids = orders.map(o => o.id);
+      const [lines] = await pool.query(
+        `SELECT oi.order_id, oi.id, oi.product_id, oi.product_name, oi.product_sku,
+                COALESCE(NULLIF(oi.product_image, ''), p.main_image_url) AS image,
+                oi.size, oi.color, oi.quantity, oi.donated_quantity,
+                (SELECT pc.color_name FROM product_colors pc
+                  WHERE pc.product_id = oi.product_id AND (pc.color_code = oi.color OR pc.color_name = oi.color)
+                  LIMIT 1) AS color_name,
+                (SELECT pc.color_code FROM product_colors pc
+                  WHERE pc.product_id = oi.product_id AND (pc.color_code = oi.color OR pc.color_name = oi.color)
+                  LIMIT 1) AS color_code
+         FROM order_items oi
+         LEFT JOIN products p ON p.id = oi.product_id
+         WHERE oi.order_id IN (?)
+         ORDER BY oi.order_id, oi.id`,
+        [ids]
+      );
+      for (const l of lines) {
+        const qty = Number(l.quantity) || 0;
+        const donated = Math.min(qty, Number(l.donated_quantity) || 0);
+        const isHex = /^#?[0-9a-f]{6}$/i.test(String(l.color || ''));
+        const list = linesByOrder.get(l.order_id) || [];
+        list.push({
+          id: l.id,
+          product_id: l.product_id,
+          name: l.product_name,
+          sku: l.product_sku || null,
+          image: l.image || null,
+          size: l.size || null,
+          color: l.color_name || (l.color && !isHex ? l.color : null),
+          color_code: l.color_code || (isHex ? (String(l.color).startsWith('#') ? l.color : `#${l.color}`) : null),
+          quantity: qty,
+          donated,
+          to_ship: qty - donated,
+        });
+        linesByOrder.set(l.order_id, list);
+      }
+    }
+
     // Parse shipping_address JSON
     const ordersWithParsedAddress = orders.map(order => {
       const parsed = { ...order, shipping_address: parseShippingAddress(order.shipping_address) };
-      return isExport ? parsed : withDonationCounts(parsed);
+      if (isExport) return parsed;
+      return { ...withDonationCounts(parsed), lines: linesByOrder.get(order.id) || [] };
     });
 
     res.json({
