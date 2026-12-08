@@ -9,6 +9,7 @@ import Toast from '../../components/ui/Toast';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { API_BASE_URL } from '../../config/api';
 import { IRAQ_TZ } from '../../utils/time';
+import { announceZmcMode } from '../../utils/zmcMode';
 import '../orders/Orders.css';
 import '../../components/ui/ToggleSwitch.css';
 import './Settings.css';
@@ -171,6 +172,7 @@ const Settings = () => {
       if (!res.data?.success) throw new Error(res.data?.message || 'Save failed');
       const st = res.data.settings || {};
       setZmc({ mode: st.zmc_mode, changedAt: st.zmc_mode_changed_at, changedBy: st.zmc_mode_changed_by });
+      announceZmcMode(st.zmc_mode);
       setZmcStatus(null);
       setToast({
         type: 'success',
