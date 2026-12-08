@@ -59,3 +59,21 @@ export const downloadTicketsCsv = (tickets, name = 'tickets') => {
   a.click();
   URL.revokeObjectURL(url);
 };
+
+// Calendar day in Iraq (YYYY-MM-DD) and a short "how long ago" in Iraq days, as on the Orders page.
+export const iraqDay = (d) => d.toLocaleDateString('en-CA', { timeZone: IRAQ_TZ });
+export const datePart = (iso, opts) => new Date(iso).toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, ...opts });
+export const agoLabel = (iso) => {
+  const days = Math.round((Date.parse(iraqDay(new Date())) - Date.parse(iraqDay(new Date(iso)))) / 86400000);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return `${days} days ago`;
+  if (days < 30) { const w = Math.floor(days / 7); return `${w} week${w === 1 ? '' : 's'} ago`; }
+  if (days < 365) { const m = Math.floor(days / 30); return `${m} month${m === 1 ? '' : 's'} ago`; }
+  const y = Math.floor(days / 365); return `${y} year${y === 1 ? '' : 's'} ago`;
+};
+
+// Order status → tone for the small dot next to it.
+export const ORDER_TONE = { pending: 'amber', processing: 'blue', shipped: 'blue', delivered: 'green', cancelled: 'red', refunded: 'grey' };
+
+export const initials = (name) => (name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';

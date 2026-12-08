@@ -25,38 +25,57 @@
 
 /* ───────── rows ───────── */
 .or-row.tk-row {
-  grid-template-columns: minmax(170px, 1.05fr) minmax(200px, 1.4fr) minmax(150px, 1fr) minmax(150px, 1fr) minmax(118px, 0.7fr) minmax(96px, 0.6fr) 40px;
-  column-gap: 22px;
+  grid-template-columns: minmax(180px, 1.1fr) minmax(190px, 1.3fr) minmax(170px, 1.1fr) minmax(150px, 0.95fr) minmax(112px, 0.6fr) minmax(128px, 0.7fr) 36px;
+  column-gap: 20px;
 }
-.tk-ticket, .tk-prize { display: flex; align-items: center; gap: 11px; min-width: 0; }
-.tk-ico { --b: #7c7471; flex: none; width: 34px; height: 34px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--b) 11%, white); color: var(--b); }
-.tk-ico.is-rose, .tk-src.is-rose { --b: #d0675c; }
-.tk-ico.is-blue, .tk-src.is-blue { --b: var(--tone-blue); }
-.tk-ico.is-gold { --b: #b8901c; background: linear-gradient(180deg, #fbf3dc, #f3e5b9); }
+.tk-ticket, .tk-prize, .tk-person { display: flex; align-items: center; gap: 11px; min-width: 0; }
+
+/* ticket tile: gold for bought, rose for donated, solid gold for the winner (same family as Customers' ticket tile) */
+.tk-ico { --b: #b8901c; flex: none; width: 32px; height: 32px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: var(--b); background: color-mix(in srgb, var(--b) 12%, white); }
+.tk-ico.is-rose { --b: #d0675c; }
+.tk-ico.is-blue { --b: var(--tone-blue); }
+.tk-ico.is-won { color: #fff; background: linear-gradient(180deg, #d9b24a, #b8901c); box-shadow: 0 3px 8px -3px rgba(184, 144, 28, 0.6); }
+
 .tk-ticket-text, .tk-cell-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.tk-ticket-text b { font-size: 13px; font-weight: 700; color: var(--cz-ink); white-space: nowrap; transition: color .12s ease; }
-.or-item:hover .tk-ticket-text b { color: var(--cz-rose-deep); }
-.tk-src { --b: var(--cz-muted); font-size: 11.5px; font-weight: 600; color: var(--b); }
-.tk-src.is-grey { --b: var(--cz-muted); font-weight: 500; }
+.tk-num { display: inline-flex; align-items: center; gap: 2px; font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.01em; color: var(--cz-ink); white-space: nowrap; transition: color .12s ease; }
+.tk-num .or-copy { opacity: 0; transition: opacity .12s ease; }
+.or-item:hover .tk-num .or-copy, .tk-num .or-copy:focus-visible { opacity: 1; }
+.or-item:hover .tk-num { color: var(--cz-rose-deep); }
+.tk-src { font-size: 11.5px; color: var(--cz-muted); white-space: nowrap; }
+.tk-src.is-rose { color: #c25d52; font-weight: 600; }
+.tk-row.is-winner .tk-src { color: #a07c14; font-weight: 600; }
+
 .tk-cell-text b { font-size: 13px; font-weight: 600; color: var(--cz-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tk-cell-text small { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font-size: 11.5px; color: var(--cz-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tk-cell-text small svg { flex: none; }
-.tk-date { font-weight: 500 !important; font-variant-numeric: tabular-nums; }
-.tk-thumb { width: 38px; height: 38px; flex: none; border-radius: 10px; object-fit: cover; background: #fff; box-shadow: 0 2px 8px -4px rgba(25, 25, 25, 0.3); }
+.tk-thumb { width: 34px; height: 34px; flex: none; border-radius: 9px; object-fit: cover; background: #fff; box-shadow: 0 2px 8px -4px rgba(25, 25, 25, 0.3); }
 .tk-thumb.is-empty { display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(180deg, #fdf1df, #f8e3c3); color: #c27615; box-shadow: none; }
-.tk-order { align-self: flex-start; max-width: 100%; padding: 0; border: 0; background: none; font: 600 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--cz-rose-deep); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tk-order:hover { text-decoration: underline; text-underline-offset: 2px; }
+.tk-avatar { width: 32px; height: 32px; font-size: 11.5px; }
+
+.tk-order { align-self: flex-start; max-width: 100%; padding: 0; border: 0; background: none; font: 500 12px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.01em; color: var(--cz-ink-2); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-order:hover { color: var(--cz-rose-deep); text-decoration: underline; text-underline-offset: 2px; }
 .tk-order:focus-visible { outline: none; box-shadow: var(--cz-focus); border-radius: 4px; }
-.tk-row.is-winner { background: color-mix(in srgb, #b8901c 5%, white); }
-.tk-row.is-lost .tk-ticket-text b, .tk-row.is-lost .tk-prize b { color: var(--cz-ink-2); }
+.tk-order.is-none { font-family: var(--cz-font); font-size: 12px; color: var(--cz-faint); cursor: default; text-decoration: none; }
+.tk-ost { --b: #7c7471; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 500; color: var(--cz-muted); text-transform: capitalize; }
+.tk-ost i { width: 6px; height: 6px; border-radius: 50%; background: var(--b); }
+.tk-ost.is-amber { --b: #c27615; }
+.tk-ost.is-blue { --b: var(--tone-blue); }
+.tk-ost.is-green { --b: #2f8a4c; }
+.tk-ost.is-red { --b: var(--tone-red); }
+
+.tk-row.is-winner { background: linear-gradient(90deg, color-mix(in srgb, #b8901c 7%, white), transparent 60%); }
+.tk-row.is-winner:hover { background: color-mix(in srgb, #b8901c 8%, white); }
+.tk-row.is-lost { color: var(--cz-ink-2); }
+.tk-row.is-lost .tk-num, .tk-row.is-lost .tk-prize b { color: var(--cz-ink-2); }
+.tk-row.is-lost .tk-thumb { filter: saturate(0.4); opacity: 0.8; }
 
 @media (max-width: 1280px) {
-  .or-row.tk-row { grid-template-columns: minmax(160px, 1fr) minmax(180px, 1.3fr) minmax(140px, 1fr) minmax(118px, 0.7fr) minmax(96px, 0.6fr) 40px; column-gap: 18px; }
+  .or-row.tk-row { grid-template-columns: minmax(170px, 1fr) minmax(180px, 1.3fr) minmax(160px, 1fr) minmax(112px, 0.6fr) minmax(124px, 0.7fr) 36px; column-gap: 18px; }
   .tk-order-col { display: none !important; }
 }
 @media (max-width: 1000px) {
-  .or-row.tk-row { grid-template-columns: minmax(150px, 1fr) minmax(170px, 1.3fr) minmax(118px, 0.8fr) 40px; }
-  .tk-row > [role="cell"]:nth-child(3), .tk-row > [role="columnheader"]:nth-child(3), .tk-date-col { display: none !important; }
+  .or-row.tk-row { grid-template-columns: minmax(160px, 1fr) minmax(170px, 1.3fr) minmax(112px, 0.7fr) 36px; }
+  .tk-person, .tk-row > [role="columnheader"]:nth-child(3), .tk-date-col { display: none !important; }
 }
 @media (max-width: 760px) {
   .or-row.tk-row { position: relative; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "ticket ticket" "prize status"; row-gap: 10px; }
@@ -104,6 +123,8 @@
 .tk-fact { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; min-width: 0; padding: 12px 13px; border-radius: 14px; background: var(--cz-surface); box-shadow: inset 0 0 0 1px var(--cz-line-soft); }
 .tk-fact h4 { display: inline-flex; align-items: center; gap: 5px; margin: 0; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--cz-muted); }
 .tk-fact > b { max-width: 100%; font-size: 13.5px; font-weight: 700; color: var(--cz-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-fact-who { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.tk-fact-who b { font-size: 13.5px; font-weight: 700; color: var(--cz-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tk-fact-sub { max-width: 100%; font-size: 11.5px; color: var(--cz-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tk-fact-links { display: flex; flex-wrap: wrap; gap: 5px; }
 .tk-fact-links:empty { display: none; }

@@ -12,7 +12,9 @@ import Pager from '../../components/ui/Pager';
 import Dropdown, { MenuItem } from '../../components/ui/Dropdown';
 import { API_BASE_URL, getImageUrl } from '../../config/api';
 import TicketDetailsModal from './components/TicketDetailsModal';
-import { resultOf, sourceOf, fmtDay, fmtTime, downloadTicketsCsv } from './ticketUtils';
+import {
+  resultOf, sourceOf, fmtTime, downloadTicketsCsv, iraqDay, datePart, agoLabel, ORDER_TONE, initials,
+} from './ticketUtils';
 import '../orders/Orders.css';
 import '../customers/Customers.css';
 import '../campaigns/Campaigns.css';
@@ -63,6 +65,7 @@ const Tickets = () => {
   const [toast, setToast] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [exporting, setExporting] = useState(false);
+  const [copied, setCopied] = useState(null);
   const scrollRef = useRef(null);
 
   const ask = (a, subject) => new Promise(resolve => setDialog({ ask: a, subject, resolve }));
@@ -136,6 +139,8 @@ const Tickets = () => {
   const copy = async (text, what = 'Ticket number') => {
     try {
       await navigator.clipboard.writeText(text);
+      setCopied(text);
+      setTimeout(() => setCopied(c => (c === text ? null : c)), 1500);
       setToast({ type: 'success', message: `${what} copied` });
     } catch {
       setToast({ type: 'error', message: 'Could not copy' });
@@ -202,6 +207,7 @@ const Tickets = () => {
     { value: 'winners', label: 'Winners', count: stats?.winners },
     { value: 'expired', label: "Didn't win", count: stats?.expired },
   ];
+  const today = iraqDay(new Date());
   const prize = prizes.find(p => String(p.id) === String(prizeId));
   const filtered = Boolean(query || tab !== 'all' || prizeId || source);
   const clearAll = () => { setSearch(''); setQuery(''); setTab('all'); setPrizeId(''); setSource(''); };
@@ -346,10 +352,16 @@ const Tickets = () => {
                   onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setOpenId(t.id); }}
                 >
                   <span role="cell" className="tk-ticket">
-                    <span className={`tk-ico is-${won ? 'gold' : Src.tone}`} title={Src.hint}>{won ? <Trophy size={14} /> : <Src.icon size={14} />}</span>
+                    <span className={`tk-ico is-${won ? 'won' : Src.tone}`} title={Src.hint}>{won ? <Trophy size={14} /> : <Src.icon size={14} />}</span>
                     <span className="tk-ticket-text">
-                      <b className="tk-mono">{t.ticket_number}</b>
-                      <small className={`tk-src is-${Src.tone}`}>{Src.label}</small>
+                      <span className="tk-num">
+                        {t.ticket_number}
+                        <button type="button" className="or-copy" aria-label={`Copy ticket number ${t.ticket_number}`}
+                          onClick={(e) => { e.stopPropagation(); copy(t.ticket_number); }} onKeyDown={(e) => e.stopPropagation()}>
+                          {copied === t.ticket_number ? <Check size={12} /> : <Copy size={12} />}
+                        </button>
+                      </span>
+                      <span className={`tk-src is-${Src.tone}`}>{won ? 'Winning ticket' : Src.label}</span>
                     </span>
                   </span>
 
@@ -361,25 +373,34 @@ const Tickets = () => {
                     </span>
                   </span>
 
-                  <span role="cell" className="tk-cell-text">
-                    <b>{t.customer_name || 'Customer'}</b>
-                    <small>{t.customer_phone || t.customer_email || `#${t.customer_id}`}</small>
+                  <span role="cell" className="tk-person">
+                    <span className="cu-avatar tk-avatar" aria-hidden="true">{initials(t.customer_name)}</span>
+                    <span className="tk-cell-text">
+                      <b>{t.customer_name || 'Customer'}</b>
+                      <small>{t.customer_phone || t.customer_email || `Customer #${t.customer_id}`}</small>
+                    </span>
                   </span>
 
                   <span role="cell" className="tk-cell-text tk-order-col">
                     {t.order_id ? (
-                      <button type="button" className="tk-order" onClick={(e) => { e.stopPropagation(); goOrder(t); }}>{t.order_number || `#${t.order_id}`}</button>
-                    ) : <b className="tk-muted">No order</b>}
-                    {t.order_status && <small className="tk-cap">{t.order_status}</small>}
+                      <button type="button" className="tk-order" title="Open order" onClick={(e) => { e.stopPropagation(); goOrder(t); }}>{t.order_number || `#${t.order_id}`}</button>
+                    ) : <span className="tk-order is-none">Added by hand</span>}
+                    {t.order_status && <span className={`tk-ost is-${ORDER_TONE[t.order_status] || 'grey'}`}><i />{t.order_status}</span>}
                   </span>
 
                   <span role="cell">
                     <span className={`cu-status is-${R.tone}`}><i />{R.label}</span>
                   </span>
 
-                  <span role="cell" className="tk-cell-text tk-date-col">
-                    <b className="tk-date">{fmtDay(t.created_at)}</b>
-                    <small>{fmtTime(t.created_at)}</small>
+                  <span role="cell" className="or-placed tk-date-col" title={`${datePart(t.created_at, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${fmtTime(t.created_at)} (Iraq time)`}>
+                    <span className={`or-cal${iraqDay(new Date(t.created_at)) === today ? ' is-today' : ''}`} aria-hidden="true">
+                      <small>{datePart(t.created_at, { month: 'short' })}</small>
+                      <b>{datePart(t.created_at, { day: 'numeric' })}</b>
+                    </span>
+                    <span className="or-when">
+                      <span className="or-day">{agoLabel(t.created_at)}</span>
+                      <span className="or-cell-sub">{fmtTime(t.created_at)}</span>
+                    </span>
                   </span>
 
                   <span role="cell" className="cu-actions" onClick={(e) => e.stopPropagation()}>

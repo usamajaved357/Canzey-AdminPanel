@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Trophy, X, Copy, Phone, Mail, User, ShoppingBag, Dices, CalendarDays, CheckCircle2, ArrowRight,
+  Trophy, X, Copy, Phone, Mail, User, ShoppingBag, CalendarDays, CheckCircle2, ArrowRight,
 } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import { getImageUrl } from '../../../config/api';
-import { resultOf, sourceOf, fmtDay, fmtTime, relative } from '../ticketUtils';
+import { resultOf, sourceOf, fmtDay, fmtTime, relative, initials } from '../ticketUtils';
 
 const Img = ({ src, className, fallback }) => {
   const [failed, setFailed] = useState(false);
@@ -36,7 +36,6 @@ const TicketDetailsModal = ({ ticket: t, onClose, onWinner, onCopy, onOrder, onC
       size="wide"
       footer={(
         <>
-          {t.campaign_id && <button type="button" className="cz-btn cz-btn-secondary tk-foot-left" onClick={onDraw}><Dices />Open draw</button>}
           <button type="button" className="cz-btn cz-btn-secondary" onClick={onClose}>Close</button>
           {won && (
             <button type="button" className="cz-btn cz-btn-danger" onClick={toggleWinner} disabled={saving}>
@@ -83,7 +82,10 @@ const TicketDetailsModal = ({ ticket: t, onClose, onWinner, onCopy, onOrder, onC
         <div className="tk-facts">
           <section className="tk-fact">
             <h4><User size={13} />Customer</h4>
-            <b>{t.customer_name || 'Customer'}</b>
+            <span className="tk-fact-who">
+              <span className="cu-avatar tk-avatar" aria-hidden="true">{initials(t.customer_name)}</span>
+              <b>{t.customer_name || 'Customer'}</b>
+            </span>
             <span className="tk-fact-links">
               {t.customer_phone && <a className="cm-chip-btn" href={`tel:${t.customer_phone}`}><Phone size={12} />{t.customer_phone}</a>}
               {t.customer_email && <a className="cm-chip-btn" href={`mailto:${t.customer_email}`}><Mail size={12} />Email</a>}
@@ -94,7 +96,7 @@ const TicketDetailsModal = ({ ticket: t, onClose, onWinner, onCopy, onOrder, onC
 
           <section className="tk-fact">
             <h4><ShoppingBag size={13} />Order</h4>
-            {t.order_id || t.order_number ? <b className="tk-mono">{t.order_number || `#${t.order_id}`}</b> : <b className="tk-muted">No order (added by hand)</b>}
+            {t.order_id || t.order_number ? <b className="tk-mono">{t.order_number || `#${t.order_id}`}</b> : <b className="tk-muted">No order</b>}
             <dl className="tk-kv">
               {t.order_status && <><dt>Status</dt><dd className="tk-cap">{t.order_status}</dd></>}
               {t.payment_status && <><dt>Payment</dt><dd className="tk-cap">{t.payment_status}</dd></>}
