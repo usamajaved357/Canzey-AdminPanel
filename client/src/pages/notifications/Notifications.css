@@ -218,3 +218,11 @@
   .nt-again { display: none; }
   .nt-step, .nt-foot { padding-left: 16px; padding-right: 16px; }
 }
+
+/* View only: history fills the page, no composer or phone preview */
+.nt-grid.is-view { grid-template-columns: minmax(0, 1fr); }
+.nt-viewonly { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; background: #f5f7ff; border-color: #dfe5fb; color: #3b4db8; }
+.nt-viewonly svg { flex: none; margin-top: 2px; }
+.nt-viewonly span { display: flex; flex-direction: column; gap: 2px; }
+.nt-viewonly b { font-size: 13.5px; color: var(--cz-ink); }
+.nt-viewonly small { font-size: 12.5px; color: var(--cz-muted); }

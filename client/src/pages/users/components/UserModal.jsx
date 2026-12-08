@@ -336,7 +336,7 @@ const UserModal = ({ user, me, readOnly = false, focus, onClose, onSaved, onDele
                       <span className="usm-status-ico"><Icon size={16} /></span>
                       <span className="usm-status-text">
                         <b>{s.label}</b>
-                        <small>{value === 'active' ? (isNew ? 'Can sign in now' : 'Can sign in') : value === 'inactive' ? 'Paused, e.g. on leave' : 'Blocked and signed out'}</small>
+                        <small>{value === 'active' ? 'Can sign in' : value === 'inactive' ? 'Paused for now' : 'Locked out'}</small>
                       </span>
                     </button>
                   );

@@ -20,6 +20,7 @@ import '../customers/Customers.css';
 import '../../components/ui/ToggleSwitch.css';
 import './Promos.css';
 import SearchClear from '../../components/ui/SearchClear';
+import useAccess from '../../utils/useAccess';
 
 const CONTENT_URL = `${API_BASE_URL}/api/content/admin`;
 const JSON_HEADERS = () => ({ ...getAuthHeaders(), 'Content-Type': 'application/json' });
@@ -56,6 +57,7 @@ const showsInApp = (c, now) => stateOf(c, now) === 'live' && (c.content_type !==
 const cardOf = (c) => ({ id: c.id, title: c.title, description: c.description, hasLink: Boolean(promoLink(c.metadata)) });
 
 const Promos = () => {
+  const { canManage } = useAccess('promos');
   const [items, setItems] = useState([]);
   const [products, setProducts] = useState([]);
   const [banner, setBanner] = useState(null); // first live banner, for the preview
@@ -212,7 +214,7 @@ const Promos = () => {
           ? <span className="bn-pos" title={`Shown ${i + 1}${['st', 'nd', 'rd'][i] || 'th'}`}>{i + 1}</span>
           : <span className="bn-pos is-off">{g === 'other' ? <KeyRound size={12} /> : <EyeOff size={12} />}</span>}
 
-        <button type="button" className="pm-mini-btn" onClick={() => setEditing(c)} aria-label={`Edit ${c.title}`}>{mini(c)}</button>
+        <button type="button" className="pm-mini-btn" onClick={() => canManage && setEditing(c)} disabled={!canManage} aria-label={canManage ? `Edit ${c.title}` : c.title}>{mini(c)}</button>
 
         <div className="pm-info">
           <div className="pm-name-row">
@@ -223,7 +225,7 @@ const Promos = () => {
             {noLink ? (
               <span className="pm-meta-item is-warn">
                 <AlertTriangle size={13} />Needs a link
-                <button type="button" className="pm-fix" onClick={() => setEditing(c)}>Add link</button>
+                {canManage && <button type="button" className="pm-fix" onClick={() => setEditing(c)}>Add link</button>}
               </span>
             ) : (
               <span className={`pm-meta-item${L.muted ? ' is-muted' : ' is-link'}`} title={link || 'Nothing opens'}>
@@ -239,19 +241,19 @@ const Promos = () => {
         <div className="pm-controls">
           <label className="pm-switch" title={c.status === 'active' ? 'On. Click to switch it off.' : 'Off. Click to switch it on.'}>
             <span className="toggle-switch">
-              <input type="checkbox" checked={c.status === 'active'} disabled={busy === c.id} onChange={() => toggle(c)} aria-label={c.status === 'active' ? 'Switch off' : 'Switch on'} />
+              <input type="checkbox" checked={c.status === 'active'} disabled={busy === c.id || !canManage} onChange={() => toggle(c)} aria-label={c.status === 'active' ? 'Switch off' : 'Switch on'} />
               <span className="slider" />
             </span>
           </label>
 
-          {!orderable ? <span className="pm-order is-empty" aria-hidden="true" /> : (
+          {!orderable || !canManage ? <span className="pm-order is-empty" aria-hidden="true" /> : (
             <span className="pm-order">
               <button type="button" onClick={() => reorder(c, i - 1)} disabled={i === 0} aria-label="Move up" title="Show earlier"><ArrowUp size={13} /></button>
               <button type="button" onClick={() => reorder(c, i + 1)} disabled={i === active - 1} aria-label="Move down" title="Show later"><ArrowDown size={13} /></button>
             </span>
           )}
 
-        <Dropdown
+        {!canManage ? <span className="cu-kebab is-spacer" aria-hidden="true" /> : <Dropdown
           label="Content actions"
           button={({ open, toggle: t }) => (
             <button type="button" className={`cu-kebab${open ? ' is-open' : ''}`} onClick={t} aria-label="Content actions" aria-haspopup="menu" aria-expanded={open}><MoreHorizontal size={16} /></button>
@@ -265,7 +267,7 @@ const Promos = () => {
               <div className="cz-menu-group"><MenuItem icon={Trash2} tone="danger" label="Delete" onClick={() => remove(c)} close={close} /></div>
             </>
           )}
-        </Dropdown>
+        </Dropdown>}
         </div>
       </li>
     );
@@ -290,7 +292,7 @@ const Promos = () => {
                 <span className="or-stat"><CalendarClock size={13} /><b>{scheduled}</b> scheduled</span>
               </div>
             </div>
-            <button type="button" className="or-cta" onClick={() => setEditing({ type: tab === 'popup' ? 'popup' : tab === 'other' ? 'other' : 'promo' })}><Plus size={14} /> Add content</button>
+            {canManage && <button type="button" className="or-cta" onClick={() => setEditing({ type: tab === 'popup' ? 'popup' : tab === 'other' ? 'other' : 'promo' })}><Plus size={14} /> Add content</button>}
           </div>
 
           <div className="or-bar">
@@ -320,7 +322,7 @@ const Promos = () => {
                   <span className="bn-empty-art"><Tag size={24} /></span>
                   <b>Add your first promo</b>
                   <small>Put a card on the app's Home screen, or show a pop-up when customers open the app. Good for double-ticket weekends, new drops and draw dates.</small>
-                  <button type="button" className="cz-btn cz-btn-primary" onClick={() => setEditing({ type: 'promo' })}><Plus /> Add content</button>
+                  {canManage && <button type="button" className="cz-btn cz-btn-primary" onClick={() => setEditing({ type: 'promo' })}><Plus /> Add content</button>}
                 </section>
               ) : shownGroups.length === 0 ? (
                 <section className="bn-card bn-empty pm-no-match">
@@ -337,7 +339,7 @@ const Promos = () => {
                     <div className="bn-card-head">
                       <h2><g.icon size={14} />{g.title}</h2>
                       <span>{g.note}</span>
-                      {g.value !== 'other' && <button type="button" className="or-cta pm-add" onClick={() => setEditing({ type: g.value })}><Plus size={13} />Add</button>}
+                      {g.value !== 'other' && canManage && <button type="button" className="or-cta pm-add" onClick={() => setEditing({ type: g.value })}><Plus size={13} />Add</button>}
                     </div>
                     {list.length ? (
                       <ul className="bn-list">{list.map((c, i) => row(c, i, active))}</ul>

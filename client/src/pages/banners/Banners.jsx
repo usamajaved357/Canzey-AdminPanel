@@ -15,6 +15,7 @@ import '../orders/Orders.css';
 import '../customers/Customers.css';
 import '../../components/ui/ToggleSwitch.css';
 import './Banners.css';
+import useAccess from '../../utils/useAccess';
 
 const BANNERS_URL = `${API_BASE_URL}/api/admin/banners`;
 
@@ -32,6 +33,7 @@ const putBanner = (b, changes) => {
 };
 
 const Banners = () => {
+  const { canManage } = useAccess('banners');
   const [banners, setBanners] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -142,7 +144,7 @@ const Banners = () => {
       >
         {isLive ? <span className="bn-pos" title={`Shown ${i + 1}${['st', 'nd', 'rd'][i] || 'th'} in the carousel`}>{i + 1}</span> : <span className="bn-pos is-off"><EyeOff size={12} /></span>}
 
-        <button type="button" className="bn-thumb" onClick={() => setEditing(b)} aria-label={`Edit ${b.title || 'banner'}`}>
+        <button type="button" className="bn-thumb" onClick={() => canManage && setEditing(b)} disabled={!canManage} aria-label={canManage ? `Edit ${b.title || 'banner'}` : (b.title || 'Banner')}>
           <img src={assetUrl(b.image_url)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
         </button>
 
@@ -156,20 +158,20 @@ const Banners = () => {
 
         <label className="bn-switch" title={b.is_active ? 'Live in the app. Click to hide.' : 'Hidden. Click to show it in the app.'}>
           <span className="toggle-switch">
-            <input type="checkbox" checked={Boolean(b.is_active)} disabled={busy === b.id} onChange={() => toggle(b)} />
+            <input type="checkbox" checked={Boolean(b.is_active)} disabled={busy === b.id || !canManage} onChange={() => toggle(b)} />
             <span className="slider" />
           </span>
           <span className={`bn-state${b.is_active ? ' is-on' : ''}`}>{b.is_active ? 'Live' : 'Hidden'}</span>
         </label>
 
-        {!isLive ? <span className="bn-order is-empty" aria-hidden="true" /> : (
+        {!isLive || !canManage ? <span className="bn-order is-empty" aria-hidden="true" /> : (
           <span className="bn-order">
             <button type="button" onClick={() => reorder(b, i - 1)} disabled={i === 0} aria-label="Move up" title="Show earlier"><ArrowUp size={13} /></button>
             <button type="button" onClick={() => reorder(b, i + 1)} disabled={i === list.length - 1} aria-label="Move down" title="Show later"><ArrowDown size={13} /></button>
           </span>
         )}
 
-        <Dropdown
+        {!canManage ? <span className="cu-kebab is-spacer" aria-hidden="true" /> : <Dropdown
           label="Banner actions"
           button={({ open, toggle: t }) => (
             <button type="button" className={`cu-kebab${open ? ' is-open' : ''}`} onClick={t} aria-label="Banner actions" aria-haspopup="menu" aria-expanded={open}><MoreHorizontal size={16} /></button>
@@ -183,7 +185,7 @@ const Banners = () => {
               <div className="cz-menu-group"><MenuItem icon={Trash2} tone="danger" label="Delete" onClick={() => remove(b)} close={close} /></div>
             </>
           )}
-        </Dropdown>
+        </Dropdown>}
       </li>
     );
   };
@@ -204,7 +206,7 @@ const Banners = () => {
                 <span className="or-stat"><Timer size={13} />Rotates every <b>{ROTATE_MS / 1000}s</b></span>
               </div>
             </div>
-            <button type="button" className="or-cta" onClick={() => setEditing('new')}><Plus size={14} /> Add banner</button>
+            {canManage && <button type="button" className="or-cta" onClick={() => setEditing('new')}><Plus size={14} /> Add banner</button>}
           </div>
         </div>
 
@@ -218,14 +220,14 @@ const Banners = () => {
                   <span className="bn-empty-art"><ImageIcon size={26} /></span>
                   <b>Add your first banner</b>
                   <small>Banners rotate at the top of the app's Home screen. Use them for a new prize, a draw date or new T-shirts.</small>
-                  <button type="button" className="cz-btn cz-btn-primary" onClick={() => setEditing('new')}><Plus /> Add banner</button>
+                  {canManage && <button type="button" className="cz-btn cz-btn-primary" onClick={() => setEditing('new')}><Plus /> Add banner</button>}
                 </section>
               ) : (
                 <>
                   <section className="bn-card">
                     <div className="bn-card-head">
                       <h2>In the app</h2>
-                      <span>{live.length ? 'Shown in this order. Use the arrows to change it.' : 'Nothing live. Turn a banner on to show it.'}</span>
+                      <span>{live.length ? (canManage ? 'Shown in this order. Use the arrows to change it.' : 'Shown in this order.') : canManage ? 'Nothing live. Turn a banner on to show it.' : 'Nothing live right now.'}</span>
                     </div>
                     {live.length > 0 ? (
                       <ul className="bn-list">{live.map((b, i, l) => row(b, i, l, true))}</ul>

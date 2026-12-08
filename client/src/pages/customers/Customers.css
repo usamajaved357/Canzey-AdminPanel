@@ -199,3 +199,4 @@
 }
 .cm-fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .cm-fieldset:disabled .cz-input, .cm-fieldset:disabled input, .cm-fieldset:disabled select { background: var(--cz-sunken); color: var(--cz-ink-2); cursor: default; }
+.cu-kebab.is-spacer { visibility: hidden; pointer-events: none; }

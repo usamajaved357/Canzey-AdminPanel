@@ -15,6 +15,7 @@ import '../orders/Orders.css';
 import '../customers/Customers.css';
 import './Notifications.css';
 import SearchClear from '../../components/ui/SearchClear';
+import useAccess from '../../utils/useAccess';
 
 // Where a tap takes the customer (values are the routes the app understands).
 const ROUTES = [
@@ -61,6 +62,7 @@ const agoLabel = (iso) => {
 const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
 
 const Notifications = () => {
+  const { canManage } = useAccess('notifications');
   const [audience, setAudience] = useState('all'); // all | pick
   const [form, setForm] = useState(EMPTY);
   const [customers, setCustomers] = useState([]);
@@ -267,9 +269,10 @@ const Notifications = () => {
         </div>
 
         <div className="or-scroll nt-scroll">
-        <div className="nt-grid">
+        <div className={`nt-grid${canManage ? '' : ' is-view'}`}>
           {/* ───────── composer ───────── */}
           <div className="nt-main">
+          {canManage ? (
           <section className="nt-card nt-compose">
             <div className="nt-step">
               <div className="nt-step-head"><span className="nt-step-n">1</span><h2>Who gets it</h2></div>
@@ -434,6 +437,12 @@ const Notifications = () => {
             </div>
           </section>
 
+          ) : (
+            <section className="nt-card nt-viewonly">
+              <Eye size={16} />
+              <span><b>You can see what was sent</b><small>Sending needs Manage access to Notifications. Ask an admin if you need it.</small></span>
+            </section>
+          )}
 
           {/* ───────── history ───────── */}
           <div className="nt-lower">
@@ -487,7 +496,7 @@ const Notifications = () => {
           </div>
 
           {/* ───────── preview ───────── */}
-          <aside className="nt-side">
+          {canManage && <aside className="nt-side">
             <div className="nt-preview">
               <div className="nt-preview-head"><Smartphone size={13} />How it looks on a phone</div>
               <div className="nt-preview-wall">
@@ -526,7 +535,7 @@ const Notifications = () => {
                 <button type="button" className="nt-result-x" onClick={() => setResult(null)} aria-label="Dismiss"><X size={13} /></button>
               </div>
             )}
-          </aside>
+          </aside>}
         </div>
         </div>
       </div>
