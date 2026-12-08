@@ -224,3 +224,15 @@
 .cz-media-tile { position: relative; aspect-ratio: 1 / 1; border-radius: var(--cz-radius); overflow: hidden; background: var(--cz-sunken); border: 1px solid var(--cz-line); }
 .cz-media-tile img { width: 100%; height: 100%; object-fit: cover; }
 .cz-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+
+/* ✕ that clears a search field (components/ui/SearchClear.jsx) */
+.cz-search-clear { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); z-index: 1; width: 18px; height: 18px; flex: none; padding: 0; border: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--cz-sunken); color: var(--cz-muted); cursor: pointer; transition: background .12s ease, color .12s ease; }
+button.cz-search-clear svg { position: static; left: auto; top: auto; transform: none; width: 12px; height: 12px; color: inherit; pointer-events: none; }
+.cz-search-clear:hover { background: var(--cz-line); color: var(--cz-ink); }
+.cz-search-clear:focus-visible { outline: none; box-shadow: var(--cz-focus); }
+.cz-search-clear.is-inline { position: static; transform: none; }
+/* room for the ✕ inside the fields that have one */
+:is(.or-search, .cz-input-icon, .nt-find, .lp-menu-search):has(.cz-search-clear) input { padding-right: 30px; }
+.cz-input-icon .cz-search-clear { right: 9px; width: 20px; height: 20px; }
+.nt-find > .cz-search-clear { right: 10px; width: 20px; height: 20px; }
+.lp-menu-search > .cz-search-clear { right: 15px; }

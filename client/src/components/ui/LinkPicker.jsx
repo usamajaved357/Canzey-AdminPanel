@@ -1,8 +1,11 @@
-import React, { useMemo } from 'react';
-import { Link2Off, Smartphone, Shirt, Globe2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Link2Off, Smartphone, Shirt, Globe2, ChevronDown, Search, Check } from 'lucide-react';
+import Dropdown from './Dropdown';
+import { formatIQD } from '../../utils/money';
 import { SCREENS, assetUrl, parseLink } from '../../utils/appLinks';
-import { imageOf } from '../../pages/products/productUtils';
+import { imageOf, priceOf, statusOf } from '../../pages/products/productUtils';
 import './LinkPicker.css';
+import SearchClear from './SearchClear';
 
 const KINDS = [
   { value: 'none', label: 'Nothing', icon: Link2Off },
@@ -35,10 +38,77 @@ export const linkProblem = (v) => {
  * "When a customer taps it": nothing, an app screen, a T-shirt or a website.
  * Saves the same link formats the app's banner/promo handler opens.
  */
+const Thumb = ({ p }) => (
+  <span className="lp-thumb">{p && imageOf(p) ? <img src={assetUrl(imageOf(p))} alt="" /> : <Shirt size={16} />}</span>
+);
+
+const productSub = (p) => {
+  const st = statusOf(p);
+  return { status: st, text: `#${p.id}${priceOf(p) ? ` · ${formatIQD(priceOf(p))}` : ''}` };
+};
+
+/** Searchable T-shirt list with pictures; shows which ones customers can't see. */
+const ProductPicker = ({ products, value, onChange, error }) => {
+  const [q, setQ] = useState('');
+  const chosen = products.find(p => String(p.id) === String(value));
+  // On sale first, then the rest.
+  const list = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    const hit = products.filter(p => !t || String(p.name).toLowerCase().includes(t) || String(p.id) === t.replace('#', ''));
+    return [...hit.filter(p => p.status === 'active'), ...hit.filter(p => p.status !== 'active')];
+  }, [products, q]);
+  const sub = chosen && productSub(chosen);
+
+  return (
+    <Dropdown
+      match
+      label="T-shirts"
+      button={({ open, toggle }) => (
+        <button type="button" className={`lp-pick${open ? ' is-open' : ''}${error ? ' has-error' : ''}`} onClick={() => { setQ(''); toggle(); }} aria-haspopup="menu" aria-expanded={open}>
+          <Thumb p={chosen} />
+          {chosen ? (
+            <span className="lp-pick-text">
+              <b>{chosen.name}</b>
+              <small>{sub.text}{chosen.status !== 'active' && <em className={`is-${sub.status.tone}`}>{sub.status.label}</em>}</small>
+            </span>
+          ) : (
+            <span className="lp-pick-text is-empty"><b>Choose a T-shirt</b><small>{products.length} in the shop</small></span>
+          )}
+          <span className="lp-pick-chev"><ChevronDown size={15} /></span>
+        </button>
+      )}
+    >
+      {(close) => (
+        <div className="lp-menu">
+          <label className="lp-menu-search">
+            <Search size={13} />
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search T-shirts or #id" />
+            <SearchClear value={q} onClear={() => setQ('')} />
+          </label>
+          {list.length === 0 && <span className="lp-menu-none">No T-shirt matches “{q}”.</span>}
+          {list.map(p => {
+            const ps = productSub(p);
+            const on = String(p.id) === String(value);
+            return (
+              <button key={p.id} type="button" role="menuitem" className={`lp-menu-item${on ? ' is-on' : ''}`} onClick={() => { onChange(String(p.id)); close(); }}>
+                <Thumb p={p} />
+                <span className="lp-pick-text">
+                  <b>{p.name}</b>
+                  <small>{ps.text}{p.status !== 'active' && <em className={`is-${ps.status.tone}`}>{ps.status.label}</em>}</small>
+                </span>
+                {on && <span className="lp-menu-check"><Check size={11} strokeWidth={3} /></span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </Dropdown>
+  );
+};
+
 const LinkPicker = ({ value, onChange, products = [], error, noneNote = 'Nothing opens when it’s tapped.', hideNone = false }) => {
   const set = (patch) => onChange({ ...value, ...patch });
   const sorted = useMemo(() => [...products].sort((a, b) => String(a.name).localeCompare(String(b.name))), [products]);
-  const chosen = products.find(p => String(p.id) === String(value.productId));
   const kinds = hideNone ? KINDS.filter(k => k.value !== 'none') : KINDS;
 
   return (
@@ -65,13 +135,7 @@ const LinkPicker = ({ value, onChange, products = [], error, noneNote = 'Nothing
       )}
 
       {value.kind === 'product' && (
-        <div className="lp-product">
-          <span className="lp-product-thumb">{chosen && imageOf(chosen) ? <img src={assetUrl(imageOf(chosen))} alt="" /> : <Shirt size={16} />}</span>
-          <select className={`lp-input${error ? ' has-error' : ''}`} value={value.productId} onChange={(e) => set({ productId: e.target.value })} aria-label="T-shirt">
-            <option value="">Choose a T-shirt…</option>
-            {sorted.map(p => <option key={p.id} value={p.id}>{p.name} (#{p.id})</option>)}
-          </select>
-        </div>
+        <ProductPicker products={sorted} value={value.productId} onChange={(id) => set({ productId: id })} error={error} />
       )}
 
       {value.kind === 'web' && (

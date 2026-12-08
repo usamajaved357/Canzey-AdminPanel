@@ -14,6 +14,7 @@ import { IRAQ_TZ } from '../../utils/time';
 import '../orders/Orders.css';
 import '../customers/Customers.css';
 import './Notifications.css';
+import SearchClear from '../../components/ui/SearchClear';
 
 // Where a tap takes the customer (values are the routes the app understands).
 const ROUTES = [
@@ -298,6 +299,7 @@ const Notifications = () => {
                       onKeyDown={(e) => { if (e.key === 'Escape') setFindOpen(false); if (e.key === 'Enter' && matches[0]) { e.preventDefault(); setPicked(p => [...p, matches[0].id]); setFind(''); } }}
                       aria-label="Search customers"
                     />
+                    <SearchClear value={find} onClear={() => setFind('')} />
                     {findOpen && (
                       <ul className="nt-find-list" role="listbox">
                         {matches.length === 0 ? (

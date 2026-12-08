@@ -22,6 +22,7 @@ import '../orders/Orders.css';
 import '../customers/Customers.css';
 import '../campaigns/Campaigns.css';
 import './Products.css';
+import SearchClear from '../../components/ui/SearchClear';
 
 const CARD_PAGE_SIZES = [12, 24, 48, 96];
 
@@ -243,6 +244,7 @@ const Products = () => {
               <div className="or-search">
                 <Search size={13} />
                 <input type="text" placeholder="Name, SKU, prize or ID" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search T-shirts" />
+                <SearchClear value={search} onClear={() => setSearch('')} />
               </div>
               <Dropdown
                 label="Sort T-shirts"

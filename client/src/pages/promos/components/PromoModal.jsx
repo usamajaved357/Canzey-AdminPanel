@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle, Smartphone, Eye, EyeOff, Info, Infinity as Always, CalendarRange, ChevronDown, KeyRound, PlayCircle, Megaphone,
-  MessageSquare, Archive,
+  MessageSquare, Archive, SlidersHorizontal, ArrowUp, ArrowDown, Hash,
 } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import { API_BASE_URL, getAuthHeaders } from '../../../config/api';
@@ -17,6 +17,8 @@ const KINDS = [
 ];
 const LEGACY = ['ad', 'notification', 'banner'];
 const LIMITS = { promo: { title: 32, body: 80 }, popup: { title: 50, body: 220 }, other: { title: 80, body: 500 } };
+
+const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) || n % 10 > 3 ? 0 : n % 10]}`;
 
 const Counter = ({ n, max }) => <em className={n > max ? 'is-over' : ''}>{n}/{max}</em>;
 
@@ -46,6 +48,20 @@ const PromoModal = ({ item, type, items, products, banner, nextPriority, onClose
   const known = KNOWN_KEYS[keyName];
   const limits = LIMITS[kind] || LIMITS.other;
   const legacy = LEGACY.includes(kind);
+
+  // Position among the other switched-on items of this type (the app's order: priority, then newest).
+  const place = useMemo(() => {
+    const p = Number(priority) || 0;
+    const others = items.filter(c => c.id !== item?.id && c.content_type === kind && c.status === 'active').sort(byPriority);
+    const before = (o) => Number(o.priority) > p || (Number(o.priority) === p && item && o.id > item.id);
+    const aheadList = others.filter(before);
+    const behindList = others.filter(o => !before(o));
+    return { at: aheadList.length + 1, of: others.length + 1, ahead: aheadList[aheadList.length - 1], behind: behindList[0] };
+  }, [items, item, kind, priority]);
+  const move = (dir) => {
+    const n = dir < 0 ? place.ahead : place.behind;
+    if (n) setPriority((Number(n.priority) || 0) + (dir < 0 ? 1 : -1));
+  };
 
   const draft = { id: item?.id ?? 'draft', title: title.trim(), description: body.trim(), hasLink: Boolean(link) };
   // Where this one lands among the other live cards (same order as the app).
@@ -180,7 +196,7 @@ const PromoModal = ({ item, type, items, products, banner, nextPriority, onClose
               products={products}
               error={errors.link}
               hideNone={kind === 'promo'}
-              noneNote={kind === 'popup' ? 'The pop-up only has a “Got it” button.' : 'No link saved.'}
+              noneNote={kind === 'popup' ? 'The pop-up only has a “Got it” button.' : kind === 'promo' ? 'Choose what opens. Without a link the app hides this card.' : 'No link saved.'}
             />
           </div>
 
@@ -217,19 +233,38 @@ const PromoModal = ({ item, type, items, products, banner, nextPriority, onClose
           {kind !== 'other' && (
             <div className={`pmm-more${more ? ' is-open' : ''}`}>
               <button type="button" className="pmm-more-btn" onClick={() => setMore(m => !m)} aria-expanded={more}>
-                <ChevronDown size={14} />More settings<small>Key {keyName || '—'} · order {priority}</small>
+                <span className="pmm-more-ico"><SlidersHorizontal size={14} /></span>
+                <span className="pmm-more-title">More settings<small>Position and key</small></span>
+                {!more && <span className="pmm-more-sum"><b>{ordinal(place.at)}</b> of {place.of}<i />{keyName || '—'}</span>}
+                <ChevronDown size={15} className="pmm-more-chev" />
               </button>
               {more && (
                 <div className="pmm-more-body">
-                  <label className="bnm-field">
-                    <span className="bnm-label">Key<em>{keyTouched ? 'Set by you' : 'Made from the title'}</em></span>
-                    <input className={`bnm-input pmm-mono${errors.key ? ' has-error' : ''}`} value={keyName} onChange={(e) => { setKey(e.target.value.toLowerCase().replace(/\s+/g, '_')); setKeyTouched(true); }} maxLength={100} />
-                    {errors.key && <span className="bnm-error">{errors.key}</span>}
-                  </label>
-                  <label className="bnm-field">
-                    <span className="bnm-label">Order<em>Higher shows first</em></span>
-                    <input className="bnm-input" type="number" value={priority} onChange={(e) => setPriority(e.target.value)} />
-                  </label>
+                  <div className="pmm-set">
+                    <span className="pmm-set-text">
+                      <b>Position</b>
+                      <small>{place.of > 1 ? `Where it shows among the ${place.of} ${kind === 'popup' ? 'switched-on pop-ups' : 'switched-on home cards'}.` : `It's the only switched-on ${kind === 'popup' ? 'pop-up' : 'home card'}.`}</small>
+                    </span>
+                    <span className="pmm-stepper">
+                      <button type="button" onClick={() => move(-1)} disabled={!place.ahead} aria-label="Show earlier" title="Show earlier"><ArrowUp size={14} /></button>
+                      <span className="pmm-stepper-val"><b>{ordinal(place.at)}</b><small>of {place.of}</small></span>
+                      <button type="button" onClick={() => move(1)} disabled={!place.behind} aria-label="Show later" title="Show later"><ArrowDown size={14} /></button>
+                    </span>
+                  </div>
+                  <div className="pmm-set">
+                    <span className="pmm-set-text">
+                      <b>Key</b>
+                      <small>
+                        {keyTouched ? 'Its internal name.' : 'Made from the title.'} Customers never see it.
+                        {keyTouched && !item && <> <button type="button" className="pmm-link" onClick={() => { setKeyTouched(false); setErrors(e => ({ ...e, key: undefined })); }}>Use the title again</button></>}
+                      </small>
+                    </span>
+                    <span className="pmm-key">
+                      <Hash size={13} />
+                      <input className={`pmm-key-input${errors.key ? ' has-error' : ''}`} value={keyName} onChange={(e) => { setKey(e.target.value.toLowerCase().replace(/\s+/g, '_')); setKeyTouched(true); }} maxLength={100} aria-label="Key" spellCheck={false} />
+                    </span>
+                  </div>
+                  {errors.key && <span className="bnm-error pmm-set-error">{errors.key}</span>}
                 </div>
               )}
             </div>

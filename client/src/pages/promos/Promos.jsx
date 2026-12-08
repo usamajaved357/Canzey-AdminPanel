@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Plus, Pencil, Trash2, Search, Eye, EyeOff, ArrowUp, ArrowDown, MoreHorizontal, Smartphone, Megaphone,
-  MessageSquare, CalendarClock, Clock, ExternalLink, AlertTriangle, KeyRound, Tag,
+  MessageSquare, CalendarClock, Clock, ExternalLink, AlertTriangle, KeyRound, Tag, X,
 } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import Toast from '../../components/ui/Toast';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import Dropdown, { MenuItem } from '../../components/ui/Dropdown';
+import Tabs from '../../components/ui/Tabs';
 import PromoModal from './components/PromoModal';
 import { PromoCard, PopupDialog, HomeWithPromos, PopupScreen } from './components/PromoPreview';
 import { API_BASE_URL, API_ENDPOINTS, getAuthHeaders } from '../../config/api';
@@ -18,6 +19,7 @@ import '../orders/Orders.css';
 import '../customers/Customers.css';
 import '../../components/ui/ToggleSwitch.css';
 import './Promos.css';
+import SearchClear from '../../components/ui/SearchClear';
 
 const CONTENT_URL = `${API_BASE_URL}/api/content/admin`;
 const JSON_HEADERS = () => ({ ...getAuthHeaders(), 'Content-Type': 'application/json' });
@@ -185,48 +187,69 @@ const Promos = () => {
   const mini = (c) => {
     if (c.content_type === 'promo') return <div className="pm-mini is-card"><PromoCard {...cardOf(c)} /></div>;
     if (c.content_type === 'popup') return <div className="pm-mini is-popup"><PopupDialog {...cardOf(c)} /></div>;
-    return <div className="pm-mini is-key"><KeyRound size={15} /><code>{c.key_name}</code></div>;
+    const place = placeOf(c);
+    return (
+      <div className={`pm-mini is-key${place.unused ? ' is-unused' : ''}`}>
+        <span className="pm-key-ico"><place.icon size={15} /></span>
+        <span className="pm-key-text"><code>{c.key_name}</code><small>{place.short || place.text}</small></span>
+      </div>
+    );
   };
 
   const row = (c, i, active) => {
     const state = stateOf(c, now);
     const link = promoLink(c.metadata);
     const L = linkLabel(link, products);
-    const place = placeOf(c);
     const g = groupOf(c);
     const orderable = g !== 'other' && c.status === 'active';
     const noLink = c.content_type === 'promo' && !link;
+    // A live home card without a link is skipped by the app.
+    const shown = noLink && state === 'live' ? 'hidden' : state;
+    const label = shown === 'hidden' ? 'Hidden in the app' : STATE_LABEL[state];
     return (
       <li key={c.id} className={`pm-row${c.status === 'active' ? '' : ' is-off'}${focus === c.id ? ' is-focus' : ''}`} onMouseEnter={() => hover(c)}>
+        {orderable
+          ? <span className="bn-pos" title={`Shown ${i + 1}${['st', 'nd', 'rd'][i] || 'th'}`}>{i + 1}</span>
+          : <span className="bn-pos is-off">{g === 'other' ? <KeyRound size={12} /> : <EyeOff size={12} />}</span>}
+
         <button type="button" className="pm-mini-btn" onClick={() => setEditing(c)} aria-label={`Edit ${c.title}`}>{mini(c)}</button>
 
         <div className="pm-info">
           <div className="pm-name-row">
-            <b className="pm-name">{c.title}</b>
-            <span className={`pm-state is-${state}`}>{STATE_LABEL[state]}</span>
+            <b className="pm-name" title={c.title}>{c.title}</b>
+            <span className={`pm-state is-${shown}`}>{label}</span>
           </div>
-          {c.description ? <span className="pm-desc">{c.description}</span> : null}
           <div className="pm-meta">
-            <span className={`pm-chip${place.unused ? ' is-muted' : ''}`}><place.icon size={12} />{place.text}</span>
-            <span className={`pm-chip is-link${L.muted ? ' is-muted' : ''}`} title={link || 'Nothing opens'}><L.icon size={12} />{L.muted ? 'No link' : <>Opens <em>{L.text}</em></>}{L.external && <ExternalLink size={11} />}</span>
-            <span className={`pm-chip is-plain${state === 'ended' ? ' is-warn' : ''}`}>{state === 'scheduled' ? <CalendarClock size={12} /> : <Clock size={12} />}{scheduleText(c)}</span>
+            {noLink ? (
+              <span className="pm-meta-item is-warn">
+                <AlertTriangle size={13} />Needs a link
+                <button type="button" className="pm-fix" onClick={() => setEditing(c)}>Add link</button>
+              </span>
+            ) : (
+              <span className={`pm-meta-item${L.muted ? ' is-muted' : ' is-link'}`} title={link || 'Nothing opens'}>
+                <L.icon size={13} />{L.muted ? 'No link' : <span className="pm-ellipsis">Opens <em>{L.text}</em></span>}{L.external && <ExternalLink size={11} />}
+              </span>
+            )}
+            <span className={`pm-meta-item${state === 'ended' ? ' is-warn' : state === 'scheduled' ? ' is-blue' : ''}`}>
+              {state === 'scheduled' ? <CalendarClock size={13} /> : <Clock size={13} />}<span className="pm-ellipsis">{scheduleText(c)}</span>
+            </span>
           </div>
-          {noLink && <span className="pm-warn"><AlertTriangle size={12} />Not shown in the app: home cards need a link. <button type="button" onClick={() => setEditing(c)}>Add a link</button></span>}
         </div>
 
-        <label className="bn-switch" title={c.status === 'active' ? 'On. Click to switch it off.' : 'Off. Click to switch it on.'}>
-          <span className="toggle-switch">
-            <input type="checkbox" checked={c.status === 'active'} disabled={busy === c.id} onChange={() => toggle(c)} />
-            <span className="slider" />
-          </span>
-        </label>
+        <div className="pm-controls">
+          <label className="pm-switch" title={c.status === 'active' ? 'On. Click to switch it off.' : 'Off. Click to switch it on.'}>
+            <span className="toggle-switch">
+              <input type="checkbox" checked={c.status === 'active'} disabled={busy === c.id} onChange={() => toggle(c)} aria-label={c.status === 'active' ? 'Switch off' : 'Switch on'} />
+              <span className="slider" />
+            </span>
+          </label>
 
-        {!orderable ? <span className="bn-order is-empty" aria-hidden="true" /> : (
-          <span className="bn-order">
-            <button type="button" onClick={() => reorder(c, i - 1)} disabled={i === 0} aria-label="Move up" title="Show earlier"><ArrowUp size={13} /></button>
-            <button type="button" onClick={() => reorder(c, i + 1)} disabled={i === active - 1} aria-label="Move down" title="Show later"><ArrowDown size={13} /></button>
-          </span>
-        )}
+          {!orderable ? <span className="pm-order is-empty" aria-hidden="true" /> : (
+            <span className="pm-order">
+              <button type="button" onClick={() => reorder(c, i - 1)} disabled={i === 0} aria-label="Move up" title="Show earlier"><ArrowUp size={13} /></button>
+              <button type="button" onClick={() => reorder(c, i + 1)} disabled={i === active - 1} aria-label="Move down" title="Show later"><ArrowDown size={13} /></button>
+            </span>
+          )}
 
         <Dropdown
           label="Content actions"
@@ -243,11 +266,13 @@ const Promos = () => {
             </>
           )}
         </Dropdown>
+        </div>
       </li>
     );
   };
 
-  const shownGroups = GROUPS.filter(g => (tab === 'all' || tab === g.value) && (tab !== 'all' || counts[g.value] > 0 || g.value !== 'other'));
+  const shownGroups = GROUPS.filter(g => (tab === 'all' || tab === g.value)
+    && (q ? listOf(g.value).length > 0 : (tab !== 'all' || counts[g.value] > 0 || g.value !== 'other')));
 
   return (
     <Layout fill>
@@ -267,25 +292,27 @@ const Promos = () => {
             </div>
             <button type="button" className="or-cta" onClick={() => setEditing({ type: tab === 'popup' ? 'popup' : tab === 'other' ? 'other' : 'promo' })}><Plus size={14} /> Add content</button>
           </div>
+
+          <div className="or-bar">
+            <Tabs
+              label="Filter by type"
+              value={tab}
+              onChange={setTab}
+              items={[{ value: 'all', label: 'All', count: items.length }, ...GROUPS.map(g => ({ value: g.value, label: g.title, count: counts[g.value] }))]}
+            />
+            <div className="or-bar-right">
+              <div className="or-search pm-search">
+                <Search size={13} />
+                <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Title, message or key" aria-label="Search content" />
+                <SearchClear value={query} onClear={() => setQuery('')} />
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="or-scroll pm-scroll">
           <div className="bn-grid">
             <div className="bn-main">
-              <div className="pm-toolbar">
-                <div className="pm-tabs" role="tablist" aria-label="Filter">
-                  {[{ value: 'all', label: 'All', n: items.length }, ...GROUPS.map(g => ({ value: g.value, label: g.title, n: counts[g.value] }))].map(t => (
-                    <button key={t.value} type="button" role="tab" aria-selected={tab === t.value} className={`pm-tab${tab === t.value ? ' is-on' : ''}`} onClick={() => setTab(t.value)}>
-                      {t.label}<span>{t.n}</span>
-                    </button>
-                  ))}
-                </div>
-                <label className="pm-search">
-                  <Search size={14} />
-                  <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search title, message or key" />
-                </label>
-              </div>
-
               {loading ? (
                 <section className="bn-card"><div className="cz-loading"><span className="cz-spinner" /> Loading content</div></section>
               ) : items.length === 0 ? (
@@ -295,6 +322,13 @@ const Promos = () => {
                   <small>Put a card on the app's Home screen, or show a pop-up when customers open the app. Good for double-ticket weekends, new drops and draw dates.</small>
                   <button type="button" className="cz-btn cz-btn-primary" onClick={() => setEditing({ type: 'promo' })}><Plus /> Add content</button>
                 </section>
+              ) : shownGroups.length === 0 ? (
+                <section className="bn-card bn-empty pm-no-match">
+                  <Search size={22} />
+                  <b>Nothing matches “{query.trim()}”</b>
+                  <small>Search looks at titles, messages and keys{tab !== 'all' ? ' in this tab' : ''}.</small>
+                  <button type="button" className="or-cta" onClick={() => setQuery('')}><X size={13} />Clear search</button>
+                </section>
               ) : shownGroups.map(g => {
                 const list = listOf(g.value);
                 const active = list.filter(c => c.status === 'active').length;
@@ -303,7 +337,7 @@ const Promos = () => {
                     <div className="bn-card-head">
                       <h2><g.icon size={14} />{g.title}</h2>
                       <span>{g.note}</span>
-                      {g.value !== 'other' && <button type="button" className="pm-add" onClick={() => setEditing({ type: g.value })}><Plus size={13} />Add</button>}
+                      {g.value !== 'other' && <button type="button" className="or-cta pm-add" onClick={() => setEditing({ type: g.value })}><Plus size={13} />Add</button>}
                     </div>
                     {list.length ? (
                       <ul className="bn-list">{list.map((c, i) => row(c, i, active))}</ul>
@@ -320,8 +354,7 @@ const Promos = () => {
                 <div className="bn-preview-head pm-preview-head">
                   <Smartphone size={13} />How it looks in the app
                   <span className="pm-seg">
-                    <button type="button" className={view === 'home' ? 'is-on' : ''} onClick={() => setView('home')}>Home</button>
-                    <button type="button" className={view === 'popup' ? 'is-on' : ''} onClick={() => setView('popup')}>Pop-up</button>
+                    <Tabs label="Preview" value={view} onChange={setView} items={[{ value: 'home', label: 'Home' }, { value: 'popup', label: 'Pop-up' }]} />
                   </span>
                 </div>
                 <div className="bn-preview-body">

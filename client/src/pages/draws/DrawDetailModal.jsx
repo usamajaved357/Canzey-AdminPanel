@@ -6,6 +6,7 @@ import {
 import Modal from '../../components/ui/Modal';
 import { API_BASE_URL, getImageUrl } from '../../config/api';
 import SalesBar from '../campaigns/SalesBar';
+import SearchClear from '../../components/ui/SearchClear';
 import {
   DRAW_STAGE, drawImage, fmtDrawDate, fmtShort, relative, randomIndex, ticketsCsv,
 } from './drawUtils';
@@ -243,6 +244,7 @@ const DrawDetailModal = ({ draw: d, ask, onClose, onPrize, onShirt, onOrder, onT
                 <div className="or-search drw-tk-search">
                   <Search size={13} />
                   <input type="text" placeholder="Ticket, name, phone or order" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(PAGE); }} aria-label="Search tickets" />
+                  <SearchClear value={query} onClear={() => { setQuery(''); setLimit(PAGE); }} />
                 </div>
               )}
               {shown.length === 0 ? (

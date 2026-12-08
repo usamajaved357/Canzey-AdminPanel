@@ -9,6 +9,7 @@ import Tabs from '../../components/ui/Tabs';
 import Modal from '../../components/ui/Modal';
 import './Users.css';
 import { IRAQ_TZ } from '../../utils/time';
+import SearchClear from '../../components/ui/SearchClear';
 
 // Admin panel users (admin_users table). Customers live on the Customers page.
 const ROLES = ['super_admin', 'admin', 'manager', 'staff'];
@@ -177,6 +178,7 @@ const Users = () => {
                 onChange={(e) => setSearchTerm(e.target.value)}
                 aria-label="Search admin users"
               />
+              <SearchClear value={searchTerm} onClear={() => setSearchTerm('')} />
             </div>
             <select className="cz-select users-filter" value={filterRole} onChange={(e) => setFilterRole(e.target.value)} aria-label="Filter by role">
               <option value="all">All roles</option>

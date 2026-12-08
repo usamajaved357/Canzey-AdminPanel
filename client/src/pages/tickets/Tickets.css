@@ -8,12 +8,6 @@
 .tk-muted { color: var(--cz-faint) !important; font-weight: 500 !important; }
 
 /* ───────── toolbar ───────── */
-.tk-page .or-search { position: relative; }
-.tk-page .or-search input { padding-right: 28px; }
-.tk-search-clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--cz-sunken); color: var(--cz-muted); cursor: pointer; }
-.tk-search-clear svg { position: static; color: inherit; pointer-events: none; }
-.tk-search-clear:hover { background: var(--cz-line); color: var(--cz-ink); }
-.tk-search-clear:focus-visible { outline: none; box-shadow: var(--cz-focus); }
 .tk-prize-btn span { max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tk-menu-scroll { max-height: 300px; overflow-y: auto; }
 .tk-menu-count { margin-left: auto; padding-left: 12px; font-size: 11px; font-weight: 600; color: var(--cz-faint); font-variant-numeric: tabular-nums; }

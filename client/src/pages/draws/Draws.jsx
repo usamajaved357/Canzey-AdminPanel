@@ -20,6 +20,7 @@ import '../orders/Orders.css';
 import '../customers/Customers.css';
 import '../campaigns/Campaigns.css';
 import './Draws.css';
+import SearchClear from '../../components/ui/SearchClear';
 
 const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` });
 const STAGE_ORDER = { ready: 0, selling: 1, drawn: 2 };
@@ -195,6 +196,7 @@ const Draws = () => {
               <div className="or-search">
                 <Search size={13} />
                 <input type="text" placeholder="Prize, T-shirt, winner or ticket" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search draws" />
+                <SearchClear value={search} onClear={() => setSearch('')} />
               </div>
             </div>
           </div>

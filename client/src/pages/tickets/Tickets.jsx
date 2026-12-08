@@ -19,6 +19,7 @@ import '../orders/Orders.css';
 import '../customers/Customers.css';
 import '../campaigns/Campaigns.css';
 import './Tickets.css';
+import SearchClear from '../../components/ui/SearchClear';
 
 const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` });
 
@@ -247,7 +248,7 @@ const Tickets = () => {
               <div className="or-search">
                 <Search size={13} />
                 <input type="text" placeholder="Ticket, order, name or phone" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search tickets" />
-                {search && <button type="button" className="tk-search-clear" onClick={() => setSearch('')} aria-label="Clear search"><X size={12} /></button>}
+                <SearchClear value={search} onClear={() => setSearch('')} />
               </div>
 
               <Dropdown

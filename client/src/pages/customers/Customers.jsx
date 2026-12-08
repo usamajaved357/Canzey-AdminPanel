@@ -20,6 +20,7 @@ import {
 } from './customerUtils';
 import '../orders/Orders.css';
 import './Customers.css';
+import SearchClear from '../../components/ui/SearchClear';
 
 const PAGE_SIZES = [25, 50, 100, 200];
 
@@ -238,6 +239,7 @@ const Customers = () => {
                   onChange={(e) => setSearchTerm(e.target.value)}
                   aria-label="Search customers"
                 />
+                <SearchClear value={searchTerm} onClear={() => setSearchTerm('')} />
               </div>
               <Dropdown
                 label="Sort customers"

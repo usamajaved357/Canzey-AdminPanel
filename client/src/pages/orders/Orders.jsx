@@ -13,6 +13,7 @@ import { ORDER_STATES, PAY_STATES, PAY_METHODS, STEPS, STEP_OF } from './orderSt
 import { IRAQ_TZ } from '../../utils/time';
 import { formatIQD } from '../../utils/money';
 import { downloadOrdersCsv } from './ordersCsv';
+import SearchClear from '../../components/ui/SearchClear';
 
 const PAGE_SIZES = [25, 50, 100, 200];
 
@@ -297,6 +298,7 @@ const Orders = () => {
                   onChange={(e) => setSearchTerm(e.target.value)}
                   aria-label="Search orders"
                 />
+                <SearchClear value={searchTerm} onClear={() => setSearchTerm('')} />
               </div>
               <button
                 type="button"

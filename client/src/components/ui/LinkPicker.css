@@ -18,9 +18,34 @@
 .lp-input:focus { outline: none; border-color: var(--cz-rose); background: #fff; box-shadow: var(--cz-focus); }
 .lp-input.has-error { border-color: var(--tone-red, #b42318); }
 .lp-error { font-size: 12px; color: var(--tone-red, #b42318); }
-.lp-product { display: flex; gap: 8px; align-items: center; }
-.lp-product-thumb { width: 40px; height: 40px; flex: none; border-radius: 10px; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; background: var(--cz-sunken); color: var(--cz-faint); border: 1px solid var(--cz-line); }
-.lp-product-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.lp-thumb { width: 38px; height: 38px; flex: none; border-radius: 10px; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; background: var(--cz-sunken); color: var(--cz-faint); box-shadow: inset 0 0 0 1px rgba(25, 25, 25, 0.06); }
+.lp-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.lp-pick { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 10px 8px 9px; border: 1px solid var(--cz-line); border-radius: 13px; background: #fff; font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.lp-pick:hover { border-color: var(--cz-line-strong); }
+.lp-pick.is-open, .lp-pick:focus-visible { outline: none; border-color: var(--cz-rose); box-shadow: var(--cz-focus); }
+.lp-pick.has-error { border-color: var(--tone-red, #b42318); }
+.lp-pick-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.lp-pick-text b { font-size: 13.5px; font-weight: 600; color: var(--cz-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-pick-text small { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--cz-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lp-pick-text em { font-style: normal; font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 999px; line-height: 17px; }
+.lp-pick-text em.is-amber { background: #fdf3e2; color: #93620c; }
+.lp-pick-text em.is-grey { background: var(--cz-sunken); color: var(--cz-muted); }
+.lp-pick-text.is-empty b { color: var(--cz-ink-2); }
+.lp-pick-chev { width: 28px; height: 28px; flex: none; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--cz-surface-2); color: var(--cz-muted); transition: transform .15s, background .15s; }
+.lp-pick:hover .lp-pick-chev { background: var(--cz-sunken); color: var(--cz-ink); }
+.lp-pick.is-open .lp-pick-chev { transform: rotate(180deg); }
+
+.lp-menu { display: flex; flex-direction: column; gap: 2px; }
+.lp-menu-search { position: sticky; top: -6px; z-index: 1; display: flex; align-items: center; margin: -6px -6px 4px; padding: 8px; background: #fff; border-bottom: 1px solid var(--cz-line-soft); }
+.lp-menu-search svg { position: absolute; left: 19px; color: var(--cz-faint); pointer-events: none; }
+.lp-menu-search input { width: 100%; height: 34px; padding: 0 10px 0 31px; border: 1px solid var(--cz-line); border-radius: 10px; background: var(--cz-surface-2); font: 500 13px var(--cz-font); color: var(--cz-ink); }
+.lp-menu-search input:focus { outline: none; border-color: var(--cz-rose); background: #fff; box-shadow: var(--cz-focus); }
+.lp-menu-none { padding: 14px 10px; font-size: 12.5px; color: var(--cz-muted); }
+.lp-menu-item { width: 100%; display: flex; align-items: center; gap: 11px; padding: 6px 8px 6px 6px; border: 0; border-radius: 11px; background: none; font: inherit; text-align: left; cursor: pointer; }
+.lp-menu-item .lp-thumb { width: 34px; height: 34px; border-radius: 9px; }
+.lp-menu-item:hover, .lp-menu-item:focus-visible { outline: none; background: var(--cz-surface-2); }
+.lp-menu-item.is-on { background: color-mix(in srgb, #2f8a4c 6%, white); }
+.lp-menu-check { flex: none; width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; background: #2f8a4c; }
 .lp-web { position: relative; }
 .lp-web > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--cz-faint); pointer-events: none; }
 .lp-web .lp-input { padding-left: 34px; }

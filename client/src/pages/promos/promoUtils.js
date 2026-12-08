@@ -44,13 +44,13 @@ export const TYPES = {
 
 /** Keys the app reads on its own. */
 export const KNOWN_KEYS = {
-  how_it_works: { where: 'How it works · “Watch the video”', icon: PlayCircle, note: 'The link is the video the “Watch the video” button opens.' },
+  how_it_works: { where: 'How it works · “Watch the video”', short: 'Video on How it works', icon: PlayCircle, note: 'The link is the video the “Watch the video” button opens.' },
 };
 
 /** Where an item shows in the app, as { text, icon, unused }. */
 export const placeOf = (item) => {
   const known = KNOWN_KEYS[item.key_name];
-  if (known) return { text: known.where, icon: known.icon };
+  if (known) return { text: known.where, short: known.short, icon: known.icon };
   if (item.content_type === 'promo' || item.content_type === 'popup') {
     const t = TYPES[item.content_type];
     return { text: t.where, icon: t.icon };

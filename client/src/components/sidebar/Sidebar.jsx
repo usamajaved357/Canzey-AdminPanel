@@ -7,6 +7,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { canOpenPath, hasFullAccess } from '../../utils/roles';
 import { getImageUrl } from '../../config/api';
 import './Sidebar.css';
+import SearchClear from '../ui/SearchClear';
 
 const SECTIONS = [
   {
@@ -119,7 +120,7 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user, onLogout }) => {
               onChange={(e) => setOrderQuery(e.target.value)}
               aria-label="Go to order number"
             />
-            <kbd>⌘K</kbd>
+            {orderQuery ? <SearchClear inline value={orderQuery} onClear={() => setOrderQuery('')} /> : <kbd>⌘K</kbd>}
           </form>
         )}
 

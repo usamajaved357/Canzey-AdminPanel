@@ -22,6 +22,7 @@ import { PRIZE_STATES, stateOf, imageOf, categoryLabel, fmtDrawDate, relative, s
 import '../orders/Orders.css';
 import '../customers/Customers.css';
 import './Campaigns.css';
+import SearchClear from '../../components/ui/SearchClear';
 
 const SORTS = [
   { value: 'newest', label: 'Newest first', fn: (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id },
@@ -219,6 +220,7 @@ const Campaigns = () => {
               <div className="or-search">
                 <Search size={13} />
                 <input type="text" placeholder="Prize, T-shirt or ID" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search prizes" />
+                <SearchClear value={search} onClear={() => setSearch('')} />
               </div>
               <Dropdown
                 label="Sort prizes"
