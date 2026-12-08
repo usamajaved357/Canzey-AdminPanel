@@ -159,9 +159,13 @@ export async function getCustomersForNotifications(req, res) {
       
       console.log(`✅ [NOTIFICATION API] Found ${result.customers.length} total customers, ${customersWithTokens.length} with FCM tokens`);
       
+      // Only say whether a phone can get a push; the device token itself stays on the server.
       res.json({
         success: true,
-        customers: result.customers,
+        customers: result.customers.map(({ fcm_token, firebase_uid, ...c }) => ({
+          ...c,
+          has_push: Boolean(fcm_token && fcm_token.trim() !== ''),
+        })),
         customersWithTokens: customersWithTokens.length,
         total: result.customers.length
       });
@@ -190,9 +194,10 @@ export async function testNotification(req, res) {
   try {
     console.log('📨 [NOTIFICATION API] Test notification request received');
     
-    const { type = 'topic', target = DEFAULT_TOPIC, title = 'Test Notification', body = 'This is a test notification from Canzey Admin' } = req.body;
-    
-    const payload = { title, body, data: { type: 'test' } };
+    const { type = 'topic', target = DEFAULT_TOPIC, title = 'Test Notification', body = 'This is a test notification from Canzey Admin', image, data } = req.body;
+
+    // A test is a push only (nothing is saved to the inbox). The admin panel sends it to one customer.
+    const payload = { title, body, image: image || undefined, data: { ...(data && typeof data === 'object' ? data : {}), type: 'test' } };
     
     const result = await sendNotification({
       type,
@@ -222,5 +227,55 @@ export async function testNotification(req, res) {
       message: 'Server error while sending test notification',
       error: error.message
     });
+  }
+}
+
+// Inbox types written by the system itself (order updates, draw results).
+const AUTO_TYPES = "type LIKE 'order\\_%' OR type IN ('winner', 'draw_complete')";
+
+/**
+ * GET /api/admin/notifications/history
+ * Messages sent from this page (one row per send, grouped from the per-customer inbox rows)
+ * plus a 30-day summary of the automatic ones.
+ */
+export async function getNotificationHistory(req, res) {
+  try {
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 30));
+    const [sent] = await pool.query(`
+      SELECT title, body, type,
+             JSON_UNQUOTE(JSON_EXTRACT(data_json, '$.route')) AS route,
+             MIN(created_at) AS sent_at,
+             COUNT(*) AS recipients,
+             COALESCE(SUM(is_read), 0) AS opened
+      FROM customer_notifications
+      WHERE NOT (${AUTO_TYPES})
+      GROUP BY title, body, type, route, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i')
+      ORDER BY sent_at DESC
+      LIMIT ?`, [limit]);
+
+    const [automatic] = await pool.query(`
+      SELECT CASE WHEN type LIKE 'order\\_%' THEN 'orders' ELSE type END AS kind,
+             COUNT(*) AS sent, COALESCE(SUM(is_read), 0) AS opened, MAX(created_at) AS last_at
+      FROM customer_notifications
+      WHERE (${AUTO_TYPES}) AND created_at >= NOW() - INTERVAL 30 DAY
+      GROUP BY kind`);
+
+    const [[reach]] = await pool.query(`
+      SELECT COUNT(*) AS customers,
+             COALESCE(SUM(fcm_token IS NOT NULL AND fcm_token <> ''), 0) AS with_push
+      FROM customers WHERE status = 'active' AND deleted_at IS NULL`);
+
+    res.json({
+      success: true,
+      sent: sent.map(r => ({
+        title: r.title, body: r.body, type: r.type, route: r.route || null, sent_at: r.sent_at,
+        recipients: Number(r.recipients), opened: Number(r.opened),
+      })),
+      automatic: automatic.map(r => ({ kind: r.kind, sent: Number(r.sent), opened: Number(r.opened), last_at: r.last_at })),
+      reach: { customers: Number(reach.customers), with_push: Number(reach.with_push) },
+    });
+  } catch (error) {
+    console.error('❌ [NOTIFICATION API] Error getting history:', error);
+    res.status(500).json({ success: false, message: 'Could not load the notification history' });
   }
 }

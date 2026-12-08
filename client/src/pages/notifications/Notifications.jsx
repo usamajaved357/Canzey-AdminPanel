@@ -1,692 +1,551 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import {
+  Bell, BellRing, BellOff, Send, Users, Globe2, Search, X, Check, Smartphone, Megaphone, Sparkles, Image as ImageIcon,
+  Store, Trophy, Dices, History, Ticket, ShoppingBag, Shirt, ShoppingCart, Heart, Package, FileText, User, Settings,
+  ChevronDown, Braces, AlertTriangle, CheckCircle2, XCircle, Eye, Clock, Truck,
+} from 'lucide-react';
 import Layout from '../../components/layout/Layout';
-import PageHeader from '../../components/ui/PageHeader';
-import StatusBadge from '../../components/ui/StatusBadge';
-import { Bell, Send, Users, Globe, CheckCircle, XCircle, AlertCircle, AlertTriangle, Loader2, Search, X, Smartphone } from 'lucide-react';
-import { API_ENDPOINTS, getAuthHeaders } from '../../config/api';
+import Toast from '../../components/ui/Toast';
+import Dropdown from '../../components/ui/Dropdown';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import { API_ENDPOINTS, API_BASE_URL, getAuthHeaders } from '../../config/api';
+import { IRAQ_TZ } from '../../utils/time';
+import '../orders/Orders.css';
+import '../customers/Customers.css';
 import './Notifications.css';
 
-// App routes a notification can open (values are what the app expects).
-const ROUTE_OPTIONS = [
-  { value: '', label: 'Default (notifications inbox)' },
-  { value: '/notifications', label: 'Notifications' },
-  { value: '/bottom-ecom', label: 'Home / shop' },
-  { value: '/bottom-prize', label: 'Prize' },
-  { value: '/draws-past', label: 'Past results' },
-  { value: '/tickets', label: 'My tickets' },
-  { value: '/prize-draw', label: 'Draws' },
-  { value: '/shop', label: 'Shop page' },
-  { value: '/product-detail', label: 'Product details' },
-  { value: '/ecom-cart', label: 'Shopping cart' },
-  { value: '/ecom-favorites', label: 'Favorites' },
-  { value: '/orders', label: 'Orders list' },
-  { value: '/order-details', label: 'Order details' },
-  { value: '/account', label: 'Profile / account' },
-  { value: '/settings', label: 'Settings' },
+// Where a tap takes the customer (values are the routes the app understands).
+const ROUTES = [
+  { value: '', label: 'Notifications', icon: Bell },
+  { value: '/bottom-ecom', label: 'Home / shop', icon: Store },
+  { value: '/bottom-prize', label: 'Prizes', icon: Trophy },
+  { value: '/prize-draw', label: 'Draws', icon: Dices },
+  { value: '/draws-past', label: 'Past results', icon: History },
+  { value: '/tickets', label: 'My tickets', icon: Ticket },
+  { value: '/shop', label: 'Shop page', icon: ShoppingBag },
+  { value: '/product-detail', label: 'A product', icon: Shirt, needs: 'product_id' },
+  { value: '/ecom-cart', label: 'Cart', icon: ShoppingCart },
+  { value: '/ecom-favorites', label: 'Favourites', icon: Heart },
+  { value: '/orders', label: 'Orders', icon: Package },
+  { value: '/order-details', label: 'An order', icon: FileText, needs: 'order_id' },
+  { value: '/account', label: 'Account', icon: User },
+  { value: '/settings', label: 'Settings', icon: Settings },
+];
+const routeOf = (v) => ROUTES.find(r => r.value === (v || '')) || ROUTES[0];
+
+const STARTERS = [
+  { label: 'New prize', icon: Trophy, title: 'A new prize is live', body: 'Buy a T-shirt to get your tickets for the new prize. Donate the shirt and your tickets count double.', route: '/bottom-prize' },
+  { label: 'Draw reminder', icon: Dices, title: 'The draw is coming up', body: 'There is still time to get your tickets before the draw. Good luck!', route: '/prize-draw' },
+  { label: 'New in the shop', icon: Shirt, title: 'New T-shirts just landed', body: 'Fresh designs are in the shop now. Take a look before they sell out.', route: '/bottom-ecom' },
 ];
 
+const AUTO = {
+  orders: { label: 'Order updates', sub: 'Confirmed, packing, shipped, delivered, cancelled', icon: Truck, tone: 'blue' },
+  winner: { label: 'Winner announcements', sub: '"You won!" to the winning customer', icon: Trophy, tone: 'gold' },
+  draw_complete: { label: 'Draw results', sub: 'Everyone else in a finished draw', icon: Dices, tone: 'rose' },
+};
+
+const TITLE_MAX = 65;
+const BODY_MAX = 180;
+const EMPTY = { title: '', body: '', image: '', route: '', product_id: '', order_id: '', data: '' };
+
+const nameOf = (c) => `${c.first_name || ''} ${c.last_name || ''}`.trim() || c.email || `Customer #${c.id}`;
+const initials = (c) => nameOf(c).split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+const iraqDay = (d) => d.toLocaleDateString('en-CA', { timeZone: IRAQ_TZ });
+const datePart = (iso, opts) => new Date(iso).toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, ...opts });
+const timeLabel = (iso) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: IRAQ_TZ, hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase();
+const agoLabel = (iso) => {
+  const days = Math.round((Date.parse(iraqDay(new Date())) - Date.parse(iraqDay(new Date(iso)))) / 86400000);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return `${days} days ago`;
+  if (days < 30) { const w = Math.floor(days / 7); return `${w} week${w === 1 ? '' : 's'} ago`; }
+  const m = Math.floor(days / 30); return `${m} month${m === 1 ? '' : 's'} ago`;
+};
+const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
+
 const Notifications = () => {
-  const [activeTab, setActiveTab] = useState('topic');
-  const [loading, setLoading] = useState(false);
+  const [audience, setAudience] = useState('all'); // all | pick
+  const [form, setForm] = useState(EMPTY);
   const [customers, setCustomers] = useState([]);
-  const [selectedCustomers, setSelectedCustomers] = useState([]);
-  const [searchTerm, setSearchTerm] = useState('');
-  const handleCustomerSelect = (customerId) => {
-    setSelectedCustomers(prev => {
-      if (prev.includes(customerId)) {
-        return prev.filter(id => id !== customerId);
-      } else {
-        return [...prev, customerId];
-      }
-    });
-  };
-
-  const handleSelectAllCustomers = () => {
-    // Every customer can be chosen: the in-app inbox always gets the message,
-    // the phone push only goes to customers with a device token.
-    const visible = getFilteredCustomers();
-    if (selectedCustomers.length === visible.length) {
-      setSelectedCustomers([]);
-    } else {
-      setSelectedCustomers(visible.map(c => c.id));
-    }
-  };
-
-  const getFilteredCustomers = () => {
-    if (!searchTerm) return customers;
-    
-    const lower = searchTerm.toLowerCase();
-    return customers.filter(customer =>
-      customer.first_name?.toLowerCase().includes(lower) ||
-      customer.last_name?.toLowerCase().includes(lower) ||
-      customer.email?.toLowerCase().includes(lower) ||
-      customer.phone_number?.includes(searchTerm)
-    );
-  };
-
-  const [formData, setFormData] = useState({
-    title: '',
-    body: '',
-    data: '',
-    image: '',
-    topic: 'canzey-topic',
-    route: '',
-    product_id: '',
-    order_id: ''
-  });
+  const [picked, setPicked] = useState([]);
+  const [find, setFind] = useState('');
+  const [findOpen, setFindOpen] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [result, setResult] = useState(null);
+  const [history, setHistory] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [dialog, setDialog] = useState(null);
+  const [imgOk, setImgOk] = useState(true);
+  const findRef = useRef(null);
+
+  const ask = (a, subject) => new Promise(resolve => setDialog({ ask: a, subject, resolve }));
+  const closeDialog = useCallback((answer) => { setDialog(d => { d?.resolve(answer); return null; }); }, []);
 
   // The Customers page links here as ?customer=<id> to message one customer.
   const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => {
     const id = Number(searchParams.get('customer'));
     if (id) {
-      setActiveTab('customers');
-      setSelectedCustomers([id]);
+      setAudience('pick');
+      setPicked([id]);
       setSearchParams({}, { replace: true });
     }
   }, [searchParams, setSearchParams]);
 
+  const loadCustomers = useCallback(async () => {
+    try {
+      const res = await fetch(API_ENDPOINTS.ADMIN.NOTIFICATIONS_CUSTOMERS, { headers: getAuthHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (data.success) {
+        const list = (data.customers || []).filter(c => c.status !== 'deleted');
+        setCustomers(list);
+        // drop a ?customer= id that is not a real customer
+        setPicked(p => p.filter(id => list.some(c => c.id === id)));
+      }
+    } catch { /* the picker just stays empty */ }
+  }, []);
+
+  const loadHistory = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/admin/notifications/history`, { headers: getAuthHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || 'Could not load history');
+      setHistory(data);
+    } catch {
+      setHistory({ sent: [], automatic: [], reach: null, failed: true });
+    }
+  }, []);
+
+  useEffect(() => { loadCustomers(); loadHistory(); }, [loadCustomers, loadHistory]);
+  useEffect(() => { setImgOk(true); }, [form.image]);
+
+  // Close the customer search list on an outside click.
   useEffect(() => {
-    if (activeTab === 'customers') {
-      fetchCustomers();
-    }
-  }, [activeTab]);
+    if (!findOpen) return undefined;
+    const onDown = (e) => { if (!findRef.current?.contains(e.target)) setFindOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [findOpen]);
 
-  const fetchCustomers = async () => {
-    try {
-      const res = await fetch(API_ENDPOINTS.ADMIN.NOTIFICATIONS_CUSTOMERS, {
-        headers: getAuthHeaders(),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setCustomers(data.customers);
-      }
-    } catch (error) {
-      console.error('Error fetching customers:', error);
-    }
-  };
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const byId = useMemo(() => new Map(customers.map(c => [c.id, c])), [customers]);
+  const active = customers.filter(c => c.status === 'active');
+  const reach = history?.reach || { customers: active.length, with_push: active.filter(c => c.has_push).length };
+  const pickedList = picked.map(id => byId.get(id)).filter(Boolean);
+  const pickedPush = pickedList.filter(c => c.has_push).length;
 
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
-  };
+  const matches = useMemo(() => {
+    const q = find.trim().toLowerCase();
+    const list = customers.filter(c => !picked.includes(c.id));
+    if (!q) return list.slice(0, 8);
+    return list.filter(c => [nameOf(c), c.email, c.phone_number, String(c.id)].some(v => v && String(v).toLowerCase().includes(q))).slice(0, 8);
+  }, [customers, picked, find]);
 
-  const buildNotificationData = () => {
+  const route = routeOf(form.route);
+  const needsId = route.needs && !String(form[route.needs] || '').trim();
+
+  const buildData = () => {
     const data = {};
-    
-    // Add route if selected
-    if (formData.route) {
-      data.route = formData.route;
+    if (form.route) data.route = form.route;
+    if (form.route === '/product-detail' && form.product_id) data.product_id = String(form.product_id).trim();
+    if (form.route === '/order-details' && form.order_id) data.order_id = String(form.order_id).trim();
+    if (form.data.trim()) {
+      let extra;
+      try { extra = JSON.parse(form.data); } catch { throw new Error('Custom data is not valid JSON. Fix it or clear the field.'); }
+      if (!extra || typeof extra !== 'object' || Array.isArray(extra)) throw new Error('Custom data must be a JSON object, for example {"key": "value"}.');
+      Object.assign(data, extra);
     }
-    
-    // Add product_id if product detail route
-    if (formData.route === '/product-detail' && formData.product_id) {
-      data.product_id = formData.product_id;
-    }
-    
-    // Add order_id if order detail route
-    if (formData.route === '/order-details' && formData.order_id) {
-      data.order_id = formData.order_id;
-    }
-    
-    // Add custom JSON data if provided
-    if (formData.data && formData.data.trim()) {
-      let customData;
-      try {
-        customData = JSON.parse(formData.data);
-      } catch {
-        throw new Error('Custom data is not valid JSON. Fix it or clear the field.');
-      }
-      if (!customData || typeof customData !== 'object' || Array.isArray(customData)) {
-        throw new Error('Custom data must be a JSON object, for example {"key": "value"}.');
-      }
-      Object.assign(data, customData);
-    }
-    
-    return Object.keys(data).length > 0 ? data : undefined;
+    return Object.keys(data).length ? data : undefined;
   };
 
-  const handleSendNotification = async (type) => {
-    let notificationData;
-    try {
-      notificationData = buildNotificationData();
-    } catch (err) {
-      setResult({ success: false, message: err.message });
-      return;
-    }
-    if (type === 'topic' && !window.confirm(
-      `Send "${formData.title}" to ALL customers?\n\nEvery phone subscribed to the app gets a push and every active customer gets it in their inbox. This cannot be undone.`
-    )) {
-      return;
-    }
-    if (type === 'customers' && !window.confirm(
-      `Send "${formData.title}" to ${selectedCustomers.length} selected customer(s)?`
-    )) {
-      return;
-    }
+  const problems = [
+    !form.title.trim() && 'Add a title',
+    !form.body.trim() && 'Write the message',
+    audience === 'pick' && picked.length === 0 && 'Pick at least one customer',
+    needsId && `Add the ${route.needs === 'product_id' ? 'product' : 'order'} ID`,
+  ].filter(Boolean);
 
-    setLoading(true);
+  const send = async () => {
+    if (problems.length || sending) return;
+    let data;
+    try { data = buildData(); } catch (err) { setToast({ type: 'error', message: err.message }); return; }
+    const everyone = audience === 'all';
+    const ok = await ask({
+      title: everyone ? 'Send to every customer?' : `Send to ${picked.length} customer${picked.length === 1 ? '' : 's'}?`,
+      tone: everyone ? 'amber' : 'blue', icon: Send, confirm: 'Send now', cancel: 'Go back',
+      body: everyone
+        ? `Every phone with the app gets a push, and all ${reach.customers} active customers see it under the bell in the app. A sent notification cannot be taken back.`
+        : `${pickedPush} of them get a push on their phone; everyone picked sees it under the bell in the app. A sent notification cannot be taken back.`,
+    }, `“${form.title.trim()}”`);
+    if (!ok) return;
+
+    setSending(true);
     setResult(null);
-
     try {
-      let url, body;
-
-      switch (type) {
-        case 'topic':
-          url = API_ENDPOINTS.ADMIN.NOTIFICATIONS_TOPIC;
-          body = {
-            topic: formData.topic,
-            title: formData.title,
-            body: formData.body,
-            data: notificationData,
-            image: formData.image || undefined
-          };
-          break;
-
-        case 'customers':
-          if (selectedCustomers.length === 0) {
-            setResult({
-              success: false,
-              message: 'Please select at least one customer'
-            });
-            setLoading(false);
-            return;
-          }
-          
-          url = API_ENDPOINTS.ADMIN.NOTIFICATIONS_CUSTOMER;
-          body = {
-            customerIds: selectedCustomers,
-            title: formData.title,
-            body: formData.body,
-            data: notificationData,
-            image: formData.image || undefined
-          };
-          break;
-
-        default:
-          return;
-      }
-
-      const response = await fetch(url, {
+      const res = await fetch(everyone ? API_ENDPOINTS.ADMIN.NOTIFICATIONS_TOPIC : API_ENDPOINTS.ADMIN.NOTIFICATIONS_CUSTOMER, {
         method: 'POST',
-        headers: {
-          ...getAuthHeaders(),
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(body)
-      });
-
-      const data = await response.json();
-
-      if (data.success) {
-        const noPush = type === 'customers' && Number(data.result?.pushDelivered) === 0;
-        setResult({
-          success: true,
-          warning: noPush,
-          message: data.message,
-          details: data.result
-        });
-        // Reset form
-        setFormData({
-          title: '',
-          body: '',
-          data: '',
-          image: '',
-          topic: 'canzey-topic',
-          route: '',
-          product_id: '',
-          order_id: ''
-        });
-        setSelectedCustomers([]);
-      } else {
-        setResult({
-          success: false,
-          message: data.message,
-          error: data.error
-        });
-      }
-    } catch (error) {
-      console.error('Error sending notification:', error);
-      setResult({
-        success: false,
-        message: 'Failed to send notification',
-        error: error.message
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleTestNotification = async () => {
-    setLoading(true);
-    setResult(null);
-
-    try {
-      const response = await fetch(API_ENDPOINTS.ADMIN.NOTIFICATIONS_TEST, {
-        method: 'POST',
-        headers: {
-          ...getAuthHeaders(),
-          'Content-Type': 'application/json'
-        },
+        headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          type: activeTab === 'topic' ? 'topic' : 'customer_id',
-          target: activeTab === 'topic' ? formData.topic : (selectedCustomers[0] || null),
-          title: 'Test Notification',
-          body: 'This is a test notification from Canzey Admin Panel'
-        })
+          ...(everyone ? { topic: 'canzey-topic' } : { customerIds: picked }),
+          title: form.title.trim(), body: form.body.trim(), data, image: form.image.trim() || undefined,
+        }),
       });
-
-      const data = await response.json();
-      setResult({
-        success: data.success,
-        message: data.message,
-        details: data.result
-      });
-    } catch (error) {
-      console.error('Error sending test notification:', error);
-      setResult({
-        success: false,
-        message: 'Failed to send test notification',
-        error: error.message
-      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.success) throw new Error(out.error || out.message || 'The notification was not sent');
+      const r = out.result || {};
+      setResult(everyone
+        ? { tone: 'green', title: 'Sent to every customer', lines: ['Push sent to every phone with the app.', `Added to the app's notifications for ${reach.customers} customers.`] }
+        : {
+          tone: Number(r.pushDelivered) === 0 ? 'amber' : 'green',
+          title: Number(r.pushDelivered) === 0 ? 'In the app, but no push delivered' : `Sent to ${r.savedToInbox} customer${r.savedToInbox === 1 ? '' : 's'}`,
+          lines: [
+            `Added to the app's notifications for ${r.savedToInbox} customer${r.savedToInbox === 1 ? '' : 's'}.`,
+            `Push delivered to ${r.pushDelivered} phone${r.pushDelivered === 1 ? '' : 's'}.`,
+            Number(r.expiredTokensRemoved) > 0 ? `${r.expiredTokensRemoved} expired device token(s) removed.` : null,
+          ].filter(Boolean),
+        });
+      setToast({ type: 'success', message: 'Notification sent' });
+      setForm(EMPTY);
+      setPicked([]);
+      setTimeout(loadHistory, 1200); // broadcast rows are saved just after the reply
+    } catch (err) {
+      setResult({ tone: 'red', title: 'Not sent', lines: [err.message] });
     } finally {
-      setLoading(false);
+      setSending(false);
     }
   };
 
-  const filteredCustomers = getFilteredCustomers();
-  const routeLabel = (ROUTE_OPTIONS.find(o => o.value === (formData.route || '')) || ROUTE_OPTIONS[0]).label;
-  const resultTone = !result ? '' : !result.success ? 'red' : result.warning ? 'amber' : 'green';
+  const sendTest = async (testTo) => {
+    if (!testTo || testing || !form.title.trim() || !form.body.trim()) return;
+    let data;
+    try { data = buildData(); } catch (err) { setToast({ type: 'error', message: err.message }); return; }
+    const who = byId.get(Number(testTo));
+    setTesting(true);
+    try {
+      const res = await fetch(API_ENDPOINTS.ADMIN.NOTIFICATIONS_TEST, {
+        method: 'POST',
+        headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'customer_id', target: Number(testTo), title: form.title.trim(), body: form.body.trim(), image: form.image.trim() || undefined, data }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.success) throw new Error(out.error || out.message || 'The test was not delivered');
+      setToast({ type: 'success', message: `Test sent to ${who ? nameOf(who) : 'the phone'}` });
+    } catch (err) {
+      setToast({ type: 'error', message: err.message });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const useAgain = (h) => {
+    setForm({ ...EMPTY, title: h.title, body: h.body, route: ROUTES.some(r => r.value === (h.route || '')) && h.route !== '/notifications' ? (h.route || '') : '' });
+    document.querySelector('.nt-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
+    setToast({ type: 'success', message: 'Copied into the composer' });
+  };
+
+  const sent = history?.sent || [];
+  const monthSent = sent.filter(h => Date.now() - Date.parse(h.sent_at) < 30 * 86400000);
+  const pushOnly = customers.filter(c => c.has_push);
+  const today = iraqDay(new Date());
 
   return (
-    <Layout>
-      <div className="cz-page nt-page">
-        <PageHeader
-          title="Notifications"
-          subtitle="Send a push and inbox message to every customer, or to the customers you pick."
-        />
+    <Layout fill>
+      <div className="orders-page nt-page">
+        {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+        {dialog && <ConfirmDialog ask={dialog.ask} subject={dialog.subject} onDone={closeDialog} />}
 
-        <div className="nt-tabs-row">
-          <div className="cz-tabs" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'topic'}
-              className={`cz-tab${activeTab === 'topic' ? ' is-active' : ''}`}
-              onClick={() => setActiveTab('topic')}
-            >
-              <Globe size={15} />
-              All customers
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'customers'}
-              className={`cz-tab${activeTab === 'customers' ? ' is-active' : ''}`}
-              onClick={() => setActiveTab('customers')}
-            >
-              <Users size={15} />
-              Selected customers
-              {selectedCustomers.length > 0 && <span className="cz-count">{selectedCustomers.length}</span>}
-            </button>
+        <div className="or-top">
+          <div className="or-head-row">
+            <div className="or-head-text">
+              <h1 className="or-title">Notifications</h1>
+              <div className="or-stats">
+                <span className="or-stat"><Users size={13} /><b>{reach.customers}</b> customers</span>
+                <span className="or-stat"><BellRing size={13} /><b>{reach.with_push}</b> with push on</span>
+                <span className="or-stat"><Send size={13} /><b>{monthSent.length}</b> sent in 30 days</span>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="cz-split nt-compose">
-          <section className="cz-card">
-            <div className="cz-card-head">
-              <h2 className="cz-card-title">
-                <Bell size={16} />
-                {activeTab === 'topic' && 'Broadcast to all customers'}
-                {activeTab === 'customers' && 'Send to selected customers'}
-              </h2>
+        <div className="or-scroll nt-scroll">
+        <div className="nt-grid">
+          {/* ───────── composer ───────── */}
+          <div className="nt-main">
+          <section className="nt-card nt-compose">
+            <div className="nt-step">
+              <div className="nt-step-head"><span className="nt-step-n">1</span><h2>Who gets it</h2></div>
+              <div className="nt-aud" role="radiogroup" aria-label="Audience">
+                <button type="button" role="radio" aria-checked={audience === 'all'} className={`nt-aud-opt${audience === 'all' ? ' is-on' : ''}`} onClick={() => setAudience('all')}>
+                  <span className="nt-aud-ico"><Globe2 size={18} /></span>
+                  <span className="nt-aud-text"><b>Everyone</b><small>{reach.customers} customers · push to every phone with the app</small></span>
+                  <span className="nt-aud-check"><Check size={12} strokeWidth={3} /></span>
+                </button>
+                <button type="button" role="radio" aria-checked={audience === 'pick'} className={`nt-aud-opt${audience === 'pick' ? ' is-on' : ''}`} onClick={() => setAudience('pick')}>
+                  <span className="nt-aud-ico"><Users size={18} /></span>
+                  <span className="nt-aud-text"><b>Pick customers</b><small>{picked.length ? `${picked.length} picked · ${pickedPush} with push` : 'Search by name, email or phone'}</small></span>
+                  <span className="nt-aud-check"><Check size={12} strokeWidth={3} /></span>
+                </button>
+              </div>
+
+              {audience === 'pick' && (
+                <div className="nt-picker">
+                  <div className="nt-find" ref={findRef}>
+                    <Search size={14} />
+                    <input
+                      type="text"
+                      value={find}
+                      placeholder="Search customers to add"
+                      onChange={(e) => { setFind(e.target.value); setFindOpen(true); }}
+                      onFocus={() => setFindOpen(true)}
+                      onKeyDown={(e) => { if (e.key === 'Escape') setFindOpen(false); if (e.key === 'Enter' && matches[0]) { e.preventDefault(); setPicked(p => [...p, matches[0].id]); setFind(''); } }}
+                      aria-label="Search customers"
+                    />
+                    {findOpen && (
+                      <ul className="nt-find-list" role="listbox">
+                        {matches.length === 0 ? (
+                          <li className="nt-find-empty">{customers.length ? 'No customers match' : 'Loading customers…'}</li>
+                        ) : matches.map(c => (
+                          <li key={c.id}>
+                            <button type="button" role="option" aria-selected="false" className="nt-find-row" onMouseDown={(e) => e.preventDefault()} onClick={() => { setPicked(p => [...p, c.id]); setFind(''); }}>
+                              <span className="cu-avatar nt-ava">{initials(c)}</span>
+                              <span className="nt-find-text"><b>{nameOf(c)}</b><small>{[c.phone_number, c.email].filter(Boolean).join(' · ')}</small></span>
+                              <span className={`nt-push${c.has_push ? ' is-on' : ''}`}>{c.has_push ? <><BellRing size={11} />Push</> : <><BellOff size={11} />Push off</>}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  {pickedList.length > 0 ? (
+                    <div className="nt-chips">
+                      {pickedList.map(c => (
+                        <span key={c.id} className={`nt-chip${c.has_push ? '' : ' is-quiet'}`} title={c.has_push ? 'Gets a push on their phone' : 'Push is off on their phone; they see it under the bell in the app'}>
+                          <span className="cu-avatar nt-chip-ava">{initials(c)}</span>
+                          {nameOf(c)}
+                          {!c.has_push && <BellOff size={11} />}
+                          <button type="button" onClick={() => setPicked(p => p.filter(id => id !== c.id))} aria-label={`Remove ${nameOf(c)}`}><X size={11} /></button>
+                        </span>
+                      ))}
+                      <button type="button" className="nt-chip-clear" onClick={() => setPicked([])}>Clear</button>
+                    </div>
+                  ) : (
+                    <p className="nt-muted">Nobody picked yet. Customers with push off still see the message under the bell in the app.</p>
+                  )}
+                </div>
+              )}
             </div>
 
-            <div className="cz-card-body cz-stack">
-              {activeTab === 'topic' && (
-                <div className="cz-field">
-                  <label className="cz-label" htmlFor="nt-topic">Topic</label>
-                  <input
-                    id="nt-topic"
-                    type="text"
-                    name="topic"
-                    className="cz-input cz-mono"
-                    value={formData.topic}
-                    onChange={handleInputChange}
-                    placeholder="canzey-topic"
-                    readOnly
-                  />
-                  <span className="cz-hint">Default topic every app install subscribes to.</span>
-                </div>
-              )}
-
-              {activeTab === 'customers' && (
-                <div className="cz-field">
-                  <label className="cz-label" htmlFor="nt-search">Recipients</label>
-                  <div className="cz-input-icon">
-                    <Search />
-                    <input
-                      id="nt-search"
-                      type="text"
-                      className="cz-input"
-                      placeholder="Search by name, email or phone"
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                    />
-                  </div>
-
-                  {searchTerm && filteredCustomers.length > 0 && (
-                    <ul className="cz-list nt-results">
-                      {filteredCustomers.filter(customer => !selectedCustomers.includes(customer.id)).map(customer => (
-                        <li key={customer.id}>
-                          <button
-                            type="button"
-                            className="nt-result"
-                            onClick={() => handleCustomerSelect(customer.id)}
-                          >
-                            <span className="nt-result-text">
-                              <span className="cz-cell-main">{customer.first_name} {customer.last_name}</span>
-                              <span className="cz-cell-sub">
-                                {customer.email}
-                                {customer.phone_number && <> · {customer.phone_number}</>}
-                              </span>
-                            </span>
-                            <StatusBadge
-                              tone={customer.fcm_token ? 'green' : 'grey'}
-                              label={customer.fcm_token ? 'Push + inbox' : 'Inbox only'}
-                            />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-
-                  {searchTerm && filteredCustomers.length === 0 && (
-                    <div className="nt-results nt-results-empty">No customers found</div>
-                  )}
-
-                  {selectedCustomers.length > 0 && (
-                    <div className="nt-recipients">
-                      <div className="nt-recipients-head">
-                        <span className="cz-label">Selected ({selectedCustomers.length})</span>
-                        <button
-                          type="button"
-                          className="cz-btn cz-btn-ghost cz-btn-sm"
-                          onClick={() => setSelectedCustomers([])}
-                        >
-                          Clear all
-                        </button>
-                      </div>
-                      <ul className="cz-list">
-                        {selectedCustomers.map(customerId => {
-                          const customer = customers.find(c => c.id === customerId);
-                          return customer ? (
-                            <li key={customerId}>
-                              <span className="nt-result-text">
-                                <span className="cz-cell-main">{customer.first_name} {customer.last_name}</span>
-                                <span className="cz-cell-sub">
-                                  {customer.email}
-                                  {customer.phone_number && <> · {customer.phone_number}</>}
-                                </span>
-                              </span>
-                              <button
-                                type="button"
-                                className="cz-btn cz-btn-ghost cz-btn-icon cz-btn-sm"
-                                onClick={() => handleCustomerSelect(customerId)}
-                                title="Remove from recipients"
-                                aria-label="Remove from recipients"
-                              >
-                                <X />
-                              </button>
-                            </li>
-                          ) : null;
-                        })}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="cz-form-grid">
-                <div className="cz-field span-2">
-                  <label className="cz-label" htmlFor="nt-title">Title<span className="req">*</span></label>
-                  <input
-                    id="nt-title"
-                    type="text"
-                    name="title"
-                    className="cz-input"
-                    value={formData.title}
-                    onChange={handleInputChange}
-                    placeholder="Notification title"
-                    required
-                  />
-                </div>
-
-                <div className="cz-field span-2">
-                  <label className="cz-label" htmlFor="nt-body">Message<span className="req">*</span></label>
-                  <textarea
-                    id="nt-body"
-                    name="body"
-                    className="cz-textarea"
-                    value={formData.body}
-                    onChange={handleInputChange}
-                    placeholder="Notification message"
-                    rows={4}
-                    required
-                  />
-                </div>
-
-                <div className="cz-field span-2">
-                  <label className="cz-label" htmlFor="nt-image">Image URL</label>
-                  <input
-                    id="nt-image"
-                    type="url"
-                    name="image"
-                    className="cz-input"
-                    value={formData.image}
-                    onChange={handleInputChange}
-                    placeholder="https://example.com/image.jpg"
-                  />
-                  <span className="cz-hint">Optional.</span>
-                </div>
-
-                <div className={`cz-field${formData.route === '/product-detail' || formData.route === '/order-details' ? '' : ' span-2'}`}>
-                  <label className="cz-label" htmlFor="nt-route">Opens</label>
-                  <select
-                    id="nt-route"
-                    name="route"
-                    className="cz-select"
-                    value={formData.route || ''}
-                    onChange={handleInputChange}
-                  >
-                    {ROUTE_OPTIONS.map(o => (
-                      <option key={o.value} value={o.value}>{o.label}</option>
-                    ))}
-                  </select>
-                  <span className="cz-hint">Where the customer goes when they tap it.</span>
-                </div>
-
-                {formData.route === '/product-detail' && (
-                  <div className="cz-field">
-                    <label className="cz-label" htmlFor="nt-product">Product ID</label>
-                    <input
-                      id="nt-product"
-                      type="text"
-                      name="product_id"
-                      className="cz-input"
-                      value={formData.product_id || ''}
-                      onChange={handleInputChange}
-                      placeholder="Product ID"
-                    />
-                    <span className="cz-hint">Required for product details.</span>
-                  </div>
-                )}
-
-                {formData.route === '/order-details' && (
-                  <div className="cz-field">
-                    <label className="cz-label" htmlFor="nt-order">Order ID</label>
-                    <input
-                      id="nt-order"
-                      type="text"
-                      name="order_id"
-                      className="cz-input"
-                      value={formData.order_id || ''}
-                      onChange={handleInputChange}
-                      placeholder="Order ID"
-                    />
-                    <span className="cz-hint">Required for order details.</span>
-                  </div>
-                )}
-
-                <div className="cz-field span-2">
-                  <label className="cz-label" htmlFor="nt-data">Custom data (JSON)</label>
-                  <textarea
-                    id="nt-data"
-                    name="data"
-                    className="cz-textarea cz-mono nt-json"
-                    value={formData.data}
-                    onChange={handleInputChange}
-                    placeholder='{"key": "value"}'
-                    rows="3"
-                  />
-                  <span className="cz-hint">Optional. A JSON object merged into the notification data.</span>
+            <div className="nt-step">
+              <div className="nt-step-head">
+                <span className="nt-step-n">2</span><h2>Message</h2>
+                <div className="nt-starters">
+                  <Sparkles size={12} /><span>Start from</span>
+                  {STARTERS.map(s => (
+                    <button key={s.label} type="button" onClick={() => setForm(f => ({ ...f, title: s.title, body: s.body, route: s.route }))}><s.icon size={11} />{s.label}</button>
+                  ))}
                 </div>
               </div>
+              <label className="nt-field">
+                <span className="nt-label">Title<em className={form.title.length > TITLE_MAX ? 'is-over' : ''}>{form.title.length}/{TITLE_MAX}</em></span>
+                <input className="nt-input" value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="A short headline" maxLength={120} />
+              </label>
+              <label className="nt-field">
+                <span className="nt-label">Message<em className={form.body.length > BODY_MAX ? 'is-over' : ''}>{form.body.length}/{BODY_MAX}</em></span>
+                <textarea className="nt-input nt-area" value={form.body} onChange={(e) => set('body', e.target.value)} placeholder="What do you want to tell customers?" rows={3} />
+              </label>
+              {(form.title.length > TITLE_MAX || form.body.length > BODY_MAX) && (
+                <p className="nt-warn"><AlertTriangle size={12} /> Phones cut long text short. Keep the title under {TITLE_MAX} and the message under {BODY_MAX} characters.</p>
+              )}
+              <label className="nt-field">
+                <span className="nt-label">Image link <small>optional, shown in the push</small></span>
+                <div className="nt-img-row">
+                  <span className="nt-img-thumb">
+                    {form.image && imgOk ? <img src={form.image} alt="" onError={() => setImgOk(false)} /> : <ImageIcon size={15} />}
+                  </span>
+                  <input className="nt-input" type="url" value={form.image} onChange={(e) => set('image', e.target.value)} placeholder="https://…/image.jpg" />
+                </div>
+                {form.image && !imgOk && <span className="nt-warn"><AlertTriangle size={12} /> This image link does not load.</span>}
+              </label>
             </div>
 
-            <div className="cz-card-foot">
-              <span>
-                {activeTab === 'topic'
-                  ? 'Goes to every customer.'
-                  : `${selectedCustomers.length} customer${selectedCustomers.length !== 1 ? 's' : ''} selected.`}
-              </span>
-              <div className="cz-row">
-                <button
-                  type="button"
-                  className="cz-btn cz-btn-secondary"
-                  onClick={handleTestNotification}
-                  disabled={loading || (activeTab === 'customers' && selectedCustomers.length === 0)}
-                >
-                  {loading ? <Loader2 className="nt-spin" /> : <AlertCircle />}
-                  Test send
-                </button>
-                <button
-                  type="button"
-                  className="cz-btn cz-btn-primary"
-                  onClick={() => handleSendNotification(activeTab)}
-                  disabled={loading || !formData.title || !formData.body || (activeTab === 'customers' && selectedCustomers.length === 0)}
-                >
-                  {loading ? <Loader2 className="nt-spin" /> : <Send />}
-                  {loading
-                    ? 'Sending...'
-                    : activeTab === 'topic'
-                      ? 'Send to all customers'
-                      : `Send to ${selectedCustomers.length} customer${selectedCustomers.length !== 1 ? 's' : ''}`}
+            <div className="nt-step">
+              <div className="nt-step-head"><span className="nt-step-n">3</span><h2>When they tap it</h2></div>
+              <div className="nt-routes" role="radiogroup" aria-label="Opens">
+                {ROUTES.map(r => (
+                  <button key={r.value || 'notifications'} type="button" role="radio" aria-checked={(form.route || '') === r.value} className={`nt-route${(form.route || '') === r.value ? ' is-on' : ''}`} onClick={() => set('route', r.value)}>
+                    <r.icon size={14} />{r.label}
+                  </button>
+                ))}
+              </div>
+              {route.needs && (
+                <label className="nt-field nt-id-field">
+                  <span className="nt-label">{route.needs === 'product_id' ? 'Product ID' : 'Order ID'}<span className="nt-req">required</span></span>
+                  <input className="nt-input" value={form[route.needs]} onChange={(e) => set(route.needs, e.target.value)} placeholder={route.needs === 'product_id' ? 'e.g. 601' : 'e.g. 4'} inputMode="numeric" />
+                </label>
+              )}
+
+              <button type="button" className={`nt-adv-btn${showAdvanced ? ' is-open' : ''}`} onClick={() => setShowAdvanced(v => !v)} aria-expanded={showAdvanced}>
+                <Braces size={13} /> Advanced <ChevronDown size={13} />
+              </button>
+              {showAdvanced && (
+                <div className="nt-adv">
+                  <label className="nt-field">
+                    <span className="nt-label">Custom data <small>JSON object, sent along with the notification</small></span>
+                    <textarea className="nt-input nt-area nt-mono" value={form.data} onChange={(e) => set('data', e.target.value)} placeholder='{"key": "value"}' rows={3} />
+                  </label>
+                  <p className="nt-muted">Broadcasts go to the <code>canzey-topic</code> topic, which every app install subscribes to.</p>
+                </div>
+              )}
+            </div>
+
+            <div className="nt-foot">
+              <Dropdown
+                label="Send a test"
+                button={({ open, toggle }) => (
+                  <button type="button" className={`nt-test-btn${open ? ' is-open' : ''}`} onClick={toggle} disabled={testing || !form.title.trim() || !form.body.trim()} title={!form.title.trim() || !form.body.trim() ? 'Write a title and message first' : 'Send this to one phone to check it'} aria-haspopup="menu" aria-expanded={open}>
+                    <span className="nt-test-ico">{testing ? <span className="cz-spinner" /> : <Smartphone size={15} />}</span>
+                    <span className="nt-test-text"><b>{testing ? 'Sending test…' : 'Test on a phone'}</b><small>Only the customer you pick gets it</small></span>
+                    <ChevronDown size={14} className="nt-test-caret" />
+                  </button>
+                )}
+              >
+                {(close) => (
+                  <div className="nt-test-menu">
+                    <span className="cz-menu-title">Send a test to</span>
+                    {pushOnly.length === 0 ? (
+                      <div className="nt-test-empty"><BellOff size={16} /><span>No customer has push on yet. It turns on when they allow notifications in the app.</span></div>
+                    ) : pushOnly.map(c => (
+                      <button key={c.id} type="button" role="menuitem" className="nt-test-row" onClick={() => { close(); sendTest(c.id); }}>
+                        <span className="cu-avatar nt-ava">{initials(c)}</span>
+                        <span className="nt-find-text"><b>{nameOf(c)}</b><small>{c.phone_number || c.email}</small></span>
+                        <Send size={13} className="nt-test-go" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </Dropdown>
+              <div className="nt-send">
+                {problems.length > 0 && <span className="nt-todo">{problems[0]}</span>}
+                <button type="button" className="cz-btn cz-btn-primary nt-send-btn" onClick={send} disabled={problems.length > 0 || sending}>
+                  {sending ? <span className="cz-spinner" /> : <Send />}
+                  {sending ? 'Sending…' : audience === 'all' ? 'Send to everyone' : `Send to ${picked.length || ''} customer${picked.length === 1 ? '' : 's'}`.replace('  ', ' ')}
                 </button>
               </div>
             </div>
           </section>
 
-          <aside className="cz-stack nt-side">
-            <section className="cz-card">
-              <div className="cz-card-head">
-                <h2 className="cz-card-title"><Smartphone size={16} /> Preview</h2>
+
+          {/* ───────── history ───────── */}
+          <div className="nt-lower">
+          <section className="nt-card nt-history">
+            <div className="nt-card-head">
+              <h2><Megaphone size={15} />Sent from here</h2>
+              <span className="nt-muted">{sent.length ? `Last ${sent.length}` : ''}</span>
+            </div>
+            {history === null ? (
+              <div className="cz-loading"><span className="cz-spinner" /> Loading</div>
+            ) : sent.length === 0 ? (
+              <div className="nt-empty">
+                <span className="nt-empty-ico"><Bell size={20} /></span>
+                <b>Nothing sent yet</b>
+                <small>{history.failed ? 'The history could not be loaded.' : 'Messages you send appear here with how many customers opened them.'}</small>
               </div>
-              <div className="cz-card-body">
-                <div className="nt-phone" aria-label="Notification preview">
-                  <div className="nt-notif">
-                    <div className="nt-notif-top">
-                      <span className="nt-app-icon">C</span>
-                      <span className="nt-app-name">Canzey</span>
-                      <span className="nt-notif-time">now</span>
-                    </div>
-                    <div className="nt-notif-title">{formData.title || 'Notification title'}</div>
-                    <div className={`nt-notif-body${formData.body ? '' : ' is-placeholder'}`}>
-                      {formData.body || 'Your message shows here.'}
-                    </div>
-                    {formData.image && (
-                      <img
-                        key={formData.image}
-                        className="nt-notif-image"
-                        src={formData.image}
-                        alt=""
-                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                      />
-                    )}
+            ) : (
+              <ul className="nt-sent">
+                {sent.map((h, i) => {
+                  const everyone = h.type === 'broadcast';
+                  const open = pct(h.opened, h.recipients);
+                  const R = routeOf(h.route === '/notifications' ? '' : h.route);
+                  return (
+                    <li key={`${h.sent_at}-${i}`} className="nt-sent-row">
+                      <span className={`or-cal${iraqDay(new Date(h.sent_at)) === today ? ' is-today' : ''}`} aria-hidden="true">
+                        <small>{datePart(h.sent_at, { month: 'short' })}</small>
+                        <b>{datePart(h.sent_at, { day: 'numeric' })}</b>
+                      </span>
+                      <span className="nt-sent-main">
+                        <b>{h.title}</b>
+                        <span>{h.body}</span>
+                        <small>
+                          <span className={`nt-tag${everyone ? ' is-all' : ''}`}>{everyone ? <><Globe2 size={10} />Everyone</> : <><Users size={10} />{h.recipients} picked</>}</span>
+                          <span><R.icon size={11} />{R.label}</span>
+                          <span><Clock size={11} />{agoLabel(h.sent_at)}, {timeLabel(h.sent_at)}</span>
+                        </small>
+                      </span>
+                      <span className="nt-sent-stat" title={`${h.opened} of ${h.recipients} opened it in the app`}>
+                        <span className="nt-open-bar"><i style={{ width: `${open}%` }} /></span>
+                        <small><Eye size={11} /><b>{open}%</b> opened · {h.recipients}</small>
+                      </span>
+                      <button type="button" className="nt-again" onClick={() => useAgain(h)}>Use again</button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          <section className="nt-card nt-auto">
+            <div className="nt-card-head">
+              <h2><Sparkles size={15} />Sent automatically</h2>
+              <span className="nt-muted">Last 30 days</span>
+            </div>
+            <ul className="nt-auto-list">
+              {Object.entries(AUTO).map(([kind, A]) => {
+                const row = history?.automatic?.find(a => a.kind === kind);
+                return (
+                  <li key={kind} className="nt-auto-row">
+                    <span className={`nt-auto-ico is-${A.tone}`}><A.icon size={15} /></span>
+                    <span className="nt-auto-text"><b>{A.label}</b><small>{A.sub}</small></span>
+                    <span className="nt-auto-num"><b>{row?.sent ?? 0}</b><small>{row ? `${pct(row.opened, row.sent)}% opened` : 'none yet'}</small></span>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="nt-muted nt-auto-note">These go out on their own when an order changes or a draw ends. Each one shows under the bell in the app and is pushed to their phone.</p>
+          </section>
+          </div>
+          </div>
+
+          {/* ───────── preview ───────── */}
+          <aside className="nt-side">
+            <div className="nt-preview">
+              <div className="nt-preview-head"><Smartphone size={13} />How it looks on a phone</div>
+              <div className="nt-preview-wall">
+                <span className="nt-preview-clock">
+                  <small>{new Date().toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, weekday: 'long', day: 'numeric', month: 'long' })}</small>
+                  <b>9:41</b>
+                </span>
+                <div className="nt-push-card">
+                  <img className="nt-app-icon" src="/icon-192.png" alt="" />
+                  <div className="nt-push-text">
+                    <span className="nt-push-top"><span className="nt-app-name">Canzey</span><span className="nt-push-time">now</span></span>
+                    <b className={form.title ? '' : 'is-ph'}>{form.title || 'Your title'}</b>
+                    <span className={form.body ? '' : 'is-ph'}>{form.body || 'Your message shows here, the way customers see it.'}</span>
                   </div>
+                  {form.image && imgOk && <img className="nt-push-img" src={form.image} alt="" onError={() => setImgOk(false)} />}
                 </div>
-                <dl className="cz-kv nt-preview-kv">
-                  <dt>To</dt>
-                  <dd>
-                    {activeTab === 'topic'
-                      ? 'All customers'
-                      : `${selectedCustomers.length} selected customer${selectedCustomers.length !== 1 ? 's' : ''}`}
-                  </dd>
-                  <dt>Opens</dt>
-                  <dd>{routeLabel}</dd>
-                </dl>
               </div>
-            </section>
+            </div>
+
+            <dl className="nt-summary">
+              <div><dt><Users size={13} />To</dt><dd>{audience === 'all' ? `Everyone (${reach.customers})` : `${picked.length} customer${picked.length === 1 ? '' : 's'}`}</dd></div>
+              <div><dt><BellRing size={13} />Push</dt><dd>{audience === 'all' ? `${reach.with_push} phones` : `${pickedPush} of ${picked.length}`}</dd></div>
+              <div><dt><Bell size={13} />In the app</dt><dd>Under the bell</dd></div>
+              <div><dt><route.icon size={13} />Opens</dt><dd>{route.label}{route.needs && form[route.needs] ? ` #${form[route.needs]}` : ''}</dd></div>
+            </dl>
 
             {result && (
-              <section className="cz-card nt-result-card" role="status">
-                <div className={`cz-alert tone-${resultTone} nt-result-alert`}>
-                  {!result.success ? <XCircle /> : result.warning ? <AlertTriangle /> : <CheckCircle />}
-                  <div>
-                    <div>
-                      {result.success
-                        ? (result.warning ? 'Saved to inbox — no push delivered' : 'Notification sent')
-                        : 'Failed to send notification'}
-                    </div>
-                    {result.message && <div className="nt-result-msg">{result.message}</div>}
-                  </div>
-                </div>
-
-                {result.success && result.details && (
-                  <dl className="cz-kv nt-result-kv">
-                    <dt>Recipients</dt>
-                    <dd>{result.details.requestedCustomers || result.details.recipients || 'All subscribers'}</dd>
-                    {result.details.savedToInbox !== undefined && (
-                      <>
-                        <dt>Saved to inbox</dt>
-                        <dd className="cz-num">{result.details.savedToInbox}</dd>
-                      </>
-                    )}
-                    {result.details.pushDelivered !== undefined && (
-                      <>
-                        <dt>Push delivered</dt>
-                        <dd className="cz-num">{result.details.pushDelivered}</dd>
-                      </>
-                    )}
-                    {Number(result.details.expiredTokensRemoved) > 0 && (
-                      <>
-                        <dt>Expired tokens removed</dt>
-                        <dd className="cz-num">{result.details.expiredTokensRemoved}</dd>
-                      </>
-                    )}
-                    {result.details.messageId && (
-                      <>
-                        <dt>Message ID</dt>
-                        <dd className="cz-mono">{result.details.messageId}</dd>
-                      </>
-                    )}
-                  </dl>
-                )}
-
-                {!result.success && result.error && (
-                  <dl className="cz-kv nt-result-kv">
-                    <dt>Error details</dt>
-                    <dd className="cz-mono">{result.error}</dd>
-                  </dl>
-                )}
-              </section>
+              <div className={`nt-result is-${result.tone}`} role="status">
+                <span className="nt-result-ico">{result.tone === 'red' ? <XCircle size={16} /> : result.tone === 'amber' ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}</span>
+                <span className="nt-result-text"><b>{result.title}</b>{result.lines.map(l => <small key={l}>{l}</small>)}</span>
+                <button type="button" className="nt-result-x" onClick={() => setResult(null)} aria-label="Dismiss"><X size={13} /></button>
+              </div>
             )}
           </aside>
+        </div>
         </div>
       </div>
     </Layout>

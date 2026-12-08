@@ -3,7 +3,8 @@ import {
   sendTopicNotification, 
   sendCustomerNotification, 
   getCustomersForNotifications,
-  testNotification
+  testNotification,
+  getNotificationHistory
 } from '../controllers/notificationController.js';
 import { authenticateToken, requireAdmin } from '../middleware/auth.js';
 
@@ -36,5 +37,11 @@ router.get('/customers', authenticateToken, requireAdmin, getCustomersForNotific
  * Body: { type?, target?, title?, body? }
  */
 router.post('/test', authenticateToken, requireAdmin, testNotification);
+
+/**
+ * GET /api/admin/notifications/history
+ * Sent messages (grouped) and a 30-day summary of automatic ones
+ */
+router.get('/history', authenticateToken, requireAdmin, getNotificationHistory);
 
 export default router;
