@@ -230,15 +230,17 @@ const Orders = () => {
   };
 
   const today = iraqDay(new Date());
-  const yesterday = iraqDay(new Date(Date.now() - 86400000));
-  const dayLabel = (iso) => {
-    const d = new Date(iso);
-    const key = iraqDay(d);
-    if (key === today) return 'Today';
-    if (key === yesterday) return 'Yesterday';
-    const sameYear = key.slice(0, 4) === today.slice(0, 4);
-    return d.toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
+  // How long ago, in Iraq days: Today, Yesterday, 3 days ago, 2 weeks ago, 5 months ago.
+  const agoLabel = (iso) => {
+    const days = Math.round((Date.parse(today) - Date.parse(iraqDay(new Date(iso)))) / 86400000);
+    if (days <= 0) return 'Today';
+    if (days === 1) return 'Yesterday';
+    if (days < 7) return `${days} days ago`;
+    if (days < 30) { const w = Math.floor(days / 7); return `${w} week${w === 1 ? '' : 's'} ago`; }
+    if (days < 365) { const m = Math.floor(days / 30); return `${m} month${m === 1 ? '' : 's'} ago`; }
+    const y = Math.floor(days / 365); return `${y} year${y === 1 ? '' : 's'} ago`;
   };
+  const datePart = (iso, opts) => new Date(iso).toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, ...opts });
   const timeLabel = (iso) =>
     new Date(iso).toLocaleTimeString('en-GB', { timeZone: IRAQ_TZ, hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase();
 
@@ -330,8 +332,8 @@ const Orders = () => {
               <span role="columnheader">Order</span>
               <span role="columnheader">Progress</span>
               <span role="columnheader">Payment</span>
-              <span role="columnheader" className="or-c">Total</span>
-              <span role="columnheader" className="or-c or-placed-col">Placed</span>
+              <span role="columnheader" className="or-r">Total</span>
+              <span role="columnheader" className="or-placed-col">Placed</span>
             </div>
 
             {loading && orders.length === 0 ? (
@@ -387,15 +389,22 @@ const Orders = () => {
                     <PaymentCell order={order} method={method} />
                   </span>
 
-                  <span role="cell" className="or-c or-total">
-                    <span className="or-amount"><small>IQD</small> {formatIQD(order.total_amount).replace('IQD ', '')}</span>
+                  <span role="cell" className="or-total">
+                    <span className={`or-amount${order.payment_status === 'refunded' ? ' is-refunded' : ''}`}>
+                      {formatIQD(order.total_amount).replace('IQD ', '')}<small>IQD</small>
+                    </span>
                   </span>
 
-                  <span role="cell" className="or-c or-placed or-placed-col">
-                    <span className="or-day">{dayLabel(order.created_at)}</span>
-                    <span className="or-cell-sub">{timeLabel(order.created_at)}</span>
+                  <span role="cell" className="or-placed or-placed-col" title={`${datePart(order.created_at, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${timeLabel(order.created_at)} (Iraq time)`}>
+                    <span className={`or-cal${iraqDay(new Date(order.created_at)) === today ? ' is-today' : ''}`} aria-hidden="true">
+                      <small>{datePart(order.created_at, { month: 'short' })}</small>
+                      <b>{datePart(order.created_at, { day: 'numeric' })}</b>
+                    </span>
+                    <span className="or-when">
+                      <span className="or-day">{agoLabel(order.created_at)}</span>
+                      <span className="or-cell-sub">{timeLabel(order.created_at)}</span>
+                    </span>
                   </span>
-
                 </div>
               );
             })}
