@@ -39,7 +39,8 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 // Middleware
-app.use(cors());
+// X-Admin-Token carries a renewed admin sign-in (middleware/auth.js).
+app.use(cors({ exposedHeaders: ['X-Admin-Token'] }));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));

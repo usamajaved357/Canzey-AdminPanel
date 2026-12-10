@@ -409,12 +409,12 @@ const Profile = () => {
                   <span className="pf-head-ico"><Timer size={15} /></span>
                   <div>
                     <h2>This session</h2>
-                    <p>Sign-ins last 24 hours on this browser.</p>
+                    <p>Stays signed in while you use the panel. Ends after 7 days without use.</p>
                   </div>
                 </div>
                 <dl className="pf-facts">
                   <div><dt>Signed in</dt><dd title={fullDate(user?.last_login)}>{user?.last_login ? lastSeenLabel(user.last_login) : 'Now'}</dd></div>
-                  {ends && <div><dt>Ends</dt><dd title={fullDate(ends.toISOString())}>{ends.toLocaleString('en-GB', { timeZone: IRAQ_TZ, weekday: 'short', hour: '2-digit', minute: '2-digit' })}</dd></div>}
+                  {ends && <div><dt>Ends if unused</dt><dd title={fullDate(ends.toISOString())}>{ends.toLocaleString('en-GB', { timeZone: IRAQ_TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</dd></div>}
                   {user?.created_at && <div><dt>Account created</dt><dd>{new Date(user.created_at).toLocaleDateString('en-GB', { timeZone: IRAQ_TZ, day: 'numeric', month: 'short', year: 'numeric' })}</dd></div>}
                 </dl>
                 <div className="pf-card-foot">

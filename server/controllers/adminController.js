@@ -3,6 +3,21 @@ import jwt from 'jsonwebtoken';
 import pool from '../database/connection.js';
 
 import { JWT_SECRET } from '../config/jwt.js';
+
+/**
+ * Admin sign-ins last 7 days and renew while the panel is in use (see
+ * middleware/auth.js), so only an admin idle for a week signs in again.
+ * Every request still re-reads role and status from the DB, so switching an
+ * admin off takes effect on their next click regardless of the token.
+ */
+export const ADMIN_SESSION_DAYS = 7;
+export function signAdminToken(admin) {
+  return jwt.sign(
+    { userId: admin.id, email: admin.email, role: admin.role },
+    JWT_SECRET,
+    { expiresIn: `${ADMIN_SESSION_DAYS}d` },
+  );
+}
 import {
   ACCESS_SECTIONS,
   FULL_ACCESS_ROLES,
@@ -37,11 +52,7 @@ export async function adminSignIn(email, password) {
       return { success: false, error: 'Invalid email or password' };
     }
 
-    const token = jwt.sign(
-      { userId: user.id, email: user.email, role: user.role },
-      JWT_SECRET,
-      { expiresIn: '24h' },
-    );
+    const token = signAdminToken(user);
 
     await connection.execute(
       'UPDATE admin_users SET last_login = CURRENT_TIMESTAMP WHERE id = ?',

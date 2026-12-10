@@ -1,7 +1,9 @@
 import axios from 'axios';
 
 /**
- * Admin sessions are a 24h JWT in localStorage. When it expires (or the server
+ * Admin sessions are a 7-day JWT in localStorage. While the panel is used the
+ * server sends a fresh one in the X-Admin-Token header and we store it, so a
+ * sign-in only ends after a week without use. When it expires (or the server
  * rejects it) we clear it and send the admin to the sign-in page instead of
  * letting pages fail quietly.
  */
@@ -18,6 +20,13 @@ export function isTokenExpired(token) {
     return typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now();
   } catch {
     return true;
+  }
+}
+
+/** Keep the renewed sign-in the server sent with a response, if any. */
+function keepRenewedToken(token) {
+  if (token && !ending && localStorage.getItem('token') && !isTokenExpired(token)) {
+    localStorage.setItem('token', token);
   }
 }
 
@@ -58,6 +67,7 @@ export function installSessionGuards() {
   window.fetch = async (input, init) => {
     const response = await originalFetch(input, init);
     const url = typeof input === 'string' ? input : input?.url;
+    if (isApiCall(url) && response.ok) keepRenewedToken(response.headers.get('x-admin-token'));
     if (isApiCall(url) && localStorage.getItem('token')) {
       const reason = await authFailure(response.status, async () => {
         try {
@@ -72,7 +82,10 @@ export function installSessionGuards() {
   };
 
   axios.interceptors.response.use(
-    (response) => response,
+    (response) => {
+      if (isApiCall(response.config?.url)) keepRenewedToken(response.headers?.['x-admin-token']);
+      return response;
+    },
     async (error) => {
       const res = error?.response;
       if (res && isApiCall(res.config?.url) && localStorage.getItem('token')) {

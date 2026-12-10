@@ -1,4 +1,4 @@
-import { verifyToken } from '../controllers/adminController.js';
+import { verifyToken, signAdminToken } from '../controllers/adminController.js';
 import pool from '../database/connection.js';
 import { FULL_ACCESS_ROLES, hasAccess, normalizePermissions } from '../utils/adminAccess.js';
 
@@ -28,6 +28,8 @@ export const authenticateToken = (req, res, next) => {
   next();
 };
 
+const RENEW_AFTER_SECONDS = 60 * 60;
+
 /**
  * Load the signed-in admin from the DB (role, status, permissions) once per
  * request. The JWT only proves who it is: a role change or suspension applies
@@ -56,6 +58,11 @@ async function loadActiveAdmin(req, res) {
     }
     admin.permissions = normalizePermissions(admin.permissions);
     req.admin = admin;
+    // Sliding session: a token older than an hour gets a fresh 7-day one in
+    // X-Admin-Token; the admin panel stores it (client utils/session.js).
+    if (req.user.iat && Date.now() / 1000 - req.user.iat > RENEW_AFTER_SECONDS) {
+      res.set('X-Admin-Token', signAdminToken(admin));
+    }
     // Later handlers read req.user.role: keep it in step with the DB.
     req.user = { ...req.user, role: admin.role };
     return admin;

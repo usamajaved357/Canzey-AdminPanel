@@ -41,7 +41,7 @@ const ProtectedRoute = ({ children }) => {
   if (!token) {
     return <Navigate to="/signin" replace />;
   }
-  // A token past its 24h expiry: sign in again (the login page clears it).
+  // A sign-in past its expiry (7 days without use): sign in again (the login page clears it).
   if (isTokenExpired(token)) {
     return <Navigate to="/login?session=expired" replace />;
   }

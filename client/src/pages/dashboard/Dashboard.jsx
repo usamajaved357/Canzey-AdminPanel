@@ -176,7 +176,8 @@ const Dashboard = () => {
 
   const cards = [
     {
-      metric: 'revenue', icon: Wallet, color: 'green', label: 'Paid revenue', sub: 'Paid orders only', value: formatIQD(totals.revenue),
+      metric: 'revenue', icon: Wallet, color: 'green', label: 'Paid revenue', sub: 'Paid orders only', unit: 'IQD',
+      value: totals.revenue >= 10_000_000 ? compactIQD(totals.revenue) : Math.round(totals.revenue).toLocaleString('en-US'),
       rows: [
         ['Best day', bestText('revenue', formatIQD)],
         ['Per day', formatIQD(Math.round(totals.revenue / 30))],
@@ -247,14 +248,17 @@ const Dashboard = () => {
               <section className={`ov-kpi is-${c.color}`} key={c.metric}>
                 <div className="ov-kpi-head">
                   <span className="ov-kpi-ico"><c.icon size={16} /></span>
-                  <span className="ov-kpi-titles">
-                    <strong>{c.label}</strong>
-                    <span>{c.sub}</span>
-                  </span>
+                  {!loading && <span className={`ov-kpi-trend ${ch.tone}`} title={ch.text}><TrendIcon tone={ch.tone} />{ch.short}</span>}
                 </div>
+                <span className="ov-kpi-titles">
+                  <strong>{c.label}</strong>
+                  <span>{c.sub}</span>
+                </span>
                 <div className="ov-kpi-num">
-                  <span className="ov-kpi-value">{loading ? '—' : c.value}</span>
-                  {!loading && <span className={`ov-delta ${ch.tone}`} title={ch.text}><TrendIcon tone={ch.tone} />{ch.short}</span>}
+                  <span className="ov-kpi-value" title={c.unit ? formatIQD(totals[c.metric]) : undefined}>
+                    {loading ? '—' : c.value}
+                    {!loading && c.unit && <small>{c.unit}</small>}
+                  </span>
                 </div>
                 <Spark values={series(c.metric)} />
                 <dl className="ov-kpi-rows">
@@ -268,11 +272,11 @@ const Dashboard = () => {
           <section className="ov-kpi is-grey">
             <div className="ov-kpi-head">
               <span className="ov-kpi-ico"><Trophy size={16} /></span>
-              <span className="ov-kpi-titles">
-                <strong>Prizes selling</strong>
-                <span>Live prize draws</span>
-              </span>
             </div>
+            <span className="ov-kpi-titles">
+              <strong>Prizes selling</strong>
+              <span>Live prize draws</span>
+            </span>
             <div className="ov-kpi-num">
               <span className="ov-kpi-value">{loading ? '—' : (health.prizesSelling ?? 0)}</span>
             </div>
